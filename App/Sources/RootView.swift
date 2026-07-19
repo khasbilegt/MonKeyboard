@@ -34,6 +34,18 @@ struct RootView: View {
                 }
                 Section {
                     NavigationLink {
+                        TipJarView()
+                    } label: {
+                        Label("Талархал илгээх", systemImage: "heart")
+                    }
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        Label("Тухай", systemImage: "info.circle")
+                    }
+                }
+                Section {
+                    NavigationLink {
                         KeyboardLabView()
                     } label: {
                         Label("Keyboard Lab", systemImage: "keyboard.badge.eye")

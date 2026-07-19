@@ -86,6 +86,7 @@ schemes:
         MonKeyboard: all
     run:
       config: Debug
+      storeKitConfiguration: App/Configuration.storekit
     test:
       config: Debug
       targets:

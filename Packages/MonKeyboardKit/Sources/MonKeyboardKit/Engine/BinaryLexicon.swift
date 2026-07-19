@@ -21,12 +21,13 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
     private let offsetsBase: Int
     private let frequenciesBase: Int
     private let blobBase: Int
-    /// (firstLetter, length) → word ids, built once at load (~few ms).
-    private let buckets: [BucketKey: [UInt32]]
+    /// (first letter, length) → word ids, built once at load. Keys pack the
+    /// first character's UTF-8 bytes and the character count; the index is
+    /// built from raw bytes (no String decode) to keep keyboard launch fast.
+    private let buckets: [UInt32: [UInt32]]
 
-    private struct BucketKey: Hashable {
-        let first: Character
-        let length: Int
+    private static func bucketKey(_ b0: UInt8, _ b1: UInt8, _ length: Int) -> UInt32 {
+        UInt32(b0) << 16 | UInt32(b1) << 8 | UInt32(min(length, 255))
     }
 
     public enum FormatError: Error {
@@ -61,18 +62,34 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
         frequenciesBase = frequencies
         blobBase = blob
 
-        var index: [BucketKey: [UInt32]] = [:]
-        for id in 0..<count {
-            let start = blob + Int(u32(offsets + id * 4))
-            let end = blob + Int(u32(offsets + (id + 1) * 4))
-            guard let word = String(bytes: data[start..<end], encoding: .utf8),
-                  let first = word.first else { continue }
-            index[BucketKey(first: first, length: word.count), default: []].append(UInt32(id))
-        }
-        // Descending frequency within each bucket enables engine-side pruning.
-        for key in index.keys {
-            index[key]?.sort {
-                u32(frequencies + Int($0) * 4) > u32(frequencies + Int($1) * 4)
+        var index: [UInt32: [UInt32]] = [:]
+        index.reserveCapacity(2048)
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            func u32At(_ offset: Int) -> UInt32 {
+                UInt32(bytes[offset])
+                    | UInt32(bytes[offset + 1]) << 8
+                    | UInt32(bytes[offset + 2]) << 16
+                    | UInt32(bytes[offset + 3]) << 24
+            }
+            for id in 0..<count {
+                let start = blob + Int(u32At(offsets + id * 4))
+                let end = blob + Int(u32At(offsets + (id + 1) * 4))
+                guard end > start else { continue }
+                var characters = 0
+                for i in start..<end where bytes[i] & 0xC0 != 0x80 {
+                    characters += 1
+                }
+                let b1: UInt8 = start + 1 < end ? bytes[start + 1] : 0
+                index[Self.bucketKey(bytes[start], b1, characters), default: []]
+                    .append(UInt32(id))
+            }
+            // Descending frequency within each bucket enables engine-side
+            // pruning. Sorted here so comparisons read raw bytes directly.
+            for key in index.keys {
+                index[key]?.sort {
+                    u32At(frequencies + Int($0) * 4) > u32At(frequencies + Int($1) * 4)
+                }
             }
         }
         buckets = index
@@ -161,8 +178,11 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
     ) {
         let length = typed.count
         for first in plausibleFirstLetters(for: typed) {
+            let utf8 = Array(String(first).utf8)
+            let b0 = utf8[0]
+            let b1: UInt8 = utf8.count > 1 ? utf8[1] : 0
             for candidateLength in max(1, length - 2)...(length + 2) {
-                guard let ids = buckets[BucketKey(first: first, length: candidateLength)] else { continue }
+                guard let ids = buckets[Self.bucketKey(b0, b1, candidateLength)] else { continue }
                 for id in ids {
                     if !body(word(Int(id)), frequency(id: Int(id))) {
                         break // rest of this bucket is lower-frequency
