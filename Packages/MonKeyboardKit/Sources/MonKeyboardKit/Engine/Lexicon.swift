@@ -1,9 +1,43 @@
 import Foundation
 
-/// Word list with frequencies. Backed by a simple in-memory store for the
-/// seed dictionary; the corpus-scale version swaps this for an mmap'd binary
-/// behind the same interface (M2b).
-public final class Lexicon: Sendable {
+/// Word-list interface the correction engine runs against.
+public protocol Lexicon: Sendable {
+    var count: Int { get }
+    func contains(_ word: String) -> Bool
+    func frequency(of word: String) -> Int?
+    /// Words starting with `prefix` (excluding the prefix itself), most
+    /// frequent first.
+    func completions(of prefix: String, limit: Int) -> [String]
+    /// Enumerate correction candidates for `typed`: length within ±2 and
+    /// first letter plausible (same, confusion pair, or adjacent key) —
+    /// mirrors how iOS anchors the first letter when correcting.
+    ///
+    /// Candidates arrive in descending-frequency order *within each
+    /// (first letter, length) bucket*; `body` returning false skips the rest
+    /// of the current bucket, letting the engine prune once frequencies drop
+    /// below what could possibly outrank its current best candidates.
+    func enumerateCorrectionCandidates(
+        for typed: String,
+        _ body: (_ word: String, _ frequency: Int) -> Bool
+    )
+}
+
+/// First letters worth scanning for a typed word: identity ∪ confusion ∪
+/// physical neighbors.
+func plausibleFirstLetters(for typed: String) -> Set<Character> {
+    guard let first = typed.first else { return [] }
+    var set: Set<Character> = [first]
+    for pair in KeyAdjacency.confusions where pair.contains(first) {
+        set.formUnion(pair)
+    }
+    if let near = KeyAdjacency.neighbors[first] {
+        set.formUnion(near)
+    }
+    return set
+}
+
+/// In-memory lexicon: the bundled seed list and unit-test fixtures.
+public final class MemoryLexicon: Lexicon {
 
     /// lowercase word → frequency
     private let frequencies: [String: Int]
@@ -34,12 +68,12 @@ public final class Lexicon: Sendable {
     }
 
     /// The seed dictionary bundled with the package.
-    public static func bundledSeed() -> Lexicon {
+    public static func bundledSeed() -> MemoryLexicon {
         guard let url = Bundle.module.url(forResource: "seed-words", withExtension: "tsv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
-            return Lexicon(entries: [])
+            return MemoryLexicon(entries: [])
         }
-        return Lexicon(tsv: text)
+        return MemoryLexicon(tsv: text)
     }
 
     public var count: Int { frequencies.count }
@@ -52,15 +86,12 @@ public final class Lexicon: Sendable {
         frequencies[word.lowercased()]
     }
 
-    /// Words starting with `prefix` (excluding the prefix itself if present),
-    /// most frequent first.
     public func completions(of prefix: String, limit: Int) -> [String] {
         guard !prefix.isEmpty else { return [] }
         let p = prefix.lowercased()
 
         var start = sorted.startIndex
         var end = sorted.endIndex
-        // binary search for the first word >= prefix
         while start < end {
             let mid = (start + end) / 2
             if sorted[mid] < p { start = mid + 1 } else { end = mid }
@@ -78,11 +109,20 @@ public final class Lexicon: Sendable {
             .map { $0 }
     }
 
-    /// Candidate pool for correction: words within ±`lengthSlack` characters
-    /// of `length`. Seed-scale brute force; replaced by a delete index later.
-    public func candidates(nearLength length: Int, slack: Int) -> [(word: String, frequency: Int)] {
-        frequencies.compactMap { word, freq in
-            abs(word.count - length) <= slack ? (word, freq) : nil
+    public func enumerateCorrectionCandidates(
+        for typed: String,
+        _ body: (_ word: String, _ frequency: Int) -> Bool
+    ) {
+        let length = typed.count
+        let firsts = plausibleFirstLetters(for: typed)
+        let pool = frequencies
+            .filter { word, _ in
+                abs(word.count - length) <= 2
+                    && word.first.map(firsts.contains) == true
+            }
+            .sorted { $0.value > $1.value }
+        for (word, freq) in pool {
+            if !body(word, freq) { break } // single bucket: stop entirely
         }
     }
 }

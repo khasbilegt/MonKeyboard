@@ -14,7 +14,7 @@ final class KeyboardViewController: UIInputViewController {
 
         input = InputController(
             proxy: TextDocumentProxyAdapter(controller: self),
-            engine: CorrectionEngine(lexicon: .bundledSeed())
+            engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
         keyboardView.translatesAutoresizingMaskIntoConstraints = false

@@ -8,8 +8,15 @@ import Foundation
 /// requiring typed letters to be discarded (extra letter, 1.15).
 public enum EditDistance {
 
-    static let omissionCost = 0.85   // candidate has a letter the user skipped
-    static let extraLetterCost = 1.15 // user typed a letter the candidate lacks
+    static let vowelOmissionCost = 0.7      // Mongolians habitually drop vowels (сайхн)
+    static let consonantOmissionCost = 0.95 // skipped consonant — less common
+    static let extraLetterCost = 1.2        // user typed a letter the candidate lacks
+
+    static let vowels: Set<Character> = ["а", "э", "и", "о", "у", "ө", "ү", "ы", "е", "ё", "я", "ю"]
+
+    static func omissionCost(of character: Character) -> Double {
+        vowels.contains(character) ? vowelOmissionCost : consonantOmissionCost
+    }
 
     public static func weighted(_ source: String, _ target: String, cap: Double = 3.0) -> Double {
         let s = Array(source), t = Array(target)
@@ -20,14 +27,15 @@ public enum EditDistance {
         var current = [Double](repeating: 0, count: t.count + 1)
         var beforePrevious = previous
 
-        for j in 0...t.count { previous[j] = Double(j) * Self.omissionCost }
+        previous[0] = 0
+        for j in 1...t.count { previous[j] = previous[j - 1] + Self.omissionCost(of: t[j - 1]) }
 
         for i in 1...s.count {
             current[0] = Double(i) * Self.extraLetterCost
             var rowMin = current[0]
             for j in 1...t.count {
                 let substitution = previous[j - 1] + KeyAdjacency.substitutionCost(s[i - 1], t[j - 1])
-                let insertion = current[j - 1] + Self.omissionCost
+                let insertion = current[j - 1] + Self.omissionCost(of: t[j - 1])
                 let deletion = previous[j] + Self.extraLetterCost
                 var best = min(substitution, insertion, deletion)
                 if i > 1, j > 1, s[i - 1] == t[j - 2], s[i - 2] == t[j - 1] {

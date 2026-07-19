@@ -77,8 +77,9 @@ final class KeyboardUITests: XCTestCase {
         )
         attach(app, name: "9-autocorrected")
 
-        // Tap a completion: type "бая", tap the "Баярлалаа" candidate.
-        for letter in ["б", "а", "я"] { key(in: app, letter).tap() }
+        // Tap a completion: type "баярлал", tap the "баярлалаа" candidate
+        // (corpus dictionary's unique completion for this prefix).
+        for letter in ["б", "а", "я", "р", "л", "а", "л"] { key(in: app, letter).tap() }
         let candidate = app.buttons["баярлалаа"]
         XCTAssertTrue(candidate.waitForExistence(timeout: 3), "completion not offered")
         candidate.tap()

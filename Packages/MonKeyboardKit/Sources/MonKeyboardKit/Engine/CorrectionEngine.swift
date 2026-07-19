@@ -10,7 +10,7 @@ import Foundation
 ///   [2] runner-up candidate
 public struct CorrectionEngine: SuggestionEngine {
 
-    private let lexicon: Lexicon
+    private let lexicon: any Lexicon
     /// Cost weight: how many powers of e of frequency one edit is worth.
     private let alpha = 2.4
     /// Corrections above this cost never autocorrect (only suggest).
@@ -18,7 +18,7 @@ public struct CorrectionEngine: SuggestionEngine {
     /// Corrections above this cost aren't shown at all.
     private let suggestMaxCost = 2.2
 
-    public init(lexicon: Lexicon) {
+    public init(lexicon: any Lexicon) {
         self.lexicon = lexicon
     }
 
@@ -39,10 +39,19 @@ public struct CorrectionEngine: SuggestionEngine {
         var seen = Set<String>()
         var scored: [Scored] = []
 
-        func add(_ candidate: String, cost: Double) {
+        func add(_ candidate: String, cost: Double, frequency: Int) {
             guard candidate != typed, seen.insert(candidate).inserted else { return }
-            let freq = Double(lexicon.frequency(of: candidate) ?? 1)
-            scored.append(Scored(word: candidate, score: log(freq) - alpha * cost, cost: cost))
+            scored.append(Scored(
+                word: candidate,
+                score: log(Double(max(frequency, 1))) - alpha * cost,
+                cost: cost
+            ))
+        }
+
+        /// Score a candidate must beat to enter the two visible slots.
+        func secondBestScore() -> Double {
+            let top = scored.map(\.score).sorted(by: >)
+            return top.count >= 2 ? top[1] : -.infinity
         }
 
         // Completions are cheap and their cost is capped: a prefix is likely
@@ -50,30 +59,44 @@ public struct CorrectionEngine: SuggestionEngine {
         // the same — long words complete readily from short prefixes).
         for completion in lexicon.completions(of: typed, limit: 6) {
             let missing = Double(completion.count - typed.count)
-            add(completion, cost: 0.3 * min(missing, 3))
+            add(completion,
+                cost: 0.3 * min(missing, 3),
+                frequency: lexicon.frequency(of: completion) ?? 1)
         }
 
         // Corrections (skip for 1-2 letter words — too ambiguous, like iOS).
+        // Candidates arrive frequency-sorted per bucket: once a candidate's
+        // best possible score (cost floor 0.3) can't reach the visible slots,
+        // the rest of its bucket can't either.
         if typed.count >= 3 {
-            for candidate in lexicon.candidates(nearLength: typed.count, slack: 2) {
-                let cost = EditDistance.weighted(typed, candidate.word, cap: suggestMaxCost)
+            var threshold = secondBestScore()
+            lexicon.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
+                let bestPossible = log(Double(max(frequency, 1))) - alpha * 0.3
+                guard bestPossible >= threshold else { return false }
+                let cost = EditDistance.weighted(typed, candidate, cap: suggestMaxCost)
                 if cost <= suggestMaxCost {
-                    add(candidate.word, cost: cost)
+                    add(candidate, cost: cost, frequency: frequency)
+                    threshold = secondBestScore()
                 }
+                return true
             }
         }
 
         scored.sort { $0.score > $1.score }
+        let visible = Array(scored.prefix(2))
+
+        // The bold (autocorrect) candidate: the best of the *visible* slots
+        // within the safe replacement cost — not merely whatever ranked
+        // first. (1-2 letter inputs are too ambiguous to ever force.)
+        let autoWord: String? = (wordIsKnown || typed.count < 3) ? nil
+            : visible.filter { $0.cost <= autocorrectMaxCost }
+                .max { $0.score < $1.score }?.word
 
         var result: [Suggestion] = [Suggestion(text: word, isAutocorrect: false)]
-        for (index, entry) in scored.prefix(2).enumerated() {
-            let auto = index == 0
-                && !wordIsKnown
-                && typed.count >= 3 // 1-2 letters are too ambiguous to force
-                && entry.cost <= autocorrectMaxCost
+        for entry in visible {
             result.append(Suggestion(
                 text: matchCase(of: word, to: entry.word),
-                isAutocorrect: auto
+                isAutocorrect: entry.word == autoWord
             ))
         }
         return result

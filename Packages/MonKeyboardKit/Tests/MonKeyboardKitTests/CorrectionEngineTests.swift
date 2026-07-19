@@ -3,10 +3,10 @@ import Testing
 
 @Suite struct CorrectionEngineTests {
 
-    let engine = CorrectionEngine(lexicon: .bundledSeed())
+    let engine = CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
 
     @Test func seedLexiconLoads() {
-        let lexicon = Lexicon.bundledSeed()
+        let lexicon = MemoryLexicon.bundledSeed()
         #expect(lexicon.count > 150)
         #expect(lexicon.contains("сайн"))
         #expect(lexicon.contains("Сайн")) // case-insensitive

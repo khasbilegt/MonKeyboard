@@ -98,7 +98,7 @@ import Testing
         proxy.insertText(initial)
         let controller = InputController(
             proxy: proxy,
-            engine: CorrectionEngine(lexicon: .bundledSeed())
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
         )
         return (controller, proxy)
     }

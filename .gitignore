@@ -7,3 +7,5 @@ build/
 *.ipa
 *.dSYM.zip
 docs/screenshots/*.tmp.png
+tools/corpus/
+tools/words.tsv

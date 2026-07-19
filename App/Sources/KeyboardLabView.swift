@@ -13,7 +13,7 @@ final class KeyboardLabModel: ObservableObject {
     let proxy = BufferTextProxy()
     private(set) lazy var input = InputController(
         proxy: proxy,
-        engine: CorrectionEngine(lexicon: .bundledSeed())
+        engine: CorrectionEngine(lexicon: Dictionaries.bundled())
     )
 }
 
