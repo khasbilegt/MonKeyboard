@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899570808C057071099F70C7 /* SettingsView.swift */; };
 		1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE677672867EC7205A25C3D /* KeyboardViewController.swift */; };
+		1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */; };
 		27B8B7EEA3C5497B5B4D6367 /* MyWordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E795A39D54967F42E7392907 /* MyWordsView.swift */; };
 		3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E384226E4087FD9FB55F006B /* TipJarView.swift */; };
 		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
@@ -68,6 +69,7 @@
 		7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonKeyboardApp.swift; sourceTree = "<group>"; };
 		899570808C057071099F70C7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MonKeyboardKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionRegistrationUITests.swift; sourceTree = "<group>"; };
 		9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		B28E39EDA170E6049484699F /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MonKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -165,6 +167,7 @@
 		D02347E0583665B20C64541C /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */,
 				26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */,
 			);
 			path = UITests;
@@ -312,6 +315,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */,
 				4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -368,7 +372,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -389,7 +393,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -405,7 +409,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -422,7 +426,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MonKeyboard;
@@ -504,7 +508,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -520,7 +524,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MonKeyboard;

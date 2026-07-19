@@ -34,7 +34,7 @@ targets:
       - package: MonKeyboardKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard
         CODE_SIGN_ENTITLEMENTS: App/MonKeyboard.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -51,7 +51,7 @@ targets:
       - target: MonKeyboard
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: MonKeyboard
 
@@ -76,7 +76,7 @@ targets:
             RequestsOpenAccess: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard.keyboard
         CODE_SIGN_ENTITLEMENTS: Keyboard/MonKeyboardKeyboard.entitlements
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1,2"

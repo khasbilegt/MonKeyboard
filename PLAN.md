@@ -8,7 +8,7 @@ Mongolian Cyrillic keyboard for iOS with what Apple's built-in one lacks:
 
 | Topic | Decision |
 |---|---|
-| Name / bundle ID | MonKeyboard · `mn.oneline.monkeyboard` (+ `.keyboard`, App Group `group.mn.oneline.monkeyboard`) |
+| Name / bundle ID | MonKeyboard · `com.oneline.monkeyboard` (+ `.keyboard`, App Group `group.com.oneline.monkeyboard`). NOT `mn.*` — iOS silently hides keyboard extensions whose bundle ID starts with a language-code-like prefix (mn = Mongolian); see Apple forums thread 121542 |
 | Min iOS | **iOS 26** (Xcode 26, Swift 6.x) — native Liquid Glass keyboard look, newest APIs |
 | Keyboard UI | UIKit (`UIInputViewController`) — matches system feel & launch speed |
 | Container app | SwiftUI |
