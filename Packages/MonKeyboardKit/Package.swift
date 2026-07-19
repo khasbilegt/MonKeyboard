@@ -11,7 +11,10 @@ let package = Package(
         .library(name: "MonKeyboardKit", targets: ["MonKeyboardKit"])
     ],
     targets: [
-        .target(name: "MonKeyboardKit"),
+        .target(
+            name: "MonKeyboardKit",
+            resources: [.process("Resources")]
+        ),
         .testTarget(name: "MonKeyboardKitTests", dependencies: ["MonKeyboardKit"]),
     ]
 )

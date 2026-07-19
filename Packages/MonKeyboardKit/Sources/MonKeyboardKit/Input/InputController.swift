@@ -27,6 +27,9 @@ public final class InputController {
     public var onStateChange: (() -> Void)?
 
     private let proxy: TextProxy
+    /// Set when the last space applied an autocorrection; backspace right
+    /// after reverts it (system behavior).
+    private var lastAutocorrect: (typed: String, corrected: String)?
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
     private static let wordBreakers: Set<Character> = [
         " ", "\n", ".", ",", "!", "?", ":", ";", "(", ")", "\"", "…",
@@ -60,6 +63,9 @@ public final class InputController {
     // MARK: - Key handling
 
     public func handle(_ action: Key.Action) {
+        if action != .backspace {
+            lastAutocorrect = nil // handleSpace re-sets it when it corrects
+        }
         switch action {
         case .input(let text):
             insertLetter(text)
@@ -87,6 +93,17 @@ public final class InputController {
         onStateChange?()
     }
 
+    /// Suggestion-bar tap: replace the current word and append a space,
+    /// exactly like tapping a candidate on the system keyboard.
+    public func applySuggestion(_ text: String) {
+        lastAutocorrect = nil
+        for _ in 0..<currentWord.count { proxy.deleteBackward() }
+        proxy.insertText(text + " ")
+        currentWord = ""
+        applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+        onStateChange?()
+    }
+
     // MARK: - Behaviors
 
     private func insertLetter(_ text: String) {
@@ -104,6 +121,18 @@ public final class InputController {
     }
 
     private func handleSpace() {
+        if settings.autocorrect,
+           !currentWord.isEmpty,
+           let correction = suggestions.first(where: { $0.isAutocorrect }),
+           correction.text != currentWord {
+            let typed = currentWord
+            for _ in 0..<typed.count { proxy.deleteBackward() }
+            proxy.insertText(correction.text + " ")
+            lastAutocorrect = (typed: typed, corrected: correction.text)
+            currentWord = ""
+            applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+            return
+        }
         if settings.doubleSpacePeriod,
            let before = proxy.textBeforeCursor,
            before.hasSuffix(" "),
@@ -120,6 +149,15 @@ public final class InputController {
     }
 
     private func handleBackspace() {
+        // Backspace immediately after an autocorrect reverts to the typed
+        // word (removes "corrected " and restores the original).
+        if let revert = lastAutocorrect {
+            lastAutocorrect = nil
+            for _ in 0..<(revert.corrected.count + 1) { proxy.deleteBackward() }
+            proxy.insertText(revert.typed)
+            currentWord = revert.typed
+            return
+        }
         proxy.deleteBackward()
         if !currentWord.isEmpty {
             currentWord.removeLast()

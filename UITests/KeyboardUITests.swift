@@ -58,6 +58,38 @@ final class KeyboardUITests: XCTestCase {
     }
 
     @MainActor
+    func testAutocorrectAndSuggestions() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Keyboard Lab"].firstMatch.tap()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10))
+
+        // Type "саин" (typo for "сайн") — suggestion bar should offer the fix.
+        for letter in ["с", "а", "и", "н"] { key(in: app, letter).tap() }
+        attach(app, name: "8-suggestions-for-typo")
+
+        // Space applies the autocorrect: Саин → Сайн.
+        key(in: app, "зай").tap()
+        XCTAssertEqual(
+            output.label.trimmingCharacters(in: .whitespaces), "Сайн",
+            "autocorrect did not apply"
+        )
+        attach(app, name: "9-autocorrected")
+
+        // Tap a completion: type "бая", tap the "Баярлалаа" candidate.
+        for letter in ["б", "а", "я"] { key(in: app, letter).tap() }
+        let candidate = app.buttons["баярлалаа"]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 3), "completion not offered")
+        candidate.tap()
+        XCTAssertEqual(
+            output.label.trimmingCharacters(in: .whitespaces), "Сайн баярлалаа",
+            "suggestion tap did not apply"
+        )
+        attach(app, name: "10-suggestion-tapped")
+    }
+
+    @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication()
         app.launch()

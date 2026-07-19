@@ -11,7 +11,10 @@ final class KeyboardLabModel: ObservableObject {
     @Published var dark = false
 
     let proxy = BufferTextProxy()
-    private(set) lazy var input = InputController(proxy: proxy)
+    private(set) lazy var input = InputController(
+        proxy: proxy,
+        engine: CorrectionEngine(lexicon: .bundledSeed())
+    )
 }
 
 struct KeyboardLabView: View {
@@ -63,6 +66,9 @@ private struct LabKeyboard: UIViewRepresentable {
         }
         view.onCapsLock = { [weak model] in
             model?.input.engageCapsLock()
+        }
+        view.onSuggestion = { [weak model] suggestion in
+            model?.input.applySuggestion(suggestion.text)
         }
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }

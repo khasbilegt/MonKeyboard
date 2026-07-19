@@ -12,7 +12,10 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        input = InputController(proxy: TextDocumentProxyAdapter(controller: self))
+        input = InputController(
+            proxy: TextDocumentProxyAdapter(controller: self),
+            engine: CorrectionEngine(lexicon: .bundledSeed())
+        )
         keyboardView = KeyboardView()
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
@@ -32,6 +35,9 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.onNextKeyboard = { [weak self] keyView in
             guard let self else { return }
             self.handleInputModeList(from: keyView, with: UIEvent())
+        }
+        keyboardView.onSuggestion = { [weak self] suggestion in
+            self?.input.applySuggestion(suggestion.text)
         }
         input.onStateChange = { [weak self] in
             self?.refresh()

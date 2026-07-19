@@ -91,6 +91,63 @@ import Testing
         #expect(c.layer == .numbers)
     }
 
+    // MARK: - Autocorrect flow (real engine, seed lexicon)
+
+    private func makeWithEngine(_ initial: String = "") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        proxy.insertText(initial)
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: .bundledSeed())
+        )
+        return (controller, proxy)
+    }
+
+    @Test func autocorrectAppliesOnSpace() {
+        let (c, proxy) = makeWithEngine()
+        for letter in ["с", "а", "и", "н"] { c.handle(.input(letter)) }
+        #expect(proxy.buffer == "Саин") // auto-shift capitalized, typo intact
+        c.handle(.space)
+        #expect(proxy.buffer == "Сайн ") // и → й corrected, case preserved
+    }
+
+    @Test func backspaceRevertsAutocorrect() {
+        let (c, proxy) = makeWithEngine()
+        for letter in ["с", "а", "и", "н"] { c.handle(.input(letter)) }
+        c.handle(.space)
+        #expect(proxy.buffer == "Сайн ")
+        c.handle(.backspace)
+        #expect(proxy.buffer == "Саин") // the user meant it — restore
+        #expect(c.currentWord == "Саин")
+        c.handle(.backspace) // second backspace is a normal delete
+        #expect(proxy.buffer == "Саи")
+    }
+
+    @Test func knownWordPassesThroughUncorrected() {
+        let (c, proxy) = makeWithEngine()
+        for letter in ["с", "а", "й", "н"] { c.handle(.input(letter)) }
+        c.handle(.space)
+        #expect(proxy.buffer == "Сайн ")
+        c.handle(.backspace)
+        #expect(proxy.buffer == "Сайн") // plain delete, no revert surprise
+    }
+
+    @Test func autocorrectDisabledBySetting() {
+        let (c, proxy) = makeWithEngine()
+        c.settings.autocorrect = false
+        for letter in ["с", "а", "и", "н"] { c.handle(.input(letter)) }
+        c.handle(.space)
+        #expect(proxy.buffer == "Саин ")
+    }
+
+    @Test func suggestionTapReplacesCurrentWord() {
+        let (c, proxy) = makeWithEngine()
+        for letter in ["б", "а", "я"] { c.handle(.input(letter)) }
+        c.applySuggestion("Баярлалаа")
+        #expect(proxy.buffer == "Баярлалаа ")
+        #expect(c.currentWord.isEmpty)
+    }
+
     @Test func returnStartsNewSentence() {
         let (c, proxy) = make("Сайн")
         c.handle(.return)

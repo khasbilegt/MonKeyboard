@@ -17,6 +17,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onKey: ((Key) -> Void)?
     public var onNextKeyboard: ((UIView) -> Void)?
     public var onCapsLock: (() -> Void)?
+    public var onSuggestion: ((Suggestion) -> Void)? {
+        didSet { suggestionBar.onTap = onSuggestion }
+    }
 
     public var appearance: UIKeyboardAppearance = .light {
         didSet { renderKeys() }
@@ -122,47 +125,91 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 }
 
-/// Three-slot suggestion bar; M2 wires real candidates into it.
+/// Three-slot suggestion bar styled like the iOS predictive bar: literal
+/// typed text quoted on the left, autocorrect candidate bold in the middle,
+/// thin separators between occupied slots.
 final class SuggestionBarView: UIView {
 
-    public var appearance: UIKeyboardAppearance = .light {
-        didSet {
-            for label in labels {
-                label.textColor = appearance == .dark ? .white : .black
-            }
-        }
+    var onTap: ((Suggestion) -> Void)?
+
+    var appearance: UIKeyboardAppearance = .light {
+        didSet { restyle() }
     }
 
-    private let labels: [UILabel] = (0..<3).map { _ in
-        let label = UILabel()
-        label.textAlignment = .center
-        label.font = .systemFont(ofSize: 16)
-        label.adjustsFontSizeToFitWidth = true
-        return label
+    private var suggestions: [Suggestion] = []
+
+    private let buttons: [UIButton] = (0..<3).map { _ in
+        let button = UIButton(type: .custom)
+        button.titleLabel?.font = .systemFont(ofSize: 16)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.7
+        return button
     }
+
+    private let separators: [UIView] = (0..<2).map { _ in UIView() }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        labels.forEach(addSubview)
+        buttons.enumerated().forEach { index, button in
+            button.tag = index
+            button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
+            addSubview(button)
+        }
+        separators.forEach(addSubview)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     func show(_ suggestions: [Suggestion]) {
-        for (index, label) in labels.enumerated() {
+        self.suggestions = suggestions
+        restyle()
+    }
+
+    private func restyle() {
+        let textColor: UIColor = appearance == .dark ? .white : .black
+        for (index, button) in buttons.enumerated() {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
-            label.text = suggestion?.text
-            label.font = .systemFont(ofSize: 16, weight: suggestion?.isAutocorrect == true ? .semibold : .regular)
+            // Slot 0 is the literal typed text; iOS quotes it while
+            // corrections are on offer.
+            var title = suggestion?.text ?? ""
+            if index == 0, suggestions.count > 1, !title.isEmpty {
+                title = "\u{201C}\(title)\u{201D}"
+            }
+            button.setTitle(title, for: .normal)
+            button.setTitleColor(textColor, for: .normal)
+            button.titleLabel?.font = .systemFont(
+                ofSize: 16,
+                weight: suggestion?.isAutocorrect == true ? .semibold : .regular
+            )
+            button.isEnabled = suggestion != nil
+        }
+        for (index, separator) in separators.enumerated() {
+            separator.backgroundColor = (appearance == .dark ? UIColor.white : .black)
+                .withAlphaComponent(0.12)
+            separator.isHidden = suggestions.count <= index + 1
         }
     }
 
-    public override func layoutSubviews() {
+    @objc private func tapped(_ sender: UIButton) {
+        guard sender.tag < suggestions.count else { return }
+        onTap?(suggestions[sender.tag])
+    }
+
+    override func layoutSubviews() {
         super.layoutSubviews()
         let slot = bounds.width / 3
-        for (index, label) in labels.enumerated() {
-            label.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-                .insetBy(dx: 8, dy: 4)
+        for (index, button) in buttons.enumerated() {
+            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
+                .insetBy(dx: 6, dy: 4)
+        }
+        for (index, separator) in separators.enumerated() {
+            separator.frame = CGRect(
+                x: slot * CGFloat(index + 1) - 0.5,
+                y: bounds.height * 0.22,
+                width: 1,
+                height: bounds.height * 0.56
+            )
         }
     }
 }
