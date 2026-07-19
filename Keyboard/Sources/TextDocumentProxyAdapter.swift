@@ -20,4 +20,8 @@ final class TextDocumentProxyAdapter: TextProxy {
     func deleteBackward() {
         controller.textDocumentProxy.deleteBackward()
     }
+
+    func adjustPosition(by offset: Int) {
+        controller.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+    }
 }

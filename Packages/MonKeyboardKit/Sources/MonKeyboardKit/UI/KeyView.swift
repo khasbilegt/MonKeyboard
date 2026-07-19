@@ -1,44 +1,36 @@
 #if canImport(UIKit)
 import UIKit
 
-/// A single key, styled after the system keyboard.
-final class KeyView: UIControl {
+/// A single key: rendering and press visuals only. All touch handling lives
+/// in KeyboardView so fingers can glide between keys, type with two thumbs,
+/// and long-press — exactly like the system keyboard.
+final class KeyView: UIView {
 
     let key: Key
-    var onTap: ((Key) -> Void)?
-    /// Whether to show the enlarged-character balloon on press (iPhone only,
-    /// like the system keyboard — iPads don't show key popups).
+    /// Whether to show the enlarged-character callout on press (iPhone only).
     var showsPopup = true
-    var playsSounds = true
 
     private let label = UILabel()
     private let imageView = UIImageView()
     private let background = UIView()
     /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
     private let watermark = UILabel()
-    private var popup: UILabel?
-    private var repeatTimer: Timer?
-    private var alternateTimer: Timer?
-    private var alternateActive = false
+    private var callout: CalloutView?
     private var appearance: UIKeyboardAppearance = .light
 
-    private var isSpecial: Bool {
+    var isSpecial: Bool {
         switch key.action {
         case .input, .space: return false
         default: return true
         }
     }
 
-    private var repeatsOnHold: Bool {
-        key.action == .backspace
-    }
-
     init(key: Key) {
         self.key = key
         super.init(frame: .zero)
+        isUserInteractionEnabled = false // KeyboardView orchestrates touches
 
-        background.isUserInteractionEnabled = false
-        background.layer.cornerRadius = 9
+        background.layer.cornerRadius = 10.5
         background.layer.cornerCurve = .continuous
         background.layer.shadowColor = UIColor.black.cgColor
         background.layer.shadowOpacity = 0.30
@@ -55,14 +47,12 @@ final class KeyView: UIControl {
         background.addSubview(label)
         background.addSubview(imageView)
         background.addSubview(watermark)
-
-        addTarget(self, action: #selector(touchDown), for: .touchDown)
-        addTarget(self, action: #selector(touchUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        addTarget(self, action: #selector(tapped), for: .touchUpInside)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: - Accessibility (XCUITest drives keys through these)
 
     override var isAccessibilityElement: Bool {
         get { true }
@@ -93,13 +83,13 @@ final class KeyView: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Touch target is the full cell; the visible key fills it (gaps are
-        // provided by the grid spacing).
         background.frame = bounds
         label.frame = background.bounds
         imageView.frame = background.bounds
         watermark.frame = background.bounds.insetBy(dx: 8, dy: 4)
     }
+
+    // MARK: - Rendering
 
     func render(shift: ShiftState, appearance: UIKeyboardAppearance) {
         self.appearance = appearance
@@ -115,7 +105,7 @@ final class KeyView: UIControl {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 23 : 21)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 24 : 22)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
@@ -138,7 +128,6 @@ final class KeyView: UIControl {
                 systemName: symbol,
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
             )
-            // Engaged shift inverts the key like the system keyboard.
             if shift.isUppercased {
                 background.backgroundColor = .white
                 imageView.tintColor = .black
@@ -151,7 +140,7 @@ final class KeyView: UIControl {
             )
         case .switchLayer(let layer):
             label.isHidden = false
-            label.font = .systemFont(ofSize: 16)
+            label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
             label.text = switch layer {
             case .letters: "АБВ"
             case .numbers: "123"
@@ -169,8 +158,8 @@ final class KeyView: UIControl {
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
         if dark {
-            let base: CGFloat = isSpecial ? 0.14 : 0.30
-            return UIColor(white: 1, alpha: pressed ? base + 0.15 : base)
+            let base: CGFloat = isSpecial ? 0.15 : 0.32
+            return UIColor(white: 1, alpha: pressed ? base + 0.14 : base)
         }
         let gray = UIColor(red: 0.68, green: 0.70, blue: 0.75, alpha: 1)
         if isSpecial {
@@ -179,118 +168,130 @@ final class KeyView: UIControl {
         return pressed ? gray : .white
     }
 
-    // MARK: - Touch handling
+    // MARK: - Press visuals (driven by KeyboardView)
 
-    @objc private func touchDown() {
-        if playsSounds { UIDevice.current.playInputClick() }
-
-        if case .input = key.action {
-            showPopup()
-        } else {
-            background.backgroundColor = keyColor(pressed: true)
-        }
-
-        if repeatsOnHold {
-            onTap?(key)
-            startRepeating()
-        }
-
-        if !key.alternates.isEmpty {
-            alternateActive = false
-            alternateTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
-                guard let self else { return }
-                self.alternateActive = true
-                self.popup?.text = self.key.alternates[0]
-            }
-        }
-    }
-
-    @objc private func touchUp() {
-        hidePopup()
-        stopRepeating()
-        alternateTimer?.invalidate()
-        alternateTimer = nil
-        background.backgroundColor = keyColor(pressed: false)
-    }
-
-    @objc private func tapped() {
-        guard !repeatsOnHold else { return } // backspace fires on touch down
-        if alternateActive, let alternate = key.alternates.first {
-            alternateActive = false
-            onTap?(Key(.input(alternate))) // long-press ш → щ, ь → ъ
+    func setPressed(_ pressed: Bool) {
+        if pressed, case .input = key.action, showsPopup {
+            showCallout(text: label.text ?? "")
             return
         }
-        onTap?(key)
+        background.backgroundColor = keyColor(pressed: pressed)
+        if !pressed { hideCallout() }
     }
 
-    // MARK: - Backspace auto-repeat
-
-    private func startRepeating() {
-        var ticks = 0
-        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let self else { return }
-                ticks += 1
-                // System behavior: after ~2s of repeats, accelerate.
-                let fires = ticks > 20 ? 3 : 1
-                for _ in 0..<fires { self.onTap?(self.key) }
-            }
-        }
+    /// Long-press: swap the callout to the alternate character (ш→щ, ь→ъ).
+    func showAlternateInCallout() {
+        guard let alternate = key.alternates.first else { return }
+        showCallout(text: alternate)
     }
 
-    private func stopRepeating() {
-        repeatTimer?.invalidate()
-        repeatTimer = nil
-    }
-
-    // MARK: - Key popup balloon
-
-    private func showPopup() {
-        guard showsPopup else {
-            background.backgroundColor = keyColor(pressed: true)
-            return
-        }
-        let dark = appearance == .dark
-
-        let balloon = popup ?? {
-            let view = UILabel()
-            view.textAlignment = .center
-            view.font = .systemFont(ofSize: 34)
-            view.layer.cornerRadius = 9
-            view.layer.cornerCurve = .continuous
-            view.layer.shadowColor = UIColor.black.cgColor
-            view.layer.shadowOpacity = 0.25
-            view.layer.shadowRadius = 6
-            view.layer.shadowOffset = CGSize(width: 0, height: 2)
-            view.isUserInteractionEnabled = false
+    private func showCallout(text: String) {
+        let view = callout ?? {
+            let view = CalloutView()
             addSubview(view)
-            popup = view
+            callout = view
             return view
         }()
-
-        balloon.text = label.text
-        balloon.textColor = dark ? .white : .black
-        // cornerRadius requires the color on the layer, shadow needs no mask.
-        balloon.layer.backgroundColor = (dark
-            ? UIColor(red: 0.42, green: 0.42, blue: 0.44, alpha: 1)
-            : UIColor.white).cgColor
-
-        let width = max(bounds.width * 1.6, 46)
-        let height = bounds.height * 1.24
-        balloon.frame = CGRect(
-            x: (bounds.width - width) / 2,
-            y: -height - 6,
-            width: width,
-            height: height
+        view.configure(
+            text: text,
+            keySize: bounds.size,
+            dark: appearance == .dark,
+            keyColor: keyColor(pressed: false)
         )
-        balloon.isHidden = false
+        view.isHidden = false
         layer.zPosition = 100
     }
 
-    private func hidePopup() {
-        popup?.isHidden = true
+    private func hideCallout() {
+        callout?.isHidden = true
         layer.zPosition = 0
+    }
+}
+
+/// The system-style key callout: an enlarged balloon that tapers down into
+/// the key itself, drawn as one continuous shape.
+private final class CalloutView: UIView {
+
+    private let shape = CAShapeLayer()
+    private let text = UILabel()
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        layer.addSublayer(shape)
+        text.textAlignment = .center
+        text.font = .systemFont(ofSize: 34)
+        addSubview(text)
+
+        shape.shadowColor = UIColor.black.cgColor
+        shape.shadowOpacity = 0.30
+        shape.shadowRadius = 5
+        shape.shadowOffset = CGSize(width: 0, height: 2)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(text string: String, keySize: CGSize, dark: Bool, keyColor: UIColor) {
+        let balloonWidth = max(keySize.width * 1.55, 52)
+        let balloonHeight: CGFloat = 54
+        let taper: CGFloat = 12
+        let width = balloonWidth
+        let height = balloonHeight + taper + keySize.height
+
+        frame = CGRect(
+            x: (keySize.width - width) / 2,
+            y: keySize.height - height,
+            width: width,
+            height: height
+        )
+
+        let keyLeft = (width - keySize.width) / 2
+        let keyRight = keyLeft + keySize.width
+        let radius: CGFloat = 14
+        let keyRadius: CGFloat = 10.5
+        let neckTop = balloonHeight
+        let neckBottom = balloonHeight + taper
+
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 0, y: radius))
+        path.addQuadCurve(to: CGPoint(x: radius, y: 0), controlPoint: .zero)
+        path.addLine(to: CGPoint(x: width - radius, y: 0))
+        path.addQuadCurve(to: CGPoint(x: width, y: radius), controlPoint: CGPoint(x: width, y: 0))
+        path.addLine(to: CGPoint(x: width, y: neckTop - radius))
+        // taper the right side down into the key
+        path.addCurve(
+            to: CGPoint(x: keyRight, y: neckBottom),
+            controlPoint1: CGPoint(x: width, y: neckTop + 2),
+            controlPoint2: CGPoint(x: keyRight, y: neckTop + 4)
+        )
+        path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
+        path.addQuadCurve(
+            to: CGPoint(x: keyRight - keyRadius, y: height),
+            controlPoint: CGPoint(x: keyRight, y: height)
+        )
+        path.addLine(to: CGPoint(x: keyLeft + keyRadius, y: height))
+        path.addQuadCurve(
+            to: CGPoint(x: keyLeft, y: height - keyRadius),
+            controlPoint: CGPoint(x: keyLeft, y: height)
+        )
+        path.addLine(to: CGPoint(x: keyLeft, y: neckBottom))
+        // taper the left side back up to the balloon
+        path.addCurve(
+            to: CGPoint(x: 0, y: neckTop - radius),
+            controlPoint1: CGPoint(x: keyLeft, y: neckTop + 4),
+            controlPoint2: CGPoint(x: 0, y: neckTop + 2)
+        )
+        path.close()
+
+        shape.path = path.cgPath
+        shape.fillColor = (dark
+            ? UIColor(red: 0.42, green: 0.42, blue: 0.44, alpha: 1)
+            : keyColor).cgColor
+
+        text.text = string
+        text.textColor = dark ? .white : .black
+        text.frame = CGRect(x: 0, y: 0, width: width, height: balloonHeight)
     }
 }
 #endif

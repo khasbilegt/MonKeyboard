@@ -56,7 +56,22 @@ import Testing
         #expect(with.rows[3].contains { $0.action == .nextKeyboard })
     }
 
-    @Test func tugrikSignOnNumberLayer() {
-        #expect(MongolianLayout.numbers().inputCharacters.contains("₮"))
+    @Test func tugrikSignOnDollarLongPress() {
+        let keys = MongolianLayout.numbers().rows.flatMap { $0 }
+        let dollar = keys.first { $0.action == .input("$") }
+        #expect(dollar?.alternates.first == "₮")
+        #expect(MongolianLayout.symbols().inputCharacters.contains("•"))
+    }
+
+    @Test func cursorMovesWithSpaceBarDrag() {
+        let proxy = BufferTextProxy()
+        proxy.insertText("сайн")
+        let controller = InputController(proxy: proxy)
+        controller.moveCursor(by: -2)
+        #expect(proxy.textBeforeCursor == "са")
+        controller.handle(.input("й"))
+        #expect(proxy.buffer == "саййн")
+        controller.moveCursor(by: 10) // clamps to end
+        #expect(proxy.textBeforeCursor == "саййн")
     }
 }

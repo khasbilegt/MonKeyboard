@@ -3,12 +3,16 @@ import UIKit
 
 /// The full keyboard: suggestion bar + key grid.
 ///
-/// Layout is computed manually from the current bounds width (never the
-/// device), so landscape, Split View, floating, and iPad share one path.
+/// Owns all touch handling (system-keyboard style): fingers glide between
+/// keys with the callout following, two-thumb multitouch works, backspace
+/// repeats, long-press yields alternates, and holding space enters
+/// cursor-movement mode. Layout is computed from bounds width — landscape,
+/// Split View, floating, and iPad share one path.
 public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
+        isMultipleTouchEnabled = true
     }
 
     @available(*, unavailable)
@@ -17,6 +21,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onKey: ((Key) -> Void)?
     public var onNextKeyboard: ((UIView) -> Void)?
     public var onCapsLock: (() -> Void)?
+    /// Space-bar cursor mode: called with ±character steps.
+    public var onCursorMove: ((Int) -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
         didSet { suggestionBar.onTap = onSuggestion }
     }
@@ -35,19 +41,20 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    public var playsSounds = true {
-        didSet {
-            keyViews.flatMap { $0 }.forEach { $0.playsSounds = playsSounds }
-        }
-    }
+    public var playsSounds = true
+    /// Requires Full Access in the extension; silently no-ops without it.
+    public var playsHaptics = true
+
+    public var enableInputClicksWhenVisible: Bool { true }
 
     private let suggestionBar = SuggestionBarView()
     private var keyViews: [[KeyView]] = []
     private var currentLayer: Layer?
     private var currentShift: ShiftState = .lowercase
     private var lastShiftTap: TimeInterval = 0
+    private let haptics = UIImpactFeedbackGenerator(style: .light)
 
-    public var enableInputClicksWhenVisible: Bool { true }
+    // MARK: - State updates
 
     /// Rebuild the key grid for the given state; cheap no-op if layer unchanged.
     public func update(layer: Layer, shift: ShiftState, suggestions: [Suggestion]) {
@@ -61,6 +68,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func rebuildKeys(for layer: Layer) {
+        endAllTouches()
         keyViews.flatMap { $0 }.forEach { $0.removeFromSuperview() }
         if suggestionBar.superview == nil {
             addSubview(suggestionBar)
@@ -72,33 +80,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             row.map { key in
                 let view = KeyView(key: key)
                 view.showsPopup = popups
-                view.playsSounds = playsSounds
-                view.onTap = { [weak self] tapped in
-                    self?.dispatch(tapped, from: view)
-                }
                 addSubview(view)
                 return view
             }
         }
         setNeedsLayout()
-    }
-
-    private func dispatch(_ key: Key, from view: KeyView) {
-        switch key.action {
-        case .nextKeyboard:
-            onNextKeyboard?(view)
-        case .shift:
-            // Double-tap within 0.3s engages caps lock, like the system keyboard.
-            let now = CACurrentMediaTime()
-            if now - lastShiftTap < 0.3 {
-                onCapsLock?()
-            } else {
-                onKey?(key)
-            }
-            lastShiftTap = now
-        default:
-            onKey?(key)
-        }
     }
 
     private func renderKeys() {
@@ -119,7 +105,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
 
         let contentWidth = bounds.width - 2 * m.horizontalInset
-        // A width unit is sized so the widest row (most units) fills the row.
         let maxUnits = keyViews
             .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
             .max() ?? 1
@@ -140,11 +125,193 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             y += m.rowHeight + m.rowGap
         }
     }
+
+    // MARK: - Touch orchestration
+
+    private final class ActiveTouch {
+        var view: KeyView?
+        var alternateEngaged = false
+        var firedOnDown = false
+        var inCursorMode = false
+        var timer: Timer?
+
+        init(view: KeyView) {
+            self.view = view
+        }
+    }
+
+    private var activeTouches: [UITouch: ActiveTouch] = [:]
+    private var backspaceTimer: Timer?
+    private var cursorLastX: CGFloat = 0
+
+    private func keyView(at point: CGPoint) -> KeyView? {
+        let m = KeyboardMetrics.forWidth(bounds.width)
+        // Gaps count as part of the nearest key, like the system keyboard.
+        let slop = CGSize(width: m.keyGap / 2 + 1, height: m.rowGap / 2 + 1)
+        for row in keyViews {
+            for view in row where view.frame
+                .insetBy(dx: -slop.width, dy: -slop.height)
+                .contains(point) {
+                return view
+            }
+        }
+        return nil
+    }
+
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            let point = touch.location(in: self)
+            guard point.y > suggestionBar.frame.maxY,
+                  let view = keyView(at: point) else { continue }
+
+            let state = ActiveTouch(view: view)
+            activeTouches[touch] = state
+            press(view)
+
+            switch view.key.action {
+            case .backspace:
+                state.firedOnDown = true
+                onKey?(view.key)
+                startBackspaceRepeat(for: view.key)
+            case .space:
+                state.timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self, weak state] _ in
+                    guard let self, let state else { return }
+                    state.inCursorMode = true
+                    state.view?.setPressed(false)
+                    self.cursorLastX = touch.location(in: self).x
+                    if self.playsHaptics { self.haptics.impactOccurred() }
+                }
+            case .input where !view.key.alternates.isEmpty:
+                state.timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak state] _ in
+                    guard let state else { return }
+                    state.alternateEngaged = true
+                    state.view?.showAlternateInCallout()
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let state = activeTouches[touch] else { continue }
+            let point = touch.location(in: self)
+
+            if state.inCursorMode {
+                let steps = Int((point.x - cursorLastX) / 9)
+                if steps != 0 {
+                    cursorLastX += CGFloat(steps) * 9
+                    onCursorMove?(steps)
+                }
+                continue
+            }
+            // Long-press alternate locks onto its key.
+            if state.alternateEngaged { continue }
+
+            let newView = keyView(at: point)
+            guard newView !== state.view else { continue }
+
+            // Leaving a key cancels its pending behaviors.
+            state.view?.setPressed(false)
+            state.timer?.invalidate()
+            state.timer = nil
+            if state.view?.key.action == .backspace {
+                stopBackspaceRepeat()
+            }
+            state.view = newView
+            state.firedOnDown = false
+            newView?.setPressed(true)
+        }
+    }
+
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let state = activeTouches.removeValue(forKey: touch) else { continue }
+            state.timer?.invalidate()
+            state.view?.setPressed(false)
+            if state.view?.key.action == .backspace {
+                stopBackspaceRepeat()
+            }
+            guard let view = state.view, !state.inCursorMode else { continue }
+
+            switch view.key.action {
+            case .backspace:
+                if !state.firedOnDown { onKey?(view.key) } // arrived by glide
+            case .input:
+                if state.alternateEngaged, let alternate = view.key.alternates.first {
+                    onKey?(Key(.input(alternate)))
+                } else {
+                    onKey?(view.key)
+                }
+            case .shift:
+                // Double-tap engages caps lock, like the system keyboard.
+                let now = CACurrentMediaTime()
+                if now - lastShiftTap < 0.3 {
+                    onCapsLock?()
+                } else {
+                    onKey?(view.key)
+                }
+                lastShiftTap = now
+            case .nextKeyboard:
+                onNextKeyboard?(view)
+            default:
+                onKey?(view.key)
+            }
+        }
+    }
+
+    public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let state = activeTouches.removeValue(forKey: touch) else { continue }
+            state.timer?.invalidate()
+            state.view?.setPressed(false)
+            if state.view?.key.action == .backspace {
+                stopBackspaceRepeat()
+            }
+        }
+    }
+
+    private func endAllTouches() {
+        for state in activeTouches.values {
+            state.timer?.invalidate()
+            state.view?.setPressed(false)
+        }
+        activeTouches.removeAll()
+        stopBackspaceRepeat()
+    }
+
+    private func press(_ view: KeyView) {
+        view.setPressed(true)
+        if playsSounds { UIDevice.current.playInputClick() }
+        if playsHaptics {
+            haptics.impactOccurred()
+            haptics.prepare()
+        }
+    }
+
+    private func startBackspaceRepeat(for key: Key) {
+        var ticks = 0
+        backspaceTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.backspaceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                ticks += 1
+                let fires = ticks > 20 ? 3 : 1 // accelerate after ~2s
+                for _ in 0..<fires { self.onKey?(key) }
+            }
+        }
+    }
+
+    private func stopBackspaceRepeat() {
+        backspaceTimer?.invalidate()
+        backspaceTimer = nil
+    }
 }
 
-/// Three-slot suggestion bar styled like the iOS predictive bar: literal
-/// typed text quoted on the left, autocorrect candidate bold in the middle,
-/// thin separators between occupied slots.
+/// Suggestion bar matching the iOS predictive bar: taller, literal typed
+/// text quoted on the left, and the autocorrect candidate on a full-height
+/// capsule (not bold).
 final class SuggestionBarView: UIView {
 
     var onTap: ((Suggestion) -> Void)?
@@ -157,9 +324,10 @@ final class SuggestionBarView: UIView {
 
     private let buttons: [UIButton] = (0..<3).map { _ in
         let button = UIButton(type: .custom)
-        button.titleLabel?.font = .systemFont(ofSize: 16)
+        button.titleLabel?.font = .systemFont(ofSize: 17)
         button.titleLabel?.adjustsFontSizeToFitWidth = true
-        button.titleLabel?.minimumScaleFactor = 0.7
+        button.titleLabel?.minimumScaleFactor = 0.6
+        button.layer.cornerCurve = .continuous
         return button
     }
 
@@ -184,27 +352,29 @@ final class SuggestionBarView: UIView {
     }
 
     private func restyle() {
-        let textColor: UIColor = appearance == .dark ? .white : .black
+        let dark = appearance == .dark
+        let textColor: UIColor = dark ? .white : .black
         for (index, button) in buttons.enumerated() {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
-            // Slot 0 is the literal typed text; iOS quotes it while
-            // corrections are on offer.
             var title = suggestion?.text ?? ""
             if index == 0, suggestions.count > 1, !title.isEmpty {
                 title = "\u{201C}\(title)\u{201D}"
             }
             button.setTitle(title, for: .normal)
             button.setTitleColor(textColor, for: .normal)
-            button.titleLabel?.font = .systemFont(
-                ofSize: 16,
-                weight: suggestion?.isAutocorrect == true ? .semibold : .regular
-            )
+            // The would-be-applied candidate sits on a capsule, like iOS.
+            button.backgroundColor = suggestion?.isAutocorrect == true
+                ? (dark ? UIColor(white: 1, alpha: 0.24) : .white)
+                : .clear
             button.isEnabled = suggestion != nil
         }
         for (index, separator) in separators.enumerated() {
-            separator.backgroundColor = (appearance == .dark ? UIColor.white : .black)
+            separator.backgroundColor = (dark ? UIColor.white : .black)
                 .withAlphaComponent(0.12)
-            separator.isHidden = suggestions.count <= index + 1
+            let capsuleAdjacent = suggestions.indices.contains(index)
+                && (suggestions[index].isAutocorrect
+                    || (suggestions.indices.contains(index + 1) && suggestions[index + 1].isAutocorrect))
+            separator.isHidden = suggestions.count <= index + 1 || capsuleAdjacent
         }
     }
 
@@ -218,17 +388,17 @@ final class SuggestionBarView: UIView {
         let slot = bounds.width / 3
         for (index, button) in buttons.enumerated() {
             button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-                .insetBy(dx: 6, dy: 4)
+                .insetBy(dx: 5, dy: 5)
+            button.layer.cornerRadius = button.bounds.height / 2
         }
         for (index, separator) in separators.enumerated() {
             separator.frame = CGRect(
                 x: slot * CGFloat(index + 1) - 0.5,
-                y: bounds.height * 0.22,
+                y: bounds.height * 0.26,
                 width: 1,
-                height: bounds.height * 0.56
+                height: bounds.height * 0.48
             )
         }
     }
 }
-
 #endif

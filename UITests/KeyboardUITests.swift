@@ -31,10 +31,14 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertEqual(output.label, "Сайн уу")
         attach(app, name: "2-typed-sain-uu")
 
-        // Number layer has ₮; back to letters.
+        // Number layer: $ visible, ₮ behind long-press (like the system).
         key(in: app, "123").tap()
-        XCTAssertTrue(key(in: app, "₮").waitForExistence(timeout: 3), "number layer missing ₮")
+        let dollar = key(in: app, "$")
+        XCTAssertTrue(dollar.waitForExistence(timeout: 3), "number layer missing $")
         attach(app, name: "3-number-layer")
+        dollar.press(forDuration: 0.7)
+        XCTAssertEqual(output.label, "Сайн уу₮", "long-press $ should type ₮")
+        key(in: app, "delete").tap()
         key(in: app, "АБВ").tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters layer did not return")
 

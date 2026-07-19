@@ -34,13 +34,11 @@ public enum MongolianLayout {
     public static func numbers(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = [
             ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { Key(.input($0)) },
-            ["-", "/", ":", ";", "(", ")", "₮", "&", "@", "\""].map { Key(.input($0)) },
+            ["-", "/", ":", ";", "(", ")"].map { Key(.input($0)) }
+                + [Key(.input("$"), alternates: ["₮", "€", "£", "¥"])]
+                + ["&", "@", "\""].map { Key(.input($0)) },
         ]
-        rows.append(
-            [Key(.switchLayer(.symbols), width: 1.4)]
-                + [".", ",", "?", "!", "'"].map { Key(.input($0)) }
-                + [Key(.backspace, width: 1.4)]
-        )
+        rows.append(punctuationRow(switchTo: .symbols))
         rows.append(bottomRow(switchTo: .letters, globe: globe))
         return LayerLayout(rows: rows)
     }
@@ -48,15 +46,19 @@ public enum MongolianLayout {
     public static func symbols(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = [
             ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { Key(.input($0)) },
-            ["_", "\\", "|", "~", "<", ">", "$", "€", "¥", "·"].map { Key(.input($0)) },
+            ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map { Key(.input($0)) },
         ]
-        rows.append(
-            [Key(.switchLayer(.numbers), width: 1.4)]
-                + [".", ",", "?", "!", "'"].map { Key(.input($0)) }
-                + [Key(.backspace, width: 1.4)]
-        )
+        rows.append(punctuationRow(switchTo: .numbers))
         rows.append(bottomRow(switchTo: .letters, globe: globe))
         return LayerLayout(rows: rows)
+    }
+
+    /// Third row of the number/symbol layers: wide punctuation keys filling
+    /// the row, as on the system keyboard.
+    private static func punctuationRow(switchTo layer: Layer) -> [Key] {
+        [Key(.switchLayer(layer), width: 1.3)]
+            + [".", ",", "?", "!", "'"].map { Key(.input($0), width: 1.48) }
+            + [Key(.backspace, width: 1.3)]
     }
 
     /// On Face ID iPhones the system draws globe/mic below the keyboard, so

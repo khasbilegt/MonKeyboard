@@ -85,6 +85,9 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onSuggestion = { [weak model] suggestion in
             model?.input.applySuggestion(suggestion.text)
         }
+        view.onCursorMove = { [weak model] steps in
+            model?.input.moveCursor(by: steps)
+        }
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }
             model.text = model.proxy.buffer

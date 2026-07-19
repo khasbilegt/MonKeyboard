@@ -6,6 +6,8 @@ public struct InputSettings: Equatable, Sendable {
     public var autoCapitalize: Bool = true
     public var doubleSpacePeriod: Bool = true
     public var keySounds: Bool = true
+    /// Haptics require Full Access in the extension.
+    public var keyHaptics: Bool = true
 
     public init() {}
 
@@ -14,6 +16,7 @@ public struct InputSettings: Equatable, Sendable {
         public static let autoCapitalize = "settings.autoCapitalize"
         public static let doubleSpacePeriod = "settings.doubleSpacePeriod"
         public static let keySounds = "settings.keySounds"
+        public static let keyHaptics = "settings.keyHaptics"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -27,6 +30,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.autoCapitalize, &settings.autoCapitalize)
         flag(Keys.doubleSpacePeriod, &settings.doubleSpacePeriod)
         flag(Keys.keySounds, &settings.keySounds)
+        flag(Keys.keyHaptics, &settings.keyHaptics)
         return settings
     }
 }
@@ -115,6 +119,13 @@ public final class InputController {
     public func engageCapsLock() {
         shiftState = .capsLock
         onStateChange?()
+    }
+
+    /// Space-bar cursor mode: move the insertion point and re-derive state.
+    public func moveCursor(by offset: Int) {
+        lastAutocorrect = nil
+        proxy.adjustPosition(by: offset)
+        synchronize()
     }
 
     /// Suggestion-bar tap: replace the current word and append a space,

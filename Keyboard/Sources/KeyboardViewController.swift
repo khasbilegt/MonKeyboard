@@ -39,6 +39,9 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.onSuggestion = { [weak self] suggestion in
             self?.input.applySuggestion(suggestion.text)
         }
+        keyboardView.onCursorMove = { [weak self] steps in
+            self?.input.moveCursor(by: steps)
+        }
         input.onStateChange = { [weak self] in
             self?.refresh()
         }
@@ -59,6 +62,7 @@ final class KeyboardViewController: UIInputViewController {
     private func reloadSharedData() {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
+        keyboardView.playsHaptics = input.settings.keyHaptics
         if let store = UserStore.shared() {
             let userWords = store.words().map { (word: $0, frequency: 40_000) }
             input.engine = CorrectionEngine(
