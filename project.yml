@@ -1,0 +1,92 @@
+name: MonKeyboard
+options:
+  bundleIdPrefix: mn.oneline
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+
+packages:
+  MonKeyboardKit:
+    path: Packages/MonKeyboardKit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  MonKeyboard:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources
+    dependencies:
+      - target: MonKeyboardKeyboard
+        embed: true
+      - package: MonKeyboardKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard
+        CODE_SIGN_ENTITLEMENTS: App/MonKeyboard.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: MonKeyboard
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+
+  MonKeyboardUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: MonKeyboard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MonKeyboard
+
+  MonKeyboardKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard/Sources
+    dependencies:
+      - package: MonKeyboardKit
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: MonKeyboard
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: mn-MN
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mn.oneline.monkeyboard.keyboard
+        CODE_SIGN_ENTITLEMENTS: Keyboard/MonKeyboardKeyboard.entitlements
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+schemes:
+  MonKeyboard:
+    build:
+      targets:
+        MonKeyboard: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MonKeyboardUITests

@@ -1,0 +1,9 @@
+.DS_Store
+xcuserdata/
+*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+DerivedData/
+.build/
+build/
+*.ipa
+*.dSYM.zip
+docs/screenshots/*.tmp.png

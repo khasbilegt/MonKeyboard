@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MonKeyboard — Project Plan</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --text: #1d1d1f;
+    --text-secondary: #6e6e73;
+    --accent: #0071e3;
+    --border: #e5e5ea;
+    --code-bg: #f2f2f7;
+    --pill-bg: #e8f2fd;
+    --pill-text: #0058b0;
+    --never-bg: #fdecec;
+    --never-text: #b02020;
+    --ok-bg: #e6f6ea;
+    --ok-text: #1e7b34;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161617;
+      --surface: #1f1f21;
+      --text: #f5f5f7;
+      --text-secondary: #98989d;
+      --accent: #2997ff;
+      --border: #38383c;
+      --code-bg: #2c2c2e;
+      --pill-bg: #12314f;
+      --pill-text: #7cbdff;
+      --never-bg: #46201f;
+      --never-text: #ff9f9a;
+      --ok-bg: #1c3a24;
+      --ok-text: #7ed494;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 28px 96px; }
+  header { margin-bottom: 40px; }
+  h1 {
+    font-size: 42px; font-weight: 700; letter-spacing: -0.02em;
+    margin: 0 0 8px;
+  }
+  .subtitle { font-size: 19px; color: var(--text-secondary); margin: 0 0 16px; max-width: 640px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px;
+    background: var(--pill-bg); color: var(--pill-text);
+  }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+  }
+  h2 {
+    font-size: 24px; font-weight: 700; letter-spacing: -0.01em;
+    margin: 0 0 16px;
+  }
+  h2 .num { color: var(--text-secondary); font-weight: 600; margin-right: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td:first-child { font-weight: 600; white-space: nowrap; width: 180px; }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 2px 6px; border-radius: 5px;
+  }
+  pre {
+    background: var(--code-bg);
+    border-radius: 12px;
+    padding: 20px 24px;
+    overflow-x: auto;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 17px;
+    line-height: 1.9;
+    letter-spacing: 0.14em;
+    text-align: center;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  ul { padding-left: 22px; margin: 12px 0; }
+  li { margin: 6px 0; }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li {
+    padding: 9px 0 9px 34px; position: relative;
+    border-bottom: 1px solid var(--border);
+  }
+  .checklist li:last-child { border-bottom: none; }
+  .checklist li::before {
+    content: ""; position: absolute; left: 2px; top: 12px;
+    width: 18px; height: 18px; border-radius: 6px;
+    border: 1.5px solid var(--text-secondary); opacity: 0.6;
+  }
+  .formula {
+    background: var(--code-bg); border-radius: 10px; padding: 14px 18px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px;
+    margin: 12px 0;
+  }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 4px; }
+  .card {
+    border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
+  .card p { margin: 0; font-size: 14px; color: var(--text-secondary); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin-right: 6px; }
+  .tag.v11 { background: var(--pill-bg); color: var(--pill-text); }
+  .tag.never { background: var(--never-bg); color: var(--never-text); }
+  .tag.mvp { background: var(--ok-bg); color: var(--ok-text); }
+  .milestones td:first-child { width: 64px; font-weight: 700; color: var(--accent); }
+  .confusions { font-size: 18px; letter-spacing: 0.08em; font-weight: 600; }
+  .footnote { color: var(--text-secondary); font-size: 13px; margin-top: 40px; text-align: center; }
+  strong { font-weight: 650; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>MonKeyboard</h1>
+  <p class="subtitle">Mongolian Cyrillic keyboard for iOS with what Apple's built-in one lacks:
+  <strong>autocorrect, suggestions, dictionary, user words &amp; text shortcuts.</strong></p>
+  <div class="badges">
+    <span class="badge">iOS 26+</span>
+    <span class="badge">Swift 6.x</span>
+    <span class="badge">100% native</span>
+    <span class="badge">Zero dependencies</span>
+    <span class="badge">Zero networking</span>
+    <span class="badge">Free + tip jar</span>
+  </div>
+</header>
+
+<section>
+  <h2>Decisions at a glance</h2>
+  <table>
+    <tr><td>Name / bundle ID</td><td>MonKeyboard · <code>mn.oneline.monkeyboard</code> (+ <code>.keyboard</code>, App Group <code>group.mn.oneline.monkeyboard</code>)</td></tr>
+    <tr><td>Min iOS</td><td><strong>iOS 26</strong> (Xcode 26, Swift 6.x) — native Liquid Glass keyboard look, newest APIs</td></tr>
+    <tr><td>Keyboard UI</td><td>UIKit (<code>UIInputViewController</code>) — matches system feel &amp; launch speed</td></tr>
+    <tr><td>Container app</td><td>SwiftUI</td></tr>
+    <tr><td>Shared engine</td><td>Local Swift Package <code>MonKeyboardKit</code>, unit-tested</td></tr>
+    <tr><td>Bundled dictionary</td><td>Custom mmap'd binary, ~200–300k word forms, built offline</td></tr>
+    <tr><td>User data</td><td>SQLite in App Group container (words, shortcuts, learned frequencies)</td></tr>
+    <tr><td>Script</td><td>Cyrillic only — no traditional script, no English layer (globe key is the answer)</td></tr>
+    <tr><td>iPad</td><td>Width-driven layout engine from M0; iPad key map &amp; polish in v1.1; ships Universal</td></tr>
+    <tr><td>Pricing</td><td>Free + tip jar (StoreKit 2 consumables), no paywalled features</td></tr>
+    <tr><td>Privacy</td><td>No network code at all; Full Access needed only for user words/shortcuts sync</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Why a custom engine</h2>
+  <ul>
+    <li><code>UITextChecker</code> has <strong>no Mongolian</strong> — no system spelling or prediction service to lean on.</li>
+    <li>Mongolian is agglutinative → a large surface-form list (200–300k) is needed for real coverage.</li>
+    <li>Keyboard extensions are killed at ~60–70&nbsp;MB resident → everything mmap'd, no Core Data in the extension.</li>
+    <li><strong>Full Access constraint:</strong> without it the keyboard can't read the App Group container.
+        The bundled dictionary and autocorrect work regardless; personal words need Full Access.
+        Trust story: zero networking code, stated plainly in onboarding.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Layout &amp; native-feel checklist</h2>
+  <p>Standard Mongolian Cyrillic layout, verified 1:1 against the iOS system keyboard:</p>
+  <pre><code>ф ц у ж э н г ш ү з к ъ
+й ы б ө а х р о л д п е
+⇧  я ч ё с м и т ь в ю  ⌫
+123  🌐  [ space ]  буцах</code></pre>
+  <ul class="checklist">
+    <li>Layout engine driven by <strong>container width</strong> (Split View / floating / landscape / iPad)</li>
+    <li>Key popups + long-press alternates (suppressed on iPad, like system)</li>
+    <li>iOS 26 Liquid Glass appearance, light/dark from <code>keyboardAppearance</code></li>
+    <li>Shift / caps-lock (double-tap) / auto-shift at sentence start</li>
+    <li>Backspace accelerating repeat → word delete</li>
+    <li>Double-space period; space-bar cursor mode (v1.1)</li>
+    <li><code>123</code> and <code>#+=</code> layers matching iOS</li>
+    <li>Return key follows host field's <code>UIReturnKeyType</code>; globe via <code>handleInputModeList</code></li>
+    <li><code>playInputClick()</code> sounds; haptics where permitted</li>
+    <li>Suggestion bar: 3 candidates, center = autocorrect default, iOS-style</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Engine</h2>
+  <div class="cards">
+    <div class="card"><h3>main.dict</h3><p>Words + frequencies, sorted binary block, mmap'd. ≤15&nbsp;MB on disk.</p></div>
+    <div class="card"><h3>deletes.idx</h3><p>SymSpell delete index (edit distance ≤2, top ~80k words) for O(1) fuzzy lookup.</p></div>
+    <div class="card"><h3>User SQLite</h3><p>Personal words, shortcuts, learned words (after 2 uses, toggleable).</p></div>
+  </div>
+
+  <p><strong>Correction.</strong> Candidates = prefix completions + SymSpell matches, ranked by:</p>
+  <div class="formula">score = log(freq) − α·editDist − β·keyAdjacency + userBoost</div>
+  <p>Cheap substitution cost for real Mongolian confusions:
+  <span class="confusions">ө↔о&nbsp;&nbsp;ү↔у&nbsp;&nbsp;й↔и&nbsp;&nbsp;ь↔ъ&nbsp;&nbsp;е↔э</span>.
+  Autocorrect on space/punctuation with a confidence margin; left candidate = keep typed
+  text; backspace reverts — identical to iOS behavior.</p>
+
+  <p><strong>Prediction.</strong> v1 = current-word completion.
+  v1.1 = pruned bigram next-word model (~5–8&nbsp;MB, mmap'd).</p>
+
+  <p><strong>Dictionary build pipeline</strong> (<code>tools/dictbuild</code>, macOS-only, never ships):
+  mn Wikipedia + Leipzig Corpora + CC-100 → tokenize/normalize → frequency-rank →
+  manual review of top 5k (profanity flags, misspellings) → emit binaries.
+  Golden tests: known typo → expected correction. Corpus attribution in the About screen.</p>
+</section>
+
+<section>
+  <h2>Container app</h2>
+  <p>Onboarding (enable keyboard + honest Full Access pitch) · My Words · Shortcuts
+  (<code>бб</code> → <code>Баярлалаа</code>, expands on space like iOS Text Replacement) ·
+  Settings (autocorrect, auto-cap, double-space, sounds, learning, clear learned) ·
+  Tip jar (3 tiers) · About (privacy + attribution).</p>
+</section>
+
+<section>
+  <h2>Scope</h2>
+  <p><span class="tag mvp">MVP v1.0</span></p>
+  <ul>
+    <li>Full layout + native-feel checklist (minus space-bar cursor)</li>
+    <li>Suggestion bar: completion + autocorrect + revert</li>
+    <li>Bundled dictionary via build pipeline</li>
+    <li>User words + shortcuts app with App Group sync</li>
+    <li>Onboarding, settings, dark mode, iPhone portrait + landscape</li>
+    <li>Engine unit tests + golden correction tests</li>
+  </ul>
+  <p><span class="tag v11">v1.1</span> iPad key map &amp; polish (first) · bigram prediction · space-bar cursor · emoji search</p>
+  <p><span class="tag never">Never</span> English layer · traditional script · analytics</p>
+</section>
+
+<section>
+  <h2>Milestones</h2>
+  <table class="milestones">
+    <tr><th>#</th><th>Milestone</th><th>Exit criterion</th></tr>
+    <tr><td>M0</td><td>Scaffold</td><td>Project generates &amp; builds; empty keyboard appears in Settings</td></tr>
+    <tr><td>M1</td><td>Typing parity</td><td>Side-by-side video vs. system keyboard near-indistinguishable</td></tr>
+    <tr><td>M2</td><td>Engine</td><td>Golden correction tests pass; suggestions live in the bar</td></tr>
+    <tr><td>M3</td><td>App</td><td>Words/shortcuts round-trip from app to keyboard</td></tr>
+    <tr><td>M4</td><td>Ship</td><td>&lt;45&nbsp;MB resident, &lt;300&nbsp;ms launch, TestFlight build out</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Risks</h2>
+  <div class="cards">
+    <div class="card"><h3>Memory ceiling</h3><p>mmap everything; measure <code>os_proc_available_memory()</code> from M2 onward.</p></div>
+    <div class="card"><h3>Corpus quality</h3><p>Mongolian web text is noisy (Latin-typed Mongolian, Russian mixed in); budget cleaning time.</p></div>
+    <div class="card"><h3>Native-feel gap</h3><p>Users compare pixel-for-pixel; the M1 exit criterion guards this.</p></div>
+    <div class="card"><h3>Full Access friction</h3><p>Keyboard must stay fully useful without it (minus personal words).</p></div>
+  </div>
+</section>
+
+<p class="footnote">MonKeyboard · plan as of 2026-07-20 · source of truth: PLAN.md</p>
+
+</div>
+</body>
+</html>

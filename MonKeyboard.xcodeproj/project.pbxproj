@@ -1,0 +1,630 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE677672867EC7205A25C3D /* KeyboardViewController.swift */; };
+		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
+		4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2654A9795435565176FD5E6E /* Assets.xcassets */; };
+		4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */; };
+		67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28AAF36E4ED5195F4567F04 /* RootView.swift */; };
+		878592FB944E7E61F73ED393 /* TextDocumentProxyAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */; };
+		A215A863378AD8C94ABBF619 /* MonKeyboardKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B111C7C20B3BB4AD81FC6C3C /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */; };
+		C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */; };
+		D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		33436F2EA7E7089BB4E6DD19 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B9669E85A96B872F8152A4B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D6021D16BCC4B22674E54401;
+			remoteInfo = MonKeyboard;
+		};
+		59B7A971D7431EC38E2EBCE1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B9669E85A96B872F8152A4B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DEB4E55053E92D5DDAC467BC;
+			remoteInfo = MonKeyboardKeyboard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7F5F21DBDB4F4BA4910139CC /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A215A863378AD8C94ABBF619 /* MonKeyboardKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0DE677672867EC7205A25C3D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		2654A9795435565176FD5E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		269C71772EDB4A4A3F249FAC /* MonKeyboardKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MonKeyboardKit; path = Packages/MonKeyboardKit; sourceTree = SOURCE_ROOT; };
+		26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
+		3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDocumentProxyAdapter.swift; sourceTree = "<group>"; };
+		44A8720872D6DCF394440C4B /* MonKeyboard.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MonKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonKeyboardApp.swift; sourceTree = "<group>"; };
+		9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MonKeyboardKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MonKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
+		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		98ABB3A658696C846142E074 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B111C7C20B3BB4AD81FC6C3C /* MonKeyboardKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C6BBEFAD626149A01DDE5E7A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		074C7723F9E36A24AE2DED72 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				44A8720872D6DCF394440C4B /* MonKeyboard.app */,
+				9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */,
+				BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		0788AB4830CD55675036BB31 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F5A9991FC37ABF39CAE027C0 /* Resources */,
+				88286D848C4AAA16E05CA244 /* Sources */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		08C5461E1DB00C894CDDCC67 = {
+			isa = PBXGroup;
+			children = (
+				0788AB4830CD55675036BB31 /* App */,
+				CE114A76C8868B912EF022E6 /* Keyboard */,
+				F1938EA4757C7E29D898125D /* Packages */,
+				D02347E0583665B20C64541C /* UITests */,
+				074C7723F9E36A24AE2DED72 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7DF80BD1ED40F2E0F216C5A6 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				0DE677672867EC7205A25C3D /* KeyboardViewController.swift */,
+				3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		88286D848C4AAA16E05CA244 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */,
+				7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */,
+				F28AAF36E4ED5195F4567F04 /* RootView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		CE114A76C8868B912EF022E6 /* Keyboard */ = {
+			isa = PBXGroup;
+			children = (
+				7DF80BD1ED40F2E0F216C5A6 /* Sources */,
+			);
+			path = Keyboard;
+			sourceTree = "<group>";
+		};
+		D02347E0583665B20C64541C /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		F1938EA4757C7E29D898125D /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				269C71772EDB4A4A3F249FAC /* MonKeyboardKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		F5A9991FC37ABF39CAE027C0 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				2654A9795435565176FD5E6E /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5703652753D81A877A090939 /* MonKeyboardUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E4B5BF5EF2D33A77DB1BF72 /* Build configuration list for PBXNativeTarget "MonKeyboardUITests" */;
+			buildPhases = (
+				07B9B4DB1BCDBA26E479B7DC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A885BEBFF0C0DD6CB5398DF5 /* PBXTargetDependency */,
+			);
+			name = MonKeyboardUITests;
+			packageProductDependencies = (
+			);
+			productName = MonKeyboardUITests;
+			productReference = BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		D6021D16BCC4B22674E54401 /* MonKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ADD34E024824D056123C0A3F /* Build configuration list for PBXNativeTarget "MonKeyboard" */;
+			buildPhases = (
+				6E52308A33C40A56488AE344 /* Sources */,
+				B65011F6A17EE333178566B1 /* Resources */,
+				98ABB3A658696C846142E074 /* Frameworks */,
+				7F5F21DBDB4F4BA4910139CC /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1B3E55E07A3F3963D4E3B62B /* PBXTargetDependency */,
+			);
+			name = MonKeyboard;
+			packageProductDependencies = (
+				65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */,
+			);
+			productName = MonKeyboard;
+			productReference = 44A8720872D6DCF394440C4B /* MonKeyboard.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DEB4E55053E92D5DDAC467BC /* MonKeyboardKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 41F86DC2E08BF5E22F9DC1E5 /* Build configuration list for PBXNativeTarget "MonKeyboardKeyboard" */;
+			buildPhases = (
+				65A3CE26D8BA30E1AE78433B /* Sources */,
+				C6BBEFAD626149A01DDE5E7A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MonKeyboardKeyboard;
+			packageProductDependencies = (
+				9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */,
+			);
+			productName = MonKeyboardKeyboard;
+			productReference = 9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B9669E85A96B872F8152A4B9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					5703652753D81A877A090939 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = D6021D16BCC4B22674E54401;
+					};
+					D6021D16BCC4B22674E54401 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					DEB4E55053E92D5DDAC467BC = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 3A0A1533336D2291B0FB244D /* Build configuration list for PBXProject "MonKeyboard" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 08C5461E1DB00C894CDDCC67;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BA16CFCA19BBD8F2EEAEA57B /* XCLocalSwiftPackageReference "Packages/MonKeyboardKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 074C7723F9E36A24AE2DED72 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D6021D16BCC4B22674E54401 /* MonKeyboard */,
+				5703652753D81A877A090939 /* MonKeyboardUITests */,
+				DEB4E55053E92D5DDAC467BC /* MonKeyboardKeyboard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B65011F6A17EE333178566B1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		07B9B4DB1BCDBA26E479B7DC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		65A3CE26D8BA30E1AE78433B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */,
+				878592FB944E7E61F73ED393 /* TextDocumentProxyAdapter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6E52308A33C40A56488AE344 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */,
+				C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */,
+				67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1B3E55E07A3F3963D4E3B62B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DEB4E55053E92D5DDAC467BC /* MonKeyboardKeyboard */;
+			targetProxy = 59B7A971D7431EC38E2EBCE1 /* PBXContainerItemProxy */;
+		};
+		A885BEBFF0C0DD6CB5398DF5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D6021D16BCC4B22674E54401 /* MonKeyboard */;
+			targetProxy = 33436F2EA7E7089BB4E6DD19 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		24A04851F2B586AED1D7A411 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Keyboard/MonKeyboardKeyboard.entitlements;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.keyboard;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		6E41145496ECB999ABFA8298 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/MonKeyboard.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = MonKeyboard;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		73D4E74B6DBD6ADB5DD3493A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Keyboard/MonKeyboardKeyboard.entitlements;
+				INFOPLIST_FILE = Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.keyboard;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		969430723AE2D18846BF5618 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MonKeyboard;
+			};
+			name = Release;
+		};
+		AF2F7AAD11569ED3FE53ECEC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		D2C63B2AD6F09C8544D77A52 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/MonKeyboard.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = MonKeyboard;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		EB1A7AAA3396E167F5A97EC7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = mn.oneline.monkeyboard.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MonKeyboard;
+			};
+			name = Debug;
+		};
+		EB380EEA8B47CAA8CCB5E833 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3A0A1533336D2291B0FB244D /* Build configuration list for PBXProject "MonKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EB380EEA8B47CAA8CCB5E833 /* Debug */,
+				AF2F7AAD11569ED3FE53ECEC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		41F86DC2E08BF5E22F9DC1E5 /* Build configuration list for PBXNativeTarget "MonKeyboardKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73D4E74B6DBD6ADB5DD3493A /* Debug */,
+				24A04851F2B586AED1D7A411 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5E4B5BF5EF2D33A77DB1BF72 /* Build configuration list for PBXNativeTarget "MonKeyboardUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EB1A7AAA3396E167F5A97EC7 /* Debug */,
+				969430723AE2D18846BF5618 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		ADD34E024824D056123C0A3F /* Build configuration list for PBXNativeTarget "MonKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D2C63B2AD6F09C8544D77A52 /* Debug */,
+				6E41145496ECB999ABFA8298 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		BA16CFCA19BBD8F2EEAEA57B /* XCLocalSwiftPackageReference "Packages/MonKeyboardKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/MonKeyboardKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MonKeyboardKit;
+		};
+		9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MonKeyboardKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B9669E85A96B872F8152A4B9 /* Project object */;
+}

@@ -1,0 +1,50 @@
+import Foundation
+
+/// A single key on the keyboard.
+public struct Key: Equatable, Sendable {
+    public enum Action: Equatable, Sendable {
+        case input(String)          // inserts text
+        case shift
+        case backspace
+        case switchLayer(Layer)     // 123 / #+= / АБВ
+        case nextKeyboard           // globe
+        case space
+        case `return`
+    }
+
+    public let action: Action
+    /// Long-press alternates (e.g. е → ё on some layouts). Empty for most keys.
+    public let alternates: [String]
+    /// Relative width in layout units; a standard letter key is 1.0.
+    public let width: CGFloat
+
+    public init(_ action: Action, alternates: [String] = [], width: CGFloat = 1.0) {
+        self.action = action
+        self.alternates = alternates
+        self.width = width
+    }
+}
+
+/// Keyboard layers, matching the system keyboard's structure.
+public enum Layer: Equatable, Sendable {
+    case letters
+    case numbers   // 123
+    case symbols   // #+=
+}
+
+/// A full keyboard layer definition: rows of keys.
+public struct LayerLayout: Equatable, Sendable {
+    public let rows: [[Key]]
+
+    public init(rows: [[Key]]) {
+        self.rows = rows
+    }
+
+    /// All inputtable characters on this layer, for tests and engine key-adjacency.
+    public var inputCharacters: [String] {
+        rows.flatMap { $0 }.compactMap {
+            if case .input(let s) = $0.action { return s }
+            return nil
+        }
+    }
+}

@@ -1,0 +1,78 @@
+import UIKit
+import MonKeyboardKit
+
+/// Principal class of the keyboard extension. Thin glue: all input behavior
+/// lives in `InputController` (testable), all rendering in `KeyboardView`.
+final class KeyboardViewController: UIInputViewController {
+
+    private var keyboardView: KeyboardView!
+    private var input: InputController!
+    private var heightConstraint: NSLayoutConstraint?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        input = InputController(proxy: TextDocumentProxyAdapter(controller: self))
+        keyboardView = KeyboardView()
+        keyboardView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardView)
+        NSLayoutConstraint.activate([
+            keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            keyboardView.topAnchor.constraint(equalTo: view.topAnchor),
+            keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        keyboardView.onKey = { [weak self] key in
+            self?.input.handle(key.action)
+        }
+        keyboardView.onCapsLock = { [weak self] in
+            self?.input.engageCapsLock()
+        }
+        keyboardView.onNextKeyboard = { [weak self] keyView in
+            guard let self else { return }
+            self.handleInputModeList(from: keyView, with: UIEvent())
+        }
+        input.onStateChange = { [weak self] in
+            self?.refresh()
+        }
+        refresh()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updateHeight()
+        input.synchronize()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        updateHeight(forWidth: size.width)
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        keyboardView.appearance = textDocumentProxy.keyboardAppearance ?? .light
+        input.synchronize()
+    }
+
+    private func refresh() {
+        keyboardView.update(
+            layer: input.layer,
+            shift: input.shiftState,
+            suggestions: input.suggestions
+        )
+    }
+
+    private func updateHeight(forWidth width: CGFloat? = nil) {
+        let metrics = KeyboardMetrics.forWidth(width ?? view.bounds.width)
+        if let heightConstraint {
+            heightConstraint.constant = metrics.keyboardHeight
+        } else {
+            let constraint = view.heightAnchor.constraint(equalToConstant: metrics.keyboardHeight)
+            constraint.priority = .init(999)
+            constraint.isActive = true
+            heightConstraint = constraint
+        }
+    }
+}

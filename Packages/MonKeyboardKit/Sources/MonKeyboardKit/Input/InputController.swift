@@ -1,0 +1,166 @@
+import Foundation
+
+/// Behavior toggles, mirrored from the app's Settings screen via shared defaults.
+public struct InputSettings: Equatable, Sendable {
+    public var autocorrect: Bool = true
+    public var autoCapitalize: Bool = true
+    public var doubleSpacePeriod: Bool = true
+
+    public init() {}
+}
+
+/// Platform-independent input state machine: receives key actions from the
+/// keyboard UI, applies iOS-native text behaviors, and drives a `TextProxy`.
+///
+/// Owns: shift state (incl. auto-shift), layer switching, double-space period,
+/// current-word tracking for the suggestion engine. Knows nothing about UIKit.
+public final class InputController {
+
+    public private(set) var shiftState: ShiftState = .lowercase
+    public private(set) var layer: Layer = .letters
+    /// The word currently being composed (up to the cursor).
+    public private(set) var currentWord: String = ""
+
+    public var settings: InputSettings
+    public var engine: any SuggestionEngine
+    /// Notifies the UI that shift/layer/suggestions may need re-rendering.
+    public var onStateChange: (() -> Void)?
+
+    private let proxy: TextProxy
+    private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
+    private static let wordBreakers: Set<Character> = [
+        " ", "\n", ".", ",", "!", "?", ":", ";", "(", ")", "\"", "…",
+    ]
+
+    public init(
+        proxy: TextProxy,
+        engine: any SuggestionEngine = NoopSuggestionEngine(),
+        settings: InputSettings = InputSettings()
+    ) {
+        self.proxy = proxy
+        self.engine = engine
+        self.settings = settings
+        synchronize()
+    }
+
+    /// Re-derive state from the document context (call on launch and whenever
+    /// the host app moves the cursor).
+    public func synchronize() {
+        let before = proxy.textBeforeCursor ?? ""
+        currentWord = Self.trailingWord(of: before)
+        applyAutoShiftIfNeeded(context: before)
+        onStateChange?()
+    }
+
+    /// Suggestion-bar candidates for the current composition.
+    public var suggestions: [Suggestion] {
+        engine.suggestions(forCurrentWord: currentWord)
+    }
+
+    // MARK: - Key handling
+
+    public func handle(_ action: Key.Action) {
+        switch action {
+        case .input(let text):
+            insertLetter(text)
+        case .space:
+            handleSpace()
+        case .backspace:
+            handleBackspace()
+        case .return:
+            proxy.insertText("\n")
+            currentWord = ""
+            applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+        case .shift:
+            toggleShift()
+        case .switchLayer(let target):
+            layer = target
+        case .nextKeyboard:
+            break // handled by the UI layer (UIKit API)
+        }
+        onStateChange?()
+    }
+
+    /// Double-tap on shift engages caps lock (UI detects the double tap).
+    public func engageCapsLock() {
+        shiftState = .capsLock
+        onStateChange?()
+    }
+
+    // MARK: - Behaviors
+
+    private func insertLetter(_ text: String) {
+        let output = shiftState.isUppercased ? text.uppercased() : text
+        proxy.insertText(output)
+
+        if MongolianLayout.alphabet.contains(text.lowercased()) {
+            currentWord += output
+        } else {
+            currentWord = "" // punctuation and digits break composition
+        }
+        if shiftState == .shifted {
+            shiftState = .lowercase
+        }
+    }
+
+    private func handleSpace() {
+        if settings.doubleSpacePeriod,
+           let before = proxy.textBeforeCursor,
+           before.hasSuffix(" "),
+           before.count >= 2,
+           let beforeSpace = before.dropLast().last,
+           beforeSpace.isLetter || beforeSpace.isNumber {
+            proxy.deleteBackward()
+            proxy.insertText(". ")
+        } else {
+            proxy.insertText(" ")
+        }
+        currentWord = ""
+        applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+    }
+
+    private func handleBackspace() {
+        proxy.deleteBackward()
+        if !currentWord.isEmpty {
+            currentWord.removeLast()
+        } else {
+            currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+        }
+    }
+
+    private func toggleShift() {
+        switch shiftState {
+        case .lowercase: shiftState = .shifted
+        case .shifted: shiftState = .lowercase
+        case .capsLock: shiftState = .lowercase
+        }
+    }
+
+    private func applyAutoShiftIfNeeded(context: String) {
+        guard settings.autoCapitalize, shiftState != .capsLock else { return }
+        shiftState = Self.wantsAutoShift(context: context) ? .shifted : .lowercase
+    }
+
+    // MARK: - Context analysis
+
+    /// Sentence start: empty document, after a newline, or after ". ", "! ", "? ".
+    static func wantsAutoShift(context: String) -> Bool {
+        let trimmedOfSpaces = context.reversed().drop { $0 == " " }
+        guard let last = trimmedOfSpaces.first else {
+            // Only spaces (or nothing) before the cursor → document start.
+            return true
+        }
+        if last == "\n" { return true }
+        // Terminator must be followed by at least one space to count.
+        return sentenceTerminators.contains(last) && context.hasSuffix(" ")
+    }
+
+    static func trailingWord(of context: String) -> String {
+        var word = ""
+        for ch in context.reversed() {
+            if wordBreakers.contains(ch) { break }
+            word.append(ch)
+        }
+        return String(word.reversed())
+    }
+}

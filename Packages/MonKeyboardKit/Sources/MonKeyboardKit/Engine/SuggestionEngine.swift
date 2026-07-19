@@ -1,0 +1,33 @@
+import Foundation
+
+/// A correction/completion candidate for the suggestion bar.
+public struct Suggestion: Equatable, Sendable {
+    public let text: String
+    /// Whether this candidate would be applied automatically on space/punctuation.
+    public let isAutocorrect: Bool
+
+    public init(text: String, isAutocorrect: Bool = false) {
+        self.text = text
+        self.isAutocorrect = isAutocorrect
+    }
+}
+
+/// The prediction & autocorrection engine interface.
+///
+/// M2 will provide the real implementation (mmap'd dictionary + SymSpell index).
+/// The keyboard UI is written against this protocol so M1 can proceed with a stub.
+public protocol SuggestionEngine: Sendable {
+    /// Candidates for the word currently being composed, best first, max 3.
+    func suggestions(forCurrentWord word: String) -> [Suggestion]
+
+    /// Whether `word` exists in any dictionary (bundled or user).
+    func contains(_ word: String) -> Bool
+}
+
+/// M0/M1 placeholder engine: no suggestions, everything is a known word.
+public struct NoopSuggestionEngine: SuggestionEngine {
+    public init() {}
+
+    public func suggestions(forCurrentWord word: String) -> [Suggestion] { [] }
+    public func contains(_ word: String) -> Bool { true }
+}
