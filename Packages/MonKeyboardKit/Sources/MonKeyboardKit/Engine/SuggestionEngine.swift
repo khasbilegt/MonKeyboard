@@ -5,10 +5,13 @@ public struct Suggestion: Equatable, Sendable {
     public let text: String
     /// Whether this candidate would be applied automatically on space/punctuation.
     public let isAutocorrect: Bool
+    /// True when this is the user's literal typed text (bar renders it quoted).
+    public let isLiteral: Bool
 
-    public init(text: String, isAutocorrect: Bool = false) {
+    public init(text: String, isAutocorrect: Bool = false, isLiteral: Bool = false) {
         self.text = text
         self.isAutocorrect = isAutocorrect
+        self.isLiteral = isLiteral
     }
 }
 

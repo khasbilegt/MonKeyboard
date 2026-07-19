@@ -85,7 +85,13 @@ public final class InputController {
 
     /// Suggestion-bar candidates for the current composition.
     public var suggestions: [Suggestion] {
-        engine.suggestions(forCurrentWord: currentWord)
+        var list = engine.suggestions(forCurrentWord: currentWord)
+        if currentWord.isEmpty, shiftState.isUppercased {
+            list = list.map {
+                Suggestion(text: $0.text.prefix(1).uppercased() + $0.text.dropFirst())
+            }
+        }
+        return list
     }
 
     // MARK: - Key handling

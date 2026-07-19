@@ -105,7 +105,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 24 : 22)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 25 : 23, weight: .light)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
@@ -220,7 +220,7 @@ private final class CalloutView: UIView {
         isUserInteractionEnabled = false
         layer.addSublayer(shape)
         text.textAlignment = .center
-        text.font = .systemFont(ofSize: 34)
+        text.font = .systemFont(ofSize: 36, weight: .light)
         addSubview(text)
 
         shape.shadowColor = UIColor.black.cgColor

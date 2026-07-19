@@ -30,8 +30,24 @@ public struct CorrectionEngine: SuggestionEngine {
         lexicon.contains(word) || userLexicon?.contains(word) == true
     }
 
+    /// Natural sentence starters, ranked by corpus frequency at query time.
+    /// The system bar is never empty; until the v1.1 bigram model lands,
+    /// empty input gets these instead of next-word predictions.
+    private static let starterCandidates = [
+        "би", "та", "энэ", "тэр", "бид", "өнөөдөө", "өнөөдөр", "сайн",
+        "манай", "одоо", "юу", "маргааш",
+    ]
+
     public func suggestions(forCurrentWord word: String) -> [Suggestion] {
-        guard !word.isEmpty else { return [] }
+        guard !word.isEmpty else {
+            return Self.starterCandidates
+                .compactMap { starter in
+                    lexicon.frequency(of: starter).map { (starter, $0) }
+                }
+                .sorted { $0.1 > $1.1 }
+                .prefix(3)
+                .map { Suggestion(text: $0.0) }
+        }
         let typed = word.lowercased()
         let wordIsKnown = contains(typed)
 
@@ -112,7 +128,7 @@ public struct CorrectionEngine: SuggestionEngine {
             : visible.filter { $0.cost <= autocorrectMaxCost }
                 .max { $0.score < $1.score }?.word
 
-        var result: [Suggestion] = [Suggestion(text: word, isAutocorrect: false)]
+        var result: [Suggestion] = [Suggestion(text: word, isAutocorrect: false, isLiteral: true)]
         for entry in visible {
             result.append(Suggestion(
                 text: matchCase(of: word, to: entry.word),

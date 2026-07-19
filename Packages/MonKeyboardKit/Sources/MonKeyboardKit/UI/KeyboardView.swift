@@ -357,7 +357,7 @@ final class SuggestionBarView: UIView {
         for (index, button) in buttons.enumerated() {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
             var title = suggestion?.text ?? ""
-            if index == 0, suggestions.count > 1, !title.isEmpty {
+            if suggestion?.isLiteral == true, suggestions.count > 1 {
                 title = "\u{201C}\(title)\u{201D}"
             }
             button.setTitle(title, for: .normal)
