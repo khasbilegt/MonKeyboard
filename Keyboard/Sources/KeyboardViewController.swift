@@ -48,7 +48,24 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateHeight()
+        reloadSharedData()
         input.synchronize()
+    }
+
+    /// Pull settings, personal words, and shortcuts from the App Group.
+    /// Without Full Access the store is unreachable and the keyboard simply
+    /// runs on the bundled dictionary.
+    private func reloadSharedData() {
+        input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
+        keyboardView.playsSounds = input.settings.keySounds
+        if let store = UserStore.shared() {
+            let userWords = store.words().map { (word: $0, frequency: 40_000) }
+            input.engine = CorrectionEngine(
+                lexicon: Dictionaries.bundled(),
+                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+            )
+            input.shortcuts = store.shortcutMap()
+        }
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {

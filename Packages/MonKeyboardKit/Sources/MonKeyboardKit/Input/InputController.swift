@@ -5,8 +5,30 @@ public struct InputSettings: Equatable, Sendable {
     public var autocorrect: Bool = true
     public var autoCapitalize: Bool = true
     public var doubleSpacePeriod: Bool = true
+    public var keySounds: Bool = true
 
     public init() {}
+
+    public enum Keys {
+        public static let autocorrect = "settings.autocorrect"
+        public static let autoCapitalize = "settings.autoCapitalize"
+        public static let doubleSpacePeriod = "settings.doubleSpacePeriod"
+        public static let keySounds = "settings.keySounds"
+    }
+
+    /// Read from shared defaults; missing keys keep their defaults (true).
+    public static func load(from defaults: UserDefaults?) -> InputSettings {
+        var settings = InputSettings()
+        guard let defaults else { return settings }
+        func flag(_ key: String, _ into: inout Bool) {
+            if defaults.object(forKey: key) != nil { into = defaults.bool(forKey: key) }
+        }
+        flag(Keys.autocorrect, &settings.autocorrect)
+        flag(Keys.autoCapitalize, &settings.autoCapitalize)
+        flag(Keys.doubleSpacePeriod, &settings.doubleSpacePeriod)
+        flag(Keys.keySounds, &settings.keySounds)
+        return settings
+    }
 }
 
 /// Platform-independent input state machine: receives key actions from the
@@ -23,6 +45,8 @@ public final class InputController {
 
     public var settings: InputSettings
     public var engine: any SuggestionEngine
+    /// Text shortcuts (lowercased trigger → expansion), expanded on space.
+    public var shortcuts: [String: String] = [:]
     /// Notifies the UI that shift/layer/suggestions may need re-rendering.
     public var onStateChange: (() -> Void)?
 
@@ -121,6 +145,17 @@ public final class InputController {
     }
 
     private func handleSpace() {
+        // Shortcuts expand first and win over autocorrect (system behavior).
+        if !currentWord.isEmpty,
+           let expansion = shortcuts[currentWord.lowercased()] {
+            let typed = currentWord
+            for _ in 0..<typed.count { proxy.deleteBackward() }
+            proxy.insertText(expansion + " ")
+            lastAutocorrect = (typed: typed, corrected: expansion)
+            currentWord = ""
+            applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+            return
+        }
         if settings.autocorrect,
            !currentWord.isEmpty,
            let correction = suggestions.first(where: { $0.isAutocorrect }),

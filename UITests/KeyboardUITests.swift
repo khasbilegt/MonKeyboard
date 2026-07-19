@@ -91,6 +91,46 @@ final class KeyboardUITests: XCTestCase {
     }
 
     @MainActor
+    func testUserWordsAndShortcutsEndToEnd() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestSeedUserData"] // word "монкейборд", shortcut бб→Баярлалаа
+        app.launch()
+
+        // Seeded data visible in the management screens.
+        app.buttons["Миний үгс"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["монкейборд"].waitForExistence(timeout: 5), "seeded word missing")
+        attach(app, name: "11-my-words")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Товчлолууд"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["бб"].waitForExistence(timeout: 5), "seeded shortcut missing")
+        attach(app, name: "12-shortcuts")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // The keyboard picks both up: user word completes, shortcut expands.
+        app.buttons["Keyboard Lab"].firstMatch.tap()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10))
+
+        // Auto-shift capitalizes the first letter, so the candidate shows
+        // case-matched as "Монкейборд".
+        for letter in ["м", "о", "н", "к", "е", "й"] { key(in: app, letter).tap() }
+        let completion = app.buttons["Монкейборд"]
+        XCTAssertTrue(completion.waitForExistence(timeout: 3), "user word not suggested")
+        attach(app, name: "13-user-word-suggested")
+        completion.tap()
+        XCTAssertEqual(output.label.trimmingCharacters(in: .whitespaces), "Монкейборд")
+
+        for letter in ["б", "б"] { key(in: app, letter).tap() }
+        key(in: app, "зай").tap()
+        XCTAssertEqual(
+            output.label.trimmingCharacters(in: .whitespaces), "Монкейборд Баярлалаа",
+            "shortcut did not expand"
+        )
+        attach(app, name: "14-shortcut-expanded")
+    }
+
+    @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication()
         app.launch()

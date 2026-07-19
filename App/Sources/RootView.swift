@@ -1,29 +1,50 @@
 import SwiftUI
 
-/// M0 shell. M3 replaces the placeholder rows with onboarding, My Words,
-/// Shortcuts, Settings, and the tip jar.
 struct RootView: View {
+    @StateObject private var model = AppModel()
+
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    NavigationLink {
+                        OnboardingView()
+                    } label: {
+                        Label("Идэвхжүүлэх заавар", systemImage: "keyboard")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        MyWordsView()
+                    } label: {
+                        Label("Миний үгс", systemImage: "text.book.closed")
+                    }
+                    NavigationLink {
+                        ShortcutsView()
+                    } label: {
+                        Label("Товчлолууд", systemImage: "arrow.right.circle")
+                    }
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Label("Тохиргоо", systemImage: "gearshape")
+                    }
+                } footer: {
+                    Text("MonKeyboard — монгол кирилл гар: автозасвар, санал, толь бичиг.")
+                }
                 Section {
                     NavigationLink {
                         KeyboardLabView()
                     } label: {
                         Label("Keyboard Lab", systemImage: "keyboard.badge.eye")
                     }
-                }
-                Section {
-                    Label("Идэвхжүүлэх заавар", systemImage: "keyboard")
-                    Label("Миний үгс", systemImage: "text.book.closed")
-                    Label("Товчлолууд", systemImage: "arrow.right.circle")
-                    Label("Тохиргоо", systemImage: "gearshape")
                 } footer: {
-                    Text("MonKeyboard — монгол кирилл гар: автозасвар, санал, толь бичиг.")
+                    Text("Гараа апп дотор шууд туршиж үзнэ.")
                 }
             }
             .navigationTitle("MonKeyboard")
         }
+        .environmentObject(model)
     }
 }
 

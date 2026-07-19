@@ -15,6 +15,20 @@ final class KeyboardLabModel: ObservableObject {
         proxy: proxy,
         engine: CorrectionEngine(lexicon: Dictionaries.bundled())
     )
+
+    /// Mirror of KeyboardViewController.reloadSharedData() — the Lab behaves
+    /// exactly like the extension, including user words and shortcuts.
+    func reloadSharedData() {
+        input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
+        if let store = UserStore.shared() {
+            let userWords = store.words().map { (word: $0, frequency: 40_000) }
+            input.engine = CorrectionEngine(
+                lexicon: Dictionaries.bundled(),
+                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+            )
+            input.shortcuts = store.shortcutMap()
+        }
+    }
 }
 
 struct KeyboardLabView: View {
@@ -53,6 +67,7 @@ struct KeyboardLabView: View {
             }
         }
         .navigationTitle("Keyboard Lab")
+        .onAppear { model.reloadSharedData() }
     }
 }
 

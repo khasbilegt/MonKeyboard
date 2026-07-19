@@ -9,6 +9,7 @@ final class KeyView: UIControl {
     /// Whether to show the enlarged-character balloon on press (iPhone only,
     /// like the system keyboard — iPads don't show key popups).
     var showsPopup = true
+    var playsSounds = true
 
     private let label = UILabel()
     private let imageView = UIImageView()
@@ -169,7 +170,7 @@ final class KeyView: UIControl {
     // MARK: - Touch handling
 
     @objc private func touchDown() {
-        UIDevice.current.playInputClick()
+        if playsSounds { UIDevice.current.playInputClick() }
 
         if case .input = key.action {
             showPopup()

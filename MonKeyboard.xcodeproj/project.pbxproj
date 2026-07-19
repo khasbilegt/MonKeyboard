@@ -7,16 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899570808C057071099F70C7 /* SettingsView.swift */; };
 		1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE677672867EC7205A25C3D /* KeyboardViewController.swift */; };
+		27B8B7EEA3C5497B5B4D6367 /* MyWordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E795A39D54967F42E7392907 /* MyWordsView.swift */; };
 		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
 		4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2654A9795435565176FD5E6E /* Assets.xcassets */; };
 		4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */; };
 		67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28AAF36E4ED5195F4567F04 /* RootView.swift */; };
+		7677213FA4E5ACFF3C48B180 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081F11EAA22681622C7DE97C /* OnboardingView.swift */; };
 		878592FB944E7E61F73ED393 /* TextDocumentProxyAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */; };
 		A215A863378AD8C94ABBF619 /* MonKeyboardKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B111C7C20B3BB4AD81FC6C3C /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */; };
 		C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */; };
 		D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */; };
+		D9A0F77D5CDA9CF17D7FB928 /* ShortcutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */; };
+		EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,6 +56,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		081F11EAA22681622C7DE97C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		0DE677672867EC7205A25C3D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		2654A9795435565176FD5E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		269C71772EDB4A4A3F249FAC /* MonKeyboardKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MonKeyboardKit; path = Packages/MonKeyboardKit; sourceTree = SOURCE_ROOT; };
@@ -58,10 +64,14 @@
 		3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDocumentProxyAdapter.swift; sourceTree = "<group>"; };
 		44A8720872D6DCF394440C4B /* MonKeyboard.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MonKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonKeyboardApp.swift; sourceTree = "<group>"; };
+		899570808C057071099F70C7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MonKeyboardKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MonKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
+		E795A39D54967F42E7392907 /* MyWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsView.swift; sourceTree = "<group>"; };
 		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -126,9 +136,14 @@
 		88286D848C4AAA16E05CA244 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */,
 				C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */,
 				7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */,
+				E795A39D54967F42E7392907 /* MyWordsView.swift */,
+				081F11EAA22681622C7DE97C /* OnboardingView.swift */,
 				F28AAF36E4ED5195F4567F04 /* RootView.swift */,
+				899570808C057071099F70C7 /* SettingsView.swift */,
+				F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -308,9 +323,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */,
 				3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */,
 				C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */,
+				27B8B7EEA3C5497B5B4D6367 /* MyWordsView.swift in Sources */,
+				7677213FA4E5ACFF3C48B180 /* OnboardingView.swift in Sources */,
 				67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */,
+				06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */,
+				D9A0F77D5CDA9CF17D7FB928 /* ShortcutsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

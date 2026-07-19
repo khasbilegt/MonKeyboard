@@ -25,6 +25,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         didSet { renderKeys() }
     }
 
+    public var playsSounds = true {
+        didSet {
+            keyViews.flatMap { $0 }.forEach { $0.playsSounds = playsSounds }
+        }
+    }
+
     private let suggestionBar = SuggestionBarView()
     private var keyViews: [[KeyView]] = []
     private var currentLayer: Layer?
@@ -56,6 +62,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             row.map { key in
                 let view = KeyView(key: key)
                 view.showsPopup = popups
+                view.playsSounds = playsSounds
                 view.onTap = { [weak self] tapped in
                     self?.dispatch(tapped, from: view)
                 }

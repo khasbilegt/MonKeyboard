@@ -11,6 +11,9 @@ import Foundation
 public struct CorrectionEngine: SuggestionEngine {
 
     private let lexicon: any Lexicon
+    /// Personal words (small, in-memory). They are always "known" — never
+    /// autocorrected away — and rank high in completions and corrections.
+    private let userLexicon: (any Lexicon)?
     /// Cost weight: how many powers of e of frequency one edit is worth.
     private let alpha = 2.4
     /// Corrections above this cost never autocorrect (only suggest).
@@ -18,18 +21,19 @@ public struct CorrectionEngine: SuggestionEngine {
     /// Corrections above this cost aren't shown at all.
     private let suggestMaxCost = 2.2
 
-    public init(lexicon: any Lexicon) {
+    public init(lexicon: any Lexicon, userLexicon: (any Lexicon)? = nil) {
         self.lexicon = lexicon
+        self.userLexicon = userLexicon
     }
 
     public func contains(_ word: String) -> Bool {
-        lexicon.contains(word)
+        lexicon.contains(word) || userLexicon?.contains(word) == true
     }
 
     public func suggestions(forCurrentWord word: String) -> [Suggestion] {
         guard !word.isEmpty else { return [] }
         let typed = word.lowercased()
-        let wordIsKnown = lexicon.contains(typed)
+        let wordIsKnown = contains(typed)
 
         struct Scored {
             let word: String
@@ -63,12 +67,28 @@ public struct CorrectionEngine: SuggestionEngine {
                 cost: 0.3 * min(missing, 3),
                 frequency: lexicon.frequency(of: completion) ?? 1)
         }
+        if let user = userLexicon {
+            for completion in user.completions(of: typed, limit: 3) {
+                let missing = Double(completion.count - typed.count)
+                add(completion,
+                    cost: 0.3 * min(missing, 3),
+                    frequency: user.frequency(of: completion) ?? 1)
+            }
+        }
 
         // Corrections (skip for 1-2 letter words — too ambiguous, like iOS).
         // Candidates arrive frequency-sorted per bucket: once a candidate's
         // best possible score (cost floor 0.3) can't reach the visible slots,
         // the rest of its bucket can't either.
         if typed.count >= 3 {
+            // User words first: the pool is tiny, no pruning needed.
+            userLexicon?.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
+                let cost = EditDistance.weighted(typed, candidate, cap: suggestMaxCost)
+                if cost <= suggestMaxCost {
+                    add(candidate, cost: cost, frequency: frequency)
+                }
+                return true
+            }
             var threshold = secondBestScore()
             lexicon.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
                 let bestPossible = log(Double(max(frequency, 1))) - alpha * 0.3
