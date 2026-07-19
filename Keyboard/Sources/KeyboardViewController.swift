@@ -48,6 +48,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateHeight()
+        keyboardView.showsGlobeKey = needsInputModeSwitchKey
         reloadSharedData()
         input.synchronize()
     }

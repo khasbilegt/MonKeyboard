@@ -36,24 +36,13 @@ struct KeyboardLabView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
-                Text(model.text.isEmpty ? "…" : model.text)
-                    .font(.title3)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("labOutput")
-                Spacer()
-                Button("Харагдац") { model.dark.toggle() }
-                    .font(.footnote)
-                Button("Цэвэрлэх") {
-                    while !model.proxy.buffer.isEmpty { model.proxy.deleteBackward() }
-                    model.input.synchronize()
-                    model.text = ""
-                }
-                .font(.footnote)
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
+            Text(model.text.isEmpty ? "…" : model.text)
+                .font(.title3)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("labOutput")
+                .padding(.horizontal)
+                .padding(.top, 8)
 
             Spacer()
 
@@ -67,6 +56,16 @@ struct KeyboardLabView: View {
             }
         }
         .navigationTitle("Keyboard Lab")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Харагдац") { model.dark.toggle() }
+                Button("Цэвэрлэх") {
+                    while !model.proxy.buffer.isEmpty { model.proxy.deleteBackward() }
+                    model.input.synchronize()
+                    model.text = ""
+                }
+            }
+        }
         .onAppear { model.reloadSharedData() }
     }
 }
@@ -76,6 +75,7 @@ private struct LabKeyboard: UIViewRepresentable {
 
     func makeUIView(context: Context) -> KeyboardView {
         let view = KeyboardView()
+        view.showsGlobeKey = false
         view.onKey = { [weak model] key in
             model?.input.handle(key.action)
         }

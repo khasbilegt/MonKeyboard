@@ -14,8 +14,12 @@ final class KeyView: UIControl {
     private let label = UILabel()
     private let imageView = UIImageView()
     private let background = UIView()
+    /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
+    private let watermark = UILabel()
     private var popup: UILabel?
     private var repeatTimer: Timer?
+    private var alternateTimer: Timer?
+    private var alternateActive = false
     private var appearance: UIKeyboardAppearance = .light
 
     private var isSpecial: Bool {
@@ -34,7 +38,7 @@ final class KeyView: UIControl {
         super.init(frame: .zero)
 
         background.isUserInteractionEnabled = false
-        background.layer.cornerRadius = 5.5
+        background.layer.cornerRadius = 9
         background.layer.cornerCurve = .continuous
         background.layer.shadowColor = UIColor.black.cgColor
         background.layer.shadowOpacity = 0.30
@@ -45,8 +49,12 @@ final class KeyView: UIControl {
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         imageView.contentMode = .center
+        watermark.font = .systemFont(ofSize: 11, weight: .medium)
+        watermark.textAlignment = .right
+        watermark.isHidden = true
         background.addSubview(label)
         background.addSubview(imageView)
+        background.addSubview(watermark)
 
         addTarget(self, action: #selector(touchDown), for: .touchDown)
         addTarget(self, action: #selector(touchUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -90,6 +98,7 @@ final class KeyView: UIControl {
         background.frame = bounds
         label.frame = background.bounds
         imageView.frame = background.bounds
+        watermark.frame = background.bounds.insetBy(dx: 8, dy: 4)
     }
 
     func render(shift: ShiftState, appearance: UIKeyboardAppearance) {
@@ -101,6 +110,7 @@ final class KeyView: UIControl {
 
         label.isHidden = true
         imageView.isHidden = true
+        watermark.isHidden = true
 
         switch key.action {
         case .input(let text):
@@ -108,13 +118,15 @@ final class KeyView: UIControl {
             label.font = .systemFont(ofSize: text.first?.isLetter == true ? 23 : 21)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
-            label.isHidden = false
-            label.font = .systemFont(ofSize: 16)
-            label.text = "зай"
+            watermark.isHidden = false
+            watermark.text = "МО"
+            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.35)
         case .return:
-            label.isHidden = false
-            label.font = .systemFont(ofSize: 16)
-            label.text = "буцах"
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: "return.left",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+            )
         case .shift:
             imageView.isHidden = false
             let symbol = switch shift {
@@ -182,16 +194,32 @@ final class KeyView: UIControl {
             onTap?(key)
             startRepeating()
         }
+
+        if !key.alternates.isEmpty {
+            alternateActive = false
+            alternateTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.alternateActive = true
+                self.popup?.text = self.key.alternates[0]
+            }
+        }
     }
 
     @objc private func touchUp() {
         hidePopup()
         stopRepeating()
+        alternateTimer?.invalidate()
+        alternateTimer = nil
         background.backgroundColor = keyColor(pressed: false)
     }
 
     @objc private func tapped() {
         guard !repeatsOnHold else { return } // backspace fires on touch down
+        if alternateActive, let alternate = key.alternates.first {
+            alternateActive = false
+            onTap?(Key(.input(alternate))) // long-press ш → щ, ь → ъ
+            return
+        }
         onTap?(key)
     }
 

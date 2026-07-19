@@ -33,7 +33,7 @@ public struct KeyboardMetrics {
         } else {
             // iPhone portrait
             return KeyboardMetrics(
-                rowHeight: 52, horizontalInset: 3, keyGap: 5, rowGap: 11,
+                rowHeight: 53, horizontalInset: 3, keyGap: 6, rowGap: 11,
                 suggestionBarHeight: 44
             )
         }

@@ -1,16 +1,20 @@
 import Foundation
 
-/// The Mongolian Cyrillic layout, mirroring the iOS system Mongolian keyboard 1:1.
-///
-/// M0 note: key arrangement below is the standard Mongolian layout; exact
-/// long-press alternates and the number/symbol layers must be verified
-/// key-by-key against the system keyboard during M1 (parity milestone).
+/// The Mongolian Cyrillic layout, mirroring the iOS system Mongolian keyboard
+/// 1:1 (verified against device screenshots of the iOS 26 system keyboard):
+/// 12/12/9 letter rows, ъ via long-press on ь, щ via long-press on ш.
 public enum MongolianLayout {
 
     public static let letterRows: [[String]] = [
-        ["ф", "ц", "у", "ж", "э", "н", "г", "ш", "ү", "з", "к", "ъ"],
-        ["й", "ы", "б", "ө", "а", "х", "р", "о", "л", "д", "п", "е"],
-        ["я", "ч", "ё", "с", "м", "и", "т", "ь", "в", "ю"],
+        ["ф", "ц", "у", "ж", "э", "н", "г", "ш", "ү", "з", "к", "е"],
+        ["й", "ы", "б", "ө", "а", "х", "р", "о", "л", "д", "п", "ю"],
+        ["я", "ч", "ё", "с", "м", "и", "т", "ь", "в"],
+    ]
+
+    /// Long-press alternates, as on the system keyboard.
+    public static let alternates: [String: [String]] = [
+        "ш": ["щ"],
+        "ь": ["ъ"],
     ]
 
     /// The 35 letters of the Mongolian Cyrillic alphabet.
@@ -18,22 +22,16 @@ public enum MongolianLayout {
         "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя".map(String.init)
     )
 
-    public static func letters() -> LayerLayout {
+    public static func letters(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in
-            row.map { Key(.input($0)) }
+            row.map { Key(.input($0), alternates: alternates[$0] ?? []) }
         }
-        // Third row gets shift and backspace flanking the letters, system-style.
         rows[2] = [Key(.shift, width: 1.4)] + rows[2] + [Key(.backspace, width: 1.4)]
-        rows.append([
-            Key(.switchLayer(.numbers), width: 2.0),
-            Key(.nextKeyboard, width: 1.2),
-            Key(.space, width: 6.0),
-            Key(.return, width: 2.4),
-        ])
+        rows.append(bottomRow(switchTo: .numbers, globe: globe))
         return LayerLayout(rows: rows)
     }
 
-    public static func numbers() -> LayerLayout {
+    public static func numbers(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = [
             ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { Key(.input($0)) },
             ["-", "/", ":", ";", "(", ")", "₮", "&", "@", "\""].map { Key(.input($0)) },
@@ -43,16 +41,11 @@ public enum MongolianLayout {
                 + [".", ",", "?", "!", "'"].map { Key(.input($0)) }
                 + [Key(.backspace, width: 1.4)]
         )
-        rows.append([
-            Key(.switchLayer(.letters), width: 2.0),
-            Key(.nextKeyboard, width: 1.2),
-            Key(.space, width: 6.0),
-            Key(.return, width: 2.4),
-        ])
+        rows.append(bottomRow(switchTo: .letters, globe: globe))
         return LayerLayout(rows: rows)
     }
 
-    public static func symbols() -> LayerLayout {
+    public static func symbols(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = [
             ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { Key(.input($0)) },
             ["_", "\\", "|", "~", "<", ">", "$", "€", "¥", "·"].map { Key(.input($0)) },
@@ -62,20 +55,34 @@ public enum MongolianLayout {
                 + [".", ",", "?", "!", "'"].map { Key(.input($0)) }
                 + [Key(.backspace, width: 1.4)]
         )
-        rows.append([
-            Key(.switchLayer(.letters), width: 2.0),
-            Key(.nextKeyboard, width: 1.2),
-            Key(.space, width: 6.0),
-            Key(.return, width: 2.4),
-        ])
+        rows.append(bottomRow(switchTo: .letters, globe: globe))
         return LayerLayout(rows: rows)
     }
 
-    public static func layout(for layer: Layer) -> LayerLayout {
+    /// On Face ID iPhones the system draws globe/mic below the keyboard, so
+    /// the layout only includes a globe key when the host asks for one
+    /// (`needsInputModeSwitchKey`).
+    private static func bottomRow(switchTo layer: Layer, globe: Bool) -> [Key] {
+        if globe {
+            return [
+                Key(.switchLayer(layer), width: 2.0),
+                Key(.nextKeyboard, width: 1.2),
+                Key(.space, width: 6.0),
+                Key(.return, width: 2.4),
+            ]
+        }
+        return [
+            Key(.switchLayer(layer), width: 2.0),
+            Key(.space, width: 7.2),
+            Key(.return, width: 2.4),
+        ]
+    }
+
+    public static func layout(for layer: Layer, withGlobe globe: Bool = true) -> LayerLayout {
         switch layer {
-        case .letters: letters()
-        case .numbers: numbers()
-        case .symbols: symbols()
+        case .letters: letters(withGlobe: globe)
+        case .numbers: numbers(withGlobe: globe)
+        case .symbols: symbols(withGlobe: globe)
         }
     }
 }

@@ -13,7 +13,9 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    DEVELOPMENT_TEAM: ""
+    # Personal team for direct device installs; switch to C8F3N5TS8C
+    # (Oneline Technology LLC) for TestFlight/App Store.
+    DEVELOPMENT_TEAM: CGTZ9XF7KN
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     MARKETING_VERSION: "0.1.0"

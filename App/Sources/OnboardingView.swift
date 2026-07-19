@@ -23,17 +23,22 @@ struct OnboardingView: View {
                 """)
             }
 
-            Section {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    Label("Тохиргоо нээх", systemImage: "gear")
-                }
-            }
         }
         .navigationTitle("Идэвхжүүлэх")
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                Label("Тохиргоо нээх", systemImage: "gear")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

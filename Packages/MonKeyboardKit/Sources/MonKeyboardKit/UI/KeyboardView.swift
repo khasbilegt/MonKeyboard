@@ -25,6 +25,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         didSet { renderKeys() }
     }
 
+    /// Include a globe key in the bottom row. False on Face ID devices,
+    /// where the system draws globe/mic below the keyboard.
+    public var showsGlobeKey = true {
+        didSet {
+            guard showsGlobeKey != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
     public var playsSounds = true {
         didSet {
             keyViews.flatMap { $0 }.forEach { $0.playsSounds = playsSounds }
@@ -56,7 +66,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             addSubview(suggestionBar)
         }
 
-        let layout = MongolianLayout.layout(for: layer)
+        let layout = MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey)
         let popups = KeyboardMetrics.forWidth(bounds.width).showsKeyPopups
         keyViews = layout.rows.map { row in
             row.map { key in

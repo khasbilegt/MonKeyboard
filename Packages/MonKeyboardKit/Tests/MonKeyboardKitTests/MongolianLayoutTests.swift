@@ -6,7 +6,11 @@ import Testing
     @Test func letterRowsMatchSystemArrangement() {
         #expect(MongolianLayout.letterRows[0].count == 12)
         #expect(MongolianLayout.letterRows[1].count == 12)
-        #expect(MongolianLayout.letterRows[2].count == 10)
+        #expect(MongolianLayout.letterRows[2].count == 9)
+        // System keyboard row endings (device-verified)
+        #expect(MongolianLayout.letterRows[0].last == "е")
+        #expect(MongolianLayout.letterRows[1].last == "ю")
+        #expect(MongolianLayout.letterRows[2].last == "в")
     }
 
     @Test func letterLayerCoversKeysWithoutDuplicates() {
@@ -35,6 +39,21 @@ import Testing
         #expect(bottom.contains { $0.action == .space })
         #expect(bottom.contains { $0.action == .return })
         #expect(bottom.contains { $0.action == .nextKeyboard })
+    }
+
+    @Test func hiddenLettersReachableViaLongPress() {
+        #expect(MongolianLayout.alternates["ш"] == ["щ"])
+        #expect(MongolianLayout.alternates["ь"] == ["ъ"])
+        let keys = MongolianLayout.letters().rows.flatMap { $0 }
+        let shKey = keys.first { $0.action == .input("ш") }
+        #expect(shKey?.alternates == ["щ"])
+    }
+
+    @Test func globeKeyOmittedWhenSystemProvidesOne() {
+        let without = MongolianLayout.letters(withGlobe: false)
+        #expect(!without.rows[3].contains { $0.action == .nextKeyboard })
+        let with = MongolianLayout.letters(withGlobe: true)
+        #expect(with.rows[3].contains { $0.action == .nextKeyboard })
     }
 
     @Test func tugrikSignOnNumberLayer() {
