@@ -17,3 +17,20 @@ and user words & shortcuts. 100% native Swift. See [PLAN.md](PLAN.md).
 xcodegen generate                       # regenerate project after target changes
 cd Packages/MonKeyboardKit && swift test  # engine tests, no Xcode UI needed
 ```
+
+## Deploy to device (headless)
+
+Signing lives in the GUI session's keychain, so the build runs through a
+LaunchAgent; install then goes over `devicectl`:
+
+```sh
+cp tools/device-build.sh /tmp/mkb-build.sh   # LaunchAgent expects this path
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oneline.monkeyboard.devicebuild.plist
+# wait for "exit: 0" in /tmp/mkb-device-build.log, then:
+launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild
+xcrun devicectl device install app --device <UDID> \
+  ~/Library/Developer/Xcode/DerivedData/MonKeyboard-*/Build/Products/Release-iphoneos/MonKeyboard.app
+```
+
+Bundle IDs must never start with a language-code-like prefix (`mn.*`) — iOS
+silently hides such keyboard extensions (Apple forums thread 121542).
