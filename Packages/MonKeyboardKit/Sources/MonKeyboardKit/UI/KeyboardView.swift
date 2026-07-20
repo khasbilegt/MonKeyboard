@@ -25,7 +25,17 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Space-bar cursor mode: called with ±character steps.
     public var onCursorMove: ((Int) -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
-        didSet { suggestionBar.onTap = onSuggestion }
+        didSet {
+            suggestionBar.onTap = { [weak self] suggestion in
+                guard let self else { return }
+                if self.playsSounds { UIDevice.current.playInputClick() }
+                if self.playsHaptics {
+                    self.haptics.impactOccurred()
+                    AudioServicesPlaySystemSound(1519)
+                }
+                self.onSuggestion?(suggestion)
+            }
+        }
     }
 
     public var appearance: UIKeyboardAppearance = .light {
@@ -188,6 +198,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.view?.setPressed(false)
                     self.cursorLastX = touch.location(in: self).x
                     if self.playsHaptics { self.haptics.impactOccurred() }
+                    self.setCursorMode(true)
                 }
             case .input where !view.key.alternates.isEmpty:
                 state.timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak state] _ in
@@ -241,6 +252,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.view?.key.action == .backspace {
                 stopBackspaceRepeat()
             }
+            if state.inCursorMode { setCursorMode(false) }
             guard let view = state.view, !state.inCursorMode else { continue }
 
             switch view.key.action {
@@ -277,6 +289,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.view?.key.action == .backspace {
                 stopBackspaceRepeat()
             }
+            if state.inCursorMode { setCursorMode(false) }
+        }
+    }
+
+    private func setCursorMode(_ active: Bool) {
+        for view in keyViews.flatMap({ $0 }) {
+            view.setGlyphsHidden(active)
         }
     }
 
@@ -335,7 +354,7 @@ final class SuggestionBarView: UIView {
 
     private let buttons: [UIButton] = (0..<3).map { _ in
         let button = UIButton(type: .custom)
-        button.titleLabel?.font = .systemFont(ofSize: 17)
+        button.titleLabel?.font = .systemFont(ofSize: 16)
         button.titleLabel?.adjustsFontSizeToFitWidth = true
         button.titleLabel?.minimumScaleFactor = 0.6
         button.layer.cornerCurve = .continuous
@@ -358,8 +377,9 @@ final class SuggestionBarView: UIView {
     }
 
     /// Any pressed suggestion lights up with the pill, like the system bar.
+    /// Restyle async so isHighlighted has settled (else the pill lingers).
     @objc private func pressChanged() {
-        restyle()
+        DispatchQueue.main.async { [weak self] in self?.restyle() }
     }
 
     @available(*, unavailable)

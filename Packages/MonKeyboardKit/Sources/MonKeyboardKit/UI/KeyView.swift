@@ -21,6 +21,9 @@ final class KeyView: UIView {
     private let watermark = UILabel()
     private var callout: CalloutView?
     private var appearance: UIKeyboardAppearance = .light
+    /// Pressed visual persists across re-renders for the whole press (the
+    /// engine re-renders on every keystroke, e.g. backspace-on-touch-down).
+    private var isPressedVisual = false
 
     var isSpecial: Bool {
         switch key.action {
@@ -48,7 +51,7 @@ final class KeyView: UIView {
         label.adjustsFontSizeToFitWidth = false
         label.clipsToBounds = false
         imageView.contentMode = .center
-        watermark.font = .systemFont(ofSize: 11, weight: .medium)
+        watermark.font = .systemFont(ofSize: 10, weight: .medium)
         watermark.textAlignment = .right
         watermark.isHidden = true
         background.addSubview(label)
@@ -93,7 +96,10 @@ final class KeyView: UIView {
         background.frame = bounds
         label.frame = background.bounds
         imageView.frame = background.bounds
-        watermark.frame = background.bounds.insetBy(dx: 8, dy: 4)
+        watermark.frame = CGRect(
+            x: 0, y: bounds.height - 20,
+            width: bounds.width - 7, height: 14
+        )
     }
 
     // MARK: - Rendering
@@ -101,7 +107,7 @@ final class KeyView: UIView {
     func render(shift: ShiftState, appearance: UIKeyboardAppearance) {
         self.appearance = appearance
         let dark = appearance == .dark
-        background.backgroundColor = keyColor(pressed: false)
+        background.backgroundColor = keyColor(pressed: isPressedVisual)
         label.textColor = dark ? .white : .black
         imageView.tintColor = dark ? .white : .black
 
@@ -112,17 +118,17 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 20 : 23, weight: .light)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 20 : 22)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
             watermark.text = "МО"
-            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.35)
+            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
         case .return:
             imageView.isHidden = false
             imageView.image = UIImage(
                 systemName: "return.left",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
             )
         case .shift:
             imageView.isHidden = false
@@ -133,17 +139,13 @@ final class KeyView: UIView {
             }
             imageView.image = UIImage(
                 systemName: symbol,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
-            if shift.isUppercased {
-                background.backgroundColor = .white
-                imageView.tintColor = .black
-            }
         case .backspace:
             imageView.isHidden = false
             imageView.image = UIImage(
                 systemName: "delete.left",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
         case .switchLayer(let layer):
             label.isHidden = false
@@ -157,7 +159,7 @@ final class KeyView: UIView {
             imageView.isHidden = false
             imageView.image = UIImage(
                 systemName: "globe",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
         }
     }
@@ -166,27 +168,35 @@ final class KeyView: UIView {
         let dark = appearance == .dark
         let special = isSpecial || forceSpecialColor
         if dark {
-            // Pixel-measured: letters 0.24, specials 0.19 over the blur;
-            // pressed swaps to a clearly lighter fill.
-            if pressed { return UIColor(white: 1, alpha: 0.36) }
-            return UIColor(white: 1, alpha: special ? 0.19 : 0.24)
+            // Device-sampled: letters ≈0.20, specials ≈0.16 over the blur.
+            if pressed { return UIColor(white: 1, alpha: 0.32) }
+            return UIColor(white: 1, alpha: special ? 0.16 : 0.20)
         }
-        let gray = UIColor(red: 0.68, green: 0.70, blue: 0.75, alpha: 1)
-        if special {
-            return pressed ? .white : gray
-        }
-        return pressed ? gray : .white
+        // iOS 26 light mode: every key is white; pressed turns gray
+        // (sampled rgb 205,206,207). No more two-tone.
+        return pressed
+            ? UIColor(red: 0.804, green: 0.808, blue: 0.812, alpha: 1)
+            : .white
     }
 
     // MARK: - Press visuals (driven by KeyboardView)
 
     func setPressed(_ pressed: Bool) {
+        isPressedVisual = pressed
         if pressed, case .input = key.action, showsPopup {
             showCallout(text: label.text ?? "")
             return
         }
         background.backgroundColor = keyColor(pressed: pressed)
         if !pressed { hideCallout() }
+    }
+
+    /// Space-bar cursor mode blanks all keycaps, system-style.
+    func setGlyphsHidden(_ hidden: Bool) {
+        let alpha: CGFloat = hidden ? 0 : 1
+        label.alpha = alpha
+        imageView.alpha = alpha
+        watermark.alpha = alpha
     }
 
     /// Long-press: swap the callout to the alternate character (ш→щ, ь→ъ).
