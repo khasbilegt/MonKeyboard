@@ -212,10 +212,20 @@ final class KeyView: UIView {
             callout = view
             return view
         }()
+        // Edge keys: shift the balloon inward so it stays on screen.
+        var shift: CGFloat = 0
+        if let container = superview {
+            let overhang = (max(bounds.width * 1.55, 52) - bounds.width) / 2
+            let leftRoom = frame.minX
+            let rightRoom = container.bounds.width - frame.maxX
+            if leftRoom < overhang { shift = overhang - leftRoom }
+            if rightRoom < overhang { shift = -(overhang - rightRoom) }
+        }
         view.configure(
             text: text,
             keySize: bounds.size,
             maxRise: calloutMaxRise,
+            shift: shift,
             dark: appearance == .dark,
             keyColor: keyColor(pressed: false)
         )
@@ -253,7 +263,7 @@ private final class CalloutView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, dark: Bool, keyColor: UIColor) {
+    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, shift: CGFloat, dark: Bool, keyColor: UIColor) {
         let balloonWidth = max(keySize.width * 1.55, 52)
         // Compress on the top row — the keyboard cannot draw above itself.
         let balloonHeight: CGFloat = min(50, max(36, maxRise - 10))
@@ -262,7 +272,7 @@ private final class CalloutView: UIView {
         let height = balloonHeight + taper + keySize.height
 
         frame = CGRect(
-            x: (keySize.width - width) / 2,
+            x: (keySize.width - width) / 2 + shift,
             y: keySize.height - height,
             width: width,
             height: height

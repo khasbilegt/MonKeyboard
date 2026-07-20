@@ -162,18 +162,31 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var backspaceTimer: Timer?
     private var cursorLastX: CGFloat = 0
 
+    /// Nearest-key hit testing: every touch below the suggestion bar
+    /// resolves to the closest key — edge keys own the screen margins and
+    /// gaps belong to their neighbors, exactly like the system keyboard.
     private func keyView(at point: CGPoint) -> KeyView? {
-        let m = KeyboardMetrics.forWidth(bounds.width)
-        // Gaps count as part of the nearest key, like the system keyboard.
-        let slop = CGSize(width: m.keyGap / 2 + 1, height: m.rowGap / 2 + 1)
+        var bestRow: [KeyView]?
+        var bestRowDistance = CGFloat.greatestFiniteMagnitude
         for row in keyViews {
-            for view in row where view.frame
-                .insetBy(dx: -slop.width, dy: -slop.height)
-                .contains(point) {
-                return view
+            guard let first = row.first else { continue }
+            let distance = abs(point.y - first.frame.midY)
+            if distance < bestRowDistance {
+                bestRowDistance = distance
+                bestRow = row
             }
         }
-        return nil
+        guard let row = bestRow else { return nil }
+        var best: KeyView?
+        var bestDx = CGFloat.greatestFiniteMagnitude
+        for view in row {
+            let dx = abs(point.x - view.frame.midX)
+            if dx < bestDx {
+                bestDx = dx
+                best = view
+            }
+        }
+        return best
     }
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -430,18 +443,22 @@ final class SuggestionBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // iOS draws a ~17pt container lip above the extension's view; center
+        // the candidates within that *visible* area (lip + this bar), which
+        // means anchoring near the top of our own strip.
         let slot = bounds.width / 3
+        let textHeight: CGFloat = 22
         for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-                .insetBy(dx: 5, dy: 5)
-            button.layer.cornerRadius = button.bounds.height / 2
+            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: textHeight)
+                .insetBy(dx: 5, dy: 0)
+            button.layer.cornerRadius = textHeight / 2
         }
         for (index, separator) in separators.enumerated() {
             separator.frame = CGRect(
                 x: slot * CGFloat(index + 1) - 0.5,
-                y: bounds.height * 0.26,
+                y: 4,
                 width: 1,
-                height: bounds.height * 0.48
+                height: textHeight - 8
             )
         }
     }
