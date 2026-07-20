@@ -32,8 +32,9 @@ public struct KeyboardMetrics {
             )
         } else {
             // iPhone portrait
+            // Pixel-measured from the system keyboard on iPhone 15 Pro.
             return KeyboardMetrics(
-                rowHeight: 45, horizontalInset: 3, keyGap: 6, rowGap: 11,
+                rowHeight: 42, horizontalInset: 7.5, keyGap: 5.5, rowGap: 12,
                 suggestionBarHeight: 48
             )
         }

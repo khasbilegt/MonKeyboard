@@ -26,7 +26,7 @@ public enum MongolianLayout {
         var rows: [[Key]] = letterRows.map { row in
             row.map { Key(.input($0), alternates: alternates[$0] ?? []) }
         }
-        rows[2] = [Key(.shift, width: 1.4)] + rows[2] + [Key(.backspace, width: 1.4)]
+        rows[2] = [Key(.shift, width: 1.5)] + rows[2] + [Key(.backspace, width: 1.5)]
         rows.append(bottomRow(switchTo: .numbers, globe: globe))
         return LayerLayout(rows: rows)
     }
@@ -74,9 +74,9 @@ public enum MongolianLayout {
             ]
         }
         return [
-            Key(.switchLayer(layer), width: 2.0),
-            Key(.space, width: 7.2),
-            Key(.return, width: 2.4),
+            Key(.switchLayer(layer), width: 2.4),
+            Key(.space, width: 6.7),
+            Key(.return, width: 2.9),
         ]
     }
 

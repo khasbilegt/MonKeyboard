@@ -11,6 +11,8 @@ final class KeyView: UIView {
     var showsPopup = true
     /// Vertical space available above the key for the callout balloon.
     var calloutMaxRise: CGFloat = 66
+    /// Non-letter layers paint every key in the special gray (system does).
+    var forceSpecialColor = false
 
     private let label = UILabel()
     private let imageView = UIImageView()
@@ -107,7 +109,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 23 : 21)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 25 : 23, weight: .light)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
@@ -159,12 +161,15 @@ final class KeyView: UIView {
 
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
+        let special = isSpecial || forceSpecialColor
         if dark {
-            let base: CGFloat = isSpecial ? 0.15 : 0.32
-            return UIColor(white: 1, alpha: pressed ? base + 0.14 : base)
+            // Pixel-measured: letters 0.24, specials 0.19 over the blur;
+            // pressed swaps to a clearly lighter fill.
+            if pressed { return UIColor(white: 1, alpha: 0.36) }
+            return UIColor(white: 1, alpha: special ? 0.19 : 0.24)
         }
         let gray = UIColor(red: 0.68, green: 0.70, blue: 0.75, alpha: 1)
-        if isSpecial {
+        if special {
             return pressed ? .white : gray
         }
         return pressed ? gray : .white
@@ -223,7 +228,7 @@ private final class CalloutView: UIView {
         isUserInteractionEnabled = false
         layer.addSublayer(shape)
         text.textAlignment = .center
-        text.font = .systemFont(ofSize: 34)
+        text.font = .systemFont(ofSize: 36, weight: .light)
         addSubview(text)
 
         shape.shadowColor = UIColor.black.cgColor

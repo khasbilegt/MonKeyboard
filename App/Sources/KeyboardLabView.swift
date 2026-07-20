@@ -115,7 +115,7 @@ private struct LabKeyboard: UIViewRepresentable {
     private func apply(to view: KeyboardView) {
         view.appearance = model.dark ? .dark : .light
         view.backgroundColor = model.dark
-            ? UIColor(red: 0.17, green: 0.17, blue: 0.18, alpha: 1)
+            ? UIColor(red: 0.14, green: 0.13, blue: 0.15, alpha: 1)
             : UIColor(red: 0.82, green: 0.84, blue: 0.86, alpha: 1)
     }
 }

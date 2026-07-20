@@ -81,6 +81,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             row.map { key in
                 let view = KeyView(key: key)
                 view.showsPopup = popups
+                view.forceSpecialColor = layer != .letters
                 addSubview(view)
                 return view
             }
