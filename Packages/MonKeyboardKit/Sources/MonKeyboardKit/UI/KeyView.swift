@@ -43,7 +43,10 @@ final class KeyView: UIView {
         addSubview(background)
 
         label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
+        // Never shrink keycap glyphs — the system lets wide letters (Ю Ж Ш)
+        // run close to the key edges at full size.
+        label.adjustsFontSizeToFitWidth = false
+        label.clipsToBounds = false
         imageView.contentMode = .center
         watermark.font = .systemFont(ofSize: 11, weight: .medium)
         watermark.textAlignment = .right
@@ -109,7 +112,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 25 : 23, weight: .light)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 20 : 23, weight: .light)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
