@@ -212,20 +212,22 @@ final class KeyView: UIView {
             callout = view
             return view
         }()
-        // Edge keys: shift the balloon inward so it stays on screen.
-        var shift: CGFloat = 0
+        // Edge keys: the balloon goes flush with the key's outer edge and
+        // the screen side renders flat, like the system callout.
+        var edge = 0
         if let container = superview {
             let overhang = (max(bounds.width * 1.55, 52) - bounds.width) / 2
-            let leftRoom = frame.minX
-            let rightRoom = container.bounds.width - frame.maxX
-            if leftRoom < overhang { shift = overhang - leftRoom }
-            if rightRoom < overhang { shift = -(overhang - rightRoom) }
+            if frame.minX < overhang {
+                edge = -1
+            } else if container.bounds.width - frame.maxX < overhang {
+                edge = 1
+            }
         }
         view.configure(
             text: text,
             keySize: bounds.size,
             maxRise: calloutMaxRise,
-            shift: shift,
+            edge: edge,
             dark: appearance == .dark,
             keyColor: keyColor(pressed: false)
         )
@@ -263,21 +265,24 @@ private final class CalloutView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, shift: CGFloat, dark: Bool, keyColor: UIColor) {
+    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, edge: Int, dark: Bool, keyColor: UIColor) {
         let keyWidth = keySize.width
         let balloonWidth = max(keyWidth * 1.55, 52)
-        // Compress on the top row — the keyboard cannot draw above itself.
-        let balloonHeight: CGFloat = min(50, max(36, maxRise - 10))
-        let taper: CGFloat = min(12, max(6, maxRise - balloonHeight))
+        // The balloon + taper must fit the available rise (the keyboard
+        // cannot draw above its own view) — top row gets a shorter balloon.
+        let taper: CGFloat = 6
+        let balloonHeight: CGFloat = min(50, max(26, maxRise - taper))
         let height = balloonHeight + taper + keySize.height
 
-        // The stem stays anchored on the key; only the balloon shifts
-        // inward at screen edges (asymmetric taper, like the system).
-        let balloonLeftInKey = (keyWidth - balloonWidth) / 2 + shift
+        // edge: -1 left screen edge (flat left), +1 right (flat right).
+        let balloonLeftInKey: CGFloat = switch edge {
+        case 1: keyWidth - balloonWidth
+        case -1: 0
+        default: (keyWidth - balloonWidth) / 2
+        }
         let minX = min(0, balloonLeftInKey)
         let maxX = max(keyWidth, balloonLeftInKey + balloonWidth)
-        let width = maxX - minX
-        frame = CGRect(x: minX, y: keySize.height - height, width: width, height: height)
+        frame = CGRect(x: minX, y: keySize.height - height, width: maxX - minX, height: height)
 
         let keyLeft = -minX
         let keyRight = keyLeft + keyWidth
@@ -295,24 +300,34 @@ private final class CalloutView: UIView {
         path.addLine(to: CGPoint(x: balloonRight - radius, y: 0))
         path.addQuadCurve(to: CGPoint(x: balloonRight, y: radius),
                           controlPoint: CGPoint(x: balloonRight, y: 0))
-        path.addLine(to: CGPoint(x: balloonRight, y: neckTop - radius))
-        path.addCurve(
-            to: CGPoint(x: keyRight, y: neckBottom),
-            controlPoint1: CGPoint(x: balloonRight, y: neckTop + 2),
-            controlPoint2: CGPoint(x: keyRight, y: neckTop + 4)
-        )
-        path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
+        if edge == 1 {
+            // Flat screen-side: straight down, flush with the key edge.
+            path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
+        } else {
+            path.addLine(to: CGPoint(x: balloonRight, y: neckTop - radius))
+            path.addCurve(
+                to: CGPoint(x: keyRight, y: neckBottom),
+                controlPoint1: CGPoint(x: balloonRight, y: neckTop + 2),
+                controlPoint2: CGPoint(x: keyRight, y: neckTop + 4)
+            )
+            path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
+        }
         path.addQuadCurve(to: CGPoint(x: keyRight - keyRadius, y: height),
                           controlPoint: CGPoint(x: keyRight, y: height))
         path.addLine(to: CGPoint(x: keyLeft + keyRadius, y: height))
         path.addQuadCurve(to: CGPoint(x: keyLeft, y: height - keyRadius),
                           controlPoint: CGPoint(x: keyLeft, y: height))
-        path.addLine(to: CGPoint(x: keyLeft, y: neckBottom))
-        path.addCurve(
-            to: CGPoint(x: balloonLeft, y: neckTop - radius),
-            controlPoint1: CGPoint(x: keyLeft, y: neckTop + 4),
-            controlPoint2: CGPoint(x: balloonLeft, y: neckTop + 2)
-        )
+        if edge == -1 {
+            // Flat screen-side on the left.
+            path.addLine(to: CGPoint(x: balloonLeft, y: radius))
+        } else {
+            path.addLine(to: CGPoint(x: keyLeft, y: neckBottom))
+            path.addCurve(
+                to: CGPoint(x: balloonLeft, y: neckTop - radius),
+                controlPoint1: CGPoint(x: keyLeft, y: neckTop + 4),
+                controlPoint2: CGPoint(x: balloonLeft, y: neckTop + 2)
+            )
+        }
         path.close()
 
         shape.path = path.cgPath
