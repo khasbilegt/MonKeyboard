@@ -365,19 +365,34 @@ final class SuggestionBarView: UIView {
 
     private var suggestions: [Suggestion] = []
 
-    private let buttons: [UIButton] = (0..<3).map { _ in
-        let button = UIButton(type: .custom)
-        button.titleLabel?.font = .systemFont(ofSize: 16)
-        button.titleLabel?.adjustsFontSizeToFitWidth = true
-        button.titleLabel?.minimumScaleFactor = 0.6
-        button.layer.cornerCurve = .continuous
-        return button
+    /// Tap targets span the full bar column; the visual pill and label are
+    /// separate so the pill can be pill-sized while presses stay easy.
+    private let buttons: [UIButton] = (0..<3).map { _ in UIButton(type: .custom) }
+
+    private let pills: [UIView] = (0..<3).map { _ in
+        let view = UIView()
+        view.layer.cornerCurve = .continuous
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    private let labels: [UILabel] = (0..<3).map { _ in
+        let label = UILabel()
+        label.font = .systemFont(ofSize: 17)
+        label.textAlignment = .center
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.6
+        label.isUserInteractionEnabled = false
+        return label
     }
 
     private let separators: [UIView] = (0..<2).map { _ in UIView() }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        separators.forEach(addSubview)
+        pills.forEach(addSubview)
+        labels.forEach(addSubview)
         buttons.enumerated().forEach { index, button in
             button.tag = index
             button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
@@ -386,7 +401,6 @@ final class SuggestionBarView: UIView {
             ])
             addSubview(button)
         }
-        separators.forEach(addSubview)
     }
 
     /// Any pressed suggestion lights up with the pill, like the system bar.
@@ -406,25 +420,28 @@ final class SuggestionBarView: UIView {
     private func restyle() {
         let dark = appearance == .dark
         let textColor: UIColor = dark ? .white : .black
-        for (index, button) in buttons.enumerated() {
+        for index in 0..<3 {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
             var title = suggestion?.text ?? ""
             if suggestion?.isLiteral == true, suggestions.count > 1 {
                 title = "\u{201C}\(title)\u{201D}"
             }
-            button.setTitle(title, for: .normal)
-            button.setTitleColor(textColor, for: .normal)
+            labels[index].text = title
+            labels[index].textColor = textColor
             // The would-be-applied candidate sits on a capsule, like iOS —
             // and any candidate lights up with the pill while pressed.
-            let pill = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
-            if button.isHighlighted, suggestion != nil {
-                button.backgroundColor = dark
+            let pillColor = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
+            if buttons[index].isHighlighted, suggestion != nil {
+                pills[index].backgroundColor = dark
                     ? UIColor(white: 1, alpha: 0.32)
                     : UIColor(white: 1, alpha: 0.85)
+                pills[index].isHidden = false
             } else {
-                button.backgroundColor = suggestion?.isAutocorrect == true ? pill : .clear
+                pills[index].isHidden = suggestion?.isAutocorrect != true
+                pills[index].backgroundColor = pillColor
             }
-            button.isEnabled = suggestion != nil
+            buttons[index].isEnabled = suggestion != nil
+            buttons[index].accessibilityLabel = suggestion?.text
         }
         for (index, separator) in separators.enumerated() {
             separator.backgroundColor = (dark ? UIColor.white : .black)
@@ -443,22 +460,24 @@ final class SuggestionBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // iOS draws a ~17pt container lip above the extension's view; center
-        // the candidates within that *visible* area (lip + this bar), which
-        // means anchoring near the top of our own strip.
+        // iOS draws a ~17pt container lip above the extension's view, so the
+        // pill anchors to our top edge — as tall as the drawable area allows
+        // while staying near visual center. Tap targets span the full bar.
         let slot = bounds.width / 3
-        let textHeight: CGFloat = 22
-        for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: textHeight)
-                .insetBy(dx: 5, dy: 0)
-            button.layer.cornerRadius = textHeight / 2
+        let pillHeight: CGFloat = 27
+        for index in 0..<3 {
+            let column = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
+            buttons[index].frame = column
+            pills[index].frame = CGRect(x: column.minX + 4, y: 0, width: slot - 8, height: pillHeight)
+            pills[index].layer.cornerRadius = pillHeight / 2
+            labels[index].frame = pills[index].frame
         }
         for (index, separator) in separators.enumerated() {
             separator.frame = CGRect(
                 x: slot * CGFloat(index + 1) - 0.5,
-                y: 4,
+                y: 5,
                 width: 1,
-                height: textHeight - 8
+                height: pillHeight - 10
             )
         }
     }

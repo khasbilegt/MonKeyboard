@@ -53,6 +53,10 @@ final class KeyboardViewController: UIInputViewController {
         input.onStateChange = { [weak self] in
             self?.refresh()
         }
+        keyboardView.appearance = resolvedAppearance()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.keyboardView.appearance = self.resolvedAppearance()
+        }
         refresh()
     }
 
@@ -71,6 +75,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         updateHeight()
         keyboardView.showsGlobeKey = needsInputModeSwitchKey
+        keyboardView.appearance = resolvedAppearance()
         reloadSharedData()
         input.synchronize()
     }
@@ -99,8 +104,20 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        keyboardView.appearance = textDocumentProxy.keyboardAppearance ?? .light
+        keyboardView.appearance = resolvedAppearance()
         input.synchronize()
+    }
+
+    /// Hosts usually report .default, which must resolve against the actual
+    /// interface style — mapping it to light bleeds the wrong theme in dark
+    /// apps (and vice versa).
+    private func resolvedAppearance() -> UIKeyboardAppearance {
+        switch textDocumentProxy.keyboardAppearance ?? .default {
+        case .dark: return .dark
+        case .light: return .light
+        default:
+            return traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        }
     }
 
     private func refresh() {

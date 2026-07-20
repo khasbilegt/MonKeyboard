@@ -118,7 +118,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 20 : 22)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 22 : 23)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
