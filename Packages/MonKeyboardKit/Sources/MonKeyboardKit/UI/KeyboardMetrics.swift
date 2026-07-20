@@ -14,7 +14,7 @@ public struct KeyboardMetrics {
     public var showsKeyPopups: Bool { rowHeight < 60 }
 
     public var keyboardHeight: CGFloat {
-        suggestionBarHeight + 4 * rowHeight + 3 * rowGap + 10
+        suggestionBarHeight + 4 * rowHeight + 3 * rowGap + 8
     }
 
     public static func forWidth(_ width: CGFloat) -> KeyboardMetrics {
@@ -33,9 +33,12 @@ public struct KeyboardMetrics {
         } else {
             // iPhone portrait
             // Pixel-measured from the system keyboard on iPhone 15 Pro.
+            // iOS draws a ~17pt container lip above extension keyboards, so
+            // our internal bar is slimmer: 17 (system lip) + 36 + 2 ≈ the
+            // system's 54pt panel-top-to-row-1.
             return KeyboardMetrics(
                 rowHeight: 42, horizontalInset: 7.5, keyGap: 5.5, rowGap: 12,
-                suggestionBarHeight: 48
+                suggestionBarHeight: 36
             )
         }
     }

@@ -123,7 +123,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
             .max() ?? 1
 
-        var y = m.suggestionBarHeight + 4
+        var y = m.suggestionBarHeight + 2
         for (rowIndex, row) in keyViews.enumerated() {
             let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
             let gaps = CGFloat(row.count - 1) * m.keyGap
