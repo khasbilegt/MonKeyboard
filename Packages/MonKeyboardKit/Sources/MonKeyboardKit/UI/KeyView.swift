@@ -264,55 +264,54 @@ private final class CalloutView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(text string: String, keySize: CGSize, maxRise: CGFloat, shift: CGFloat, dark: Bool, keyColor: UIColor) {
-        let balloonWidth = max(keySize.width * 1.55, 52)
+        let keyWidth = keySize.width
+        let balloonWidth = max(keyWidth * 1.55, 52)
         // Compress on the top row — the keyboard cannot draw above itself.
         let balloonHeight: CGFloat = min(50, max(36, maxRise - 10))
         let taper: CGFloat = min(12, max(6, maxRise - balloonHeight))
-        let width = balloonWidth
         let height = balloonHeight + taper + keySize.height
 
-        frame = CGRect(
-            x: (keySize.width - width) / 2 + shift,
-            y: keySize.height - height,
-            width: width,
-            height: height
-        )
+        // The stem stays anchored on the key; only the balloon shifts
+        // inward at screen edges (asymmetric taper, like the system).
+        let balloonLeftInKey = (keyWidth - balloonWidth) / 2 + shift
+        let minX = min(0, balloonLeftInKey)
+        let maxX = max(keyWidth, balloonLeftInKey + balloonWidth)
+        let width = maxX - minX
+        frame = CGRect(x: minX, y: keySize.height - height, width: width, height: height)
 
-        let keyLeft = (width - keySize.width) / 2
-        let keyRight = keyLeft + keySize.width
+        let keyLeft = -minX
+        let keyRight = keyLeft + keyWidth
+        let balloonLeft = balloonLeftInKey - minX
+        let balloonRight = balloonLeft + balloonWidth
         let radius: CGFloat = 14
         let keyRadius: CGFloat = 10.5
         let neckTop = balloonHeight
         let neckBottom = balloonHeight + taper
 
         let path = UIBezierPath()
-        path.move(to: CGPoint(x: 0, y: radius))
-        path.addQuadCurve(to: CGPoint(x: radius, y: 0), controlPoint: .zero)
-        path.addLine(to: CGPoint(x: width - radius, y: 0))
-        path.addQuadCurve(to: CGPoint(x: width, y: radius), controlPoint: CGPoint(x: width, y: 0))
-        path.addLine(to: CGPoint(x: width, y: neckTop - radius))
-        // taper the right side down into the key
+        path.move(to: CGPoint(x: balloonLeft, y: radius))
+        path.addQuadCurve(to: CGPoint(x: balloonLeft + radius, y: 0),
+                          controlPoint: CGPoint(x: balloonLeft, y: 0))
+        path.addLine(to: CGPoint(x: balloonRight - radius, y: 0))
+        path.addQuadCurve(to: CGPoint(x: balloonRight, y: radius),
+                          controlPoint: CGPoint(x: balloonRight, y: 0))
+        path.addLine(to: CGPoint(x: balloonRight, y: neckTop - radius))
         path.addCurve(
             to: CGPoint(x: keyRight, y: neckBottom),
-            controlPoint1: CGPoint(x: width, y: neckTop + 2),
+            controlPoint1: CGPoint(x: balloonRight, y: neckTop + 2),
             controlPoint2: CGPoint(x: keyRight, y: neckTop + 4)
         )
         path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
-        path.addQuadCurve(
-            to: CGPoint(x: keyRight - keyRadius, y: height),
-            controlPoint: CGPoint(x: keyRight, y: height)
-        )
+        path.addQuadCurve(to: CGPoint(x: keyRight - keyRadius, y: height),
+                          controlPoint: CGPoint(x: keyRight, y: height))
         path.addLine(to: CGPoint(x: keyLeft + keyRadius, y: height))
-        path.addQuadCurve(
-            to: CGPoint(x: keyLeft, y: height - keyRadius),
-            controlPoint: CGPoint(x: keyLeft, y: height)
-        )
+        path.addQuadCurve(to: CGPoint(x: keyLeft, y: height - keyRadius),
+                          controlPoint: CGPoint(x: keyLeft, y: height))
         path.addLine(to: CGPoint(x: keyLeft, y: neckBottom))
-        // taper the left side back up to the balloon
         path.addCurve(
-            to: CGPoint(x: 0, y: neckTop - radius),
+            to: CGPoint(x: balloonLeft, y: neckTop - radius),
             controlPoint1: CGPoint(x: keyLeft, y: neckTop + 4),
-            controlPoint2: CGPoint(x: 0, y: neckTop + 2)
+            controlPoint2: CGPoint(x: balloonLeft, y: neckTop + 2)
         )
         path.close()
 
@@ -323,7 +322,7 @@ private final class CalloutView: UIView {
 
         text.text = string
         text.textColor = dark ? .white : .black
-        text.frame = CGRect(x: 0, y: 0, width: width, height: balloonHeight)
+        text.frame = CGRect(x: balloonLeft, y: 0, width: balloonWidth, height: balloonHeight)
     }
 }
 #endif

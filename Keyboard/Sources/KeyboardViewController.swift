@@ -56,6 +56,17 @@ final class KeyboardViewController: UIInputViewController {
         refresh()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The keyboard window's system gate recognizers delay touches near
+        // screen edges, which swallows edge-key presses and popups. Public
+        // API, standard fix for custom keyboards.
+        view.window?.gestureRecognizers?.forEach {
+            $0.delaysTouchesBegan = false
+            $0.delaysTouchesEnded = false
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateHeight()
