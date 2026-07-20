@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import AudioToolbox
 import UIKit
 
 /// The full keyboard: suggestion bar + key grid.
@@ -105,21 +106,27 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
 
         let contentWidth = bounds.width - 2 * m.horizontalInset
-        let maxUnits = keyViews
+        // The bottom row (space bar etc.) always fills the width; only the
+        // letter/symbol rows define the shared key unit.
+        let maxUnits = keyViews.dropLast()
             .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
             .max() ?? 1
 
         var y = m.suggestionBarHeight + 4
-        for row in keyViews {
+        for (rowIndex, row) in keyViews.enumerated() {
             let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
             let gaps = CGFloat(row.count - 1) * m.keyGap
-            let unitWidth = (contentWidth - gaps) / maxUnits
+            let isBottomRow = rowIndex == keyViews.count - 1
+            let unitWidth = (contentWidth - gaps) / (isBottomRow ? units : maxUnits)
             let rowWidth = units * unitWidth + gaps
             var x = m.horizontalInset + (contentWidth - rowWidth) / 2
 
             for view in row {
                 let w = view.key.width * unitWidth
                 view.frame = CGRect(x: x, y: y, width: w, height: m.rowHeight)
+                // Custom keyboards cannot draw above their window: top-row
+                // callouts compress to the available rise.
+                view.calloutMaxRise = y - 2
                 x += w + m.keyGap
             }
             y += m.rowHeight + m.rowGap
@@ -285,8 +292,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         view.setPressed(true)
         if playsSounds { UIDevice.current.playInputClick() }
         if playsHaptics {
+            // UIImpactFeedbackGenerator is unreliable inside keyboard
+            // extensions; the peek vibration works there with Full Access.
             haptics.impactOccurred()
             haptics.prepare()
+            AudioServicesPlaySystemSound(1519)
         }
     }
 
@@ -338,9 +348,17 @@ final class SuggestionBarView: UIView {
         buttons.enumerated().forEach { index, button in
             button.tag = index
             button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
+            button.addTarget(self, action: #selector(pressChanged), for: [
+                .touchDown, .touchUpInside, .touchUpOutside, .touchCancel, .touchDragEnter, .touchDragExit,
+            ])
             addSubview(button)
         }
         separators.forEach(addSubview)
+    }
+
+    /// Any pressed suggestion lights up with the pill, like the system bar.
+    @objc private func pressChanged() {
+        restyle()
     }
 
     @available(*, unavailable)
@@ -362,10 +380,16 @@ final class SuggestionBarView: UIView {
             }
             button.setTitle(title, for: .normal)
             button.setTitleColor(textColor, for: .normal)
-            // The would-be-applied candidate sits on a capsule, like iOS.
-            button.backgroundColor = suggestion?.isAutocorrect == true
-                ? (dark ? UIColor(white: 1, alpha: 0.24) : .white)
-                : .clear
+            // The would-be-applied candidate sits on a capsule, like iOS —
+            // and any candidate lights up with the pill while pressed.
+            let pill = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
+            if button.isHighlighted, suggestion != nil {
+                button.backgroundColor = dark
+                    ? UIColor(white: 1, alpha: 0.32)
+                    : UIColor(white: 1, alpha: 0.85)
+            } else {
+                button.backgroundColor = suggestion?.isAutocorrect == true ? pill : .clear
+            }
             button.isEnabled = suggestion != nil
         }
         for (index, separator) in separators.enumerated() {

@@ -9,6 +9,14 @@ final class KeyboardViewController: UIInputViewController {
     private var input: InputController!
     private var heightConstraint: NSLayoutConstraint?
 
+    override func loadView() {
+        // The .keyboard style provides the authentic system keyboard blur
+        // material behind the keys.
+        let host = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        host.allowsSelfSizing = true
+        view = host
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 

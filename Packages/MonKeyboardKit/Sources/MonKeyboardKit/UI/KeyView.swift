@@ -9,6 +9,8 @@ final class KeyView: UIView {
     let key: Key
     /// Whether to show the enlarged-character callout on press (iPhone only).
     var showsPopup = true
+    /// Vertical space available above the key for the callout balloon.
+    var calloutMaxRise: CGFloat = 66
 
     private let label = UILabel()
     private let imageView = UIImageView()
@@ -30,7 +32,7 @@ final class KeyView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false // KeyboardView orchestrates touches
 
-        background.layer.cornerRadius = 10.5
+        background.layer.cornerRadius = 9
         background.layer.cornerCurve = .continuous
         background.layer.shadowColor = UIColor.black.cgColor
         background.layer.shadowOpacity = 0.30
@@ -105,7 +107,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 25 : 23, weight: .light)
+            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 23 : 21)
             label.text = shift.isUppercased ? text.uppercased() : text
         case .space:
             watermark.isHidden = false
@@ -195,6 +197,7 @@ final class KeyView: UIView {
         view.configure(
             text: text,
             keySize: bounds.size,
+            maxRise: calloutMaxRise,
             dark: appearance == .dark,
             keyColor: keyColor(pressed: false)
         )
@@ -220,7 +223,7 @@ private final class CalloutView: UIView {
         isUserInteractionEnabled = false
         layer.addSublayer(shape)
         text.textAlignment = .center
-        text.font = .systemFont(ofSize: 36, weight: .light)
+        text.font = .systemFont(ofSize: 34)
         addSubview(text)
 
         shape.shadowColor = UIColor.black.cgColor
@@ -232,10 +235,11 @@ private final class CalloutView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(text string: String, keySize: CGSize, dark: Bool, keyColor: UIColor) {
+    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, dark: Bool, keyColor: UIColor) {
         let balloonWidth = max(keySize.width * 1.55, 52)
-        let balloonHeight: CGFloat = 54
-        let taper: CGFloat = 12
+        // Compress on the top row — the keyboard cannot draw above itself.
+        let balloonHeight: CGFloat = min(50, max(36, maxRise - 10))
+        let taper: CGFloat = min(12, max(6, maxRise - balloonHeight))
         let width = balloonWidth
         let height = balloonHeight + taper + keySize.height
 

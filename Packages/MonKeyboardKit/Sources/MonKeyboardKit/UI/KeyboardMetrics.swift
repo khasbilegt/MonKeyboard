@@ -14,7 +14,7 @@ public struct KeyboardMetrics {
     public var showsKeyPopups: Bool { rowHeight < 60 }
 
     public var keyboardHeight: CGFloat {
-        suggestionBarHeight + 4 * rowHeight + 3 * rowGap + 8
+        suggestionBarHeight + 4 * rowHeight + 3 * rowGap + 10
     }
 
     public static func forWidth(_ width: CGFloat) -> KeyboardMetrics {
@@ -33,8 +33,8 @@ public struct KeyboardMetrics {
         } else {
             // iPhone portrait
             return KeyboardMetrics(
-                rowHeight: 53, horizontalInset: 3, keyGap: 6, rowGap: 12,
-                suggestionBarHeight: 52
+                rowHeight: 45, horizontalInset: 3, keyGap: 6, rowGap: 11,
+                suggestionBarHeight: 48
             )
         }
     }
