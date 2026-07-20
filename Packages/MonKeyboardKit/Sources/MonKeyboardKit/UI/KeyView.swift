@@ -39,10 +39,7 @@ final class KeyView: UIView {
 
         background.layer.cornerRadius = 9
         background.layer.cornerCurve = .continuous
-        background.layer.shadowColor = UIColor.black.cgColor
-        background.layer.shadowOpacity = 0.30
-        background.layer.shadowRadius = 0
-        background.layer.shadowOffset = CGSize(width: 0, height: 1)
+        // iOS 26 keys are flat — no drop shadow.
         addSubview(background)
 
         label.textAlignment = .center

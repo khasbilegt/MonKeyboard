@@ -143,9 +143,27 @@ import Testing
     @Test func suggestionTapReplacesCurrentWord() {
         let (c, proxy) = makeWithEngine()
         for letter in ["б", "а", "я"] { c.handle(.input(letter)) }
-        c.applySuggestion("Баярлалаа")
+        c.applySuggestion(Suggestion(text: "Баярлалаа"))
         #expect(proxy.buffer == "Баярлалаа ")
         #expect(c.currentWord.isEmpty)
+    }
+
+    @Test func literalTapLearnsTypedWord() {
+        let (c, proxy) = makeWithEngine()
+        var learned: [String] = []
+        c.onLearnWord = { learned.append($0) }
+
+        for letter in ["з", "у", "р", "м", "д"] { c.handle(.input(letter)) }
+        let literal = c.suggestions[0]
+        #expect(literal.isLiteral)
+        c.applySuggestion(literal)
+        #expect(learned == ["Зурмд"]) // unknown typed word gets saved
+        #expect(proxy.buffer == "Зурмд ")
+
+        // Known words are not re-learned.
+        for letter in ["с", "а", "й", "н"] { c.handle(.input(letter)) }
+        c.applySuggestion(c.suggestions[0])
+        #expect(learned.count == 1)
     }
 
     @Test func returnStartsNewSentence() {

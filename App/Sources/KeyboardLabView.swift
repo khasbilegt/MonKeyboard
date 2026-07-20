@@ -19,6 +19,10 @@ final class KeyboardLabModel: ObservableObject {
     /// Mirror of KeyboardViewController.reloadSharedData() — the Lab behaves
     /// exactly like the extension, including user words and shortcuts.
     func reloadSharedData() {
+        input.onLearnWord = { [weak self] word in
+            UserStore.shared()?.addWord(word)
+            self?.reloadSharedData()
+        }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         if let store = UserStore.shared() {
             let userWords = store.words().map { (word: $0, frequency: 40_000) }
@@ -83,7 +87,7 @@ private struct LabKeyboard: UIViewRepresentable {
             model?.input.engageCapsLock()
         }
         view.onSuggestion = { [weak model] suggestion in
-            model?.input.applySuggestion(suggestion.text)
+            model?.input.applySuggestion(suggestion)
         }
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)

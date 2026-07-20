@@ -53,6 +53,9 @@ public final class InputController {
     public var shortcuts: [String: String] = [:]
     /// Notifies the UI that shift/layer/suggestions may need re-rendering.
     public var onStateChange: (() -> Void)?
+    /// Tapping the quoted literal candidate means "I meant what I typed" —
+    /// the host saves it to the user dictionary so it's remembered.
+    public var onLearnWord: ((String) -> Void)?
 
     private let proxy: TextProxy
     /// Set when the last space applied an autocorrection; backspace right
@@ -135,11 +138,16 @@ public final class InputController {
     }
 
     /// Suggestion-bar tap: replace the current word and append a space,
-    /// exactly like tapping a candidate on the system keyboard.
-    public func applySuggestion(_ text: String) {
+    /// exactly like tapping a candidate on the system keyboard. Tapping the
+    /// literal additionally learns the typed word.
+    public func applySuggestion(_ suggestion: Suggestion) {
         lastAutocorrect = nil
+        if suggestion.isLiteral, suggestion.text.count >= 2,
+           !engine.contains(suggestion.text) {
+            onLearnWord?(suggestion.text)
+        }
         for _ in 0..<currentWord.count { proxy.deleteBackward() }
-        proxy.insertText(text + " ")
+        proxy.insertText(suggestion.text + " ")
         currentWord = ""
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
         onStateChange?()

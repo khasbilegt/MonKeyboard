@@ -45,7 +45,12 @@ final class KeyboardViewController: UIInputViewController {
             self.handleInputModeList(from: keyView, with: UIEvent())
         }
         keyboardView.onSuggestion = { [weak self] suggestion in
-            self?.input.applySuggestion(suggestion.text)
+            self?.input.applySuggestion(suggestion)
+        }
+        input.onLearnWord = { [weak self] word in
+            guard let self, let store = UserStore.shared() else { return }
+            store.addWord(word)
+            self.reloadSharedData() // engine now knows the word
         }
         keyboardView.onCursorMove = { [weak self] steps in
             self?.input.moveCursor(by: steps)
