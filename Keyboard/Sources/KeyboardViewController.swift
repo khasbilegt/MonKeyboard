@@ -61,11 +61,13 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // NOTE: KeyboardView paints an opaque panel background (see its
-        // appearance didSet) — this both replaces the system backdrop that
-        // goes missing after globe switches AND keeps every pixel opaque so
-        // the host forwards all touches (transparent pixels are dropped;
-        // that was the dead-gaps bug).
+        // Show the host's UIInputView(.keyboard) system material through a
+        // ~1% veil (blends with the rounded glass container, no panel edges
+        // or top seam) while keeping every pixel touch-forwardable. The
+        // veil's one risk is the globe-switch bleed the opaque panel fixed
+        // — if the material proves to drop after a switch, revert to opaque
+        // by removing this line.
+        keyboardView.usesHostMaterial = true
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([

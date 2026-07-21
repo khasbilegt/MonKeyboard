@@ -46,15 +46,28 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// Own opaque panel background: the system's keyboard backdrop is
-    /// unreliable for extensions (missing after globe switches → app content
-    /// bleeds through), and an opaque panel also satisfies the host's
-    /// transparent-pixel touch forwarding. The colors match the resolved
-    /// system keyboard material measured on the owner's device — iOS also
-    /// draws a ~17pt container lip ABOVE our view in that material which we
-    /// cannot paint (verified: subviews above the view's top edge are
-    /// clipped), so any other color shows a seam at the keyboard's top edge.
+    /// When true (the extension), the panel stays a ~1% veil so the host's
+    /// UIInputView `.keyboard` material — the authentic system glass — shows
+    /// through, gaps included, and matches the rounded container with no
+    /// visible panel edges or top seam. The tiny alpha is deliberate: the
+    /// host drops touches that land on FULLY transparent pixels, so a veil
+    /// keeps every pixel forwardable while reading as transparent.
+    /// When false (the Lab, which has no system material behind it) the view
+    /// paints an opaque device-measured panel instead.
+    public var usesHostMaterial = false {
+        didSet {
+            guard usesHostMaterial != oldValue else { return }
+            applyPanelColor()
+        }
+    }
+
+    /// The opaque fallback colors match the resolved system keyboard material
+    /// measured on the owner's device, per appearance.
     private func applyPanelColor() {
+        if usesHostMaterial {
+            backgroundColor = UIColor(white: 1, alpha: 0.011)
+            return
+        }
         backgroundColor = appearance == .dark
             ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
             : UIColor(red: 230 / 255, green: 231 / 255, blue: 232 / 255, alpha: 1)
