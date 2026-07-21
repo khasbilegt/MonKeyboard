@@ -23,6 +23,7 @@
 		C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */; };
 		D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */; };
 		D9A0F77D5CDA9CF17D7FB928 /* ShortcutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */; };
+		E7DBED3DC38696E0E609FB3B /* GapPressUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB18F7DC499CE1456791B090 /* GapPressUITests.swift */; };
 		EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */; };
 		F2C188A5EC8EA4B174308827 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28E39EDA170E6049484699F /* AboutView.swift */; };
 /* End PBXBuildFile section */
@@ -74,6 +75,7 @@
 		B28E39EDA170E6049484699F /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MonKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
+		DB18F7DC499CE1456791B090 /* GapPressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GapPressUITests.swift; sourceTree = "<group>"; };
 		E384226E4087FD9FB55F006B /* TipJarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipJarView.swift; sourceTree = "<group>"; };
 		E795A39D54967F42E7392907 /* MyWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsView.swift; sourceTree = "<group>"; };
 		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -168,6 +170,7 @@
 			isa = PBXGroup;
 			children = (
 				9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */,
+				DB18F7DC499CE1456791B090 /* GapPressUITests.swift */,
 				26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */,
 			);
 			path = UITests;
@@ -316,6 +319,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */,
+				E7DBED3DC38696E0E609FB3B /* GapPressUITests.swift in Sources */,
 				4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

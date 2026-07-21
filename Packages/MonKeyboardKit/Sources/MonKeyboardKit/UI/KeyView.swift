@@ -11,6 +11,13 @@ final class KeyView: UIView {
     var showsPopup = true
     /// Vertical space available above the key for the callout balloon.
     var calloutMaxRise: CGFloat = 66
+    /// The touch frame fills the surrounding gaps (contiguous tiles, like
+    /// the system keyboard); the visible keycap is inset by these margins.
+    var visualInsets: UIEdgeInsets = .zero {
+        didSet { setNeedsLayout() }
+    }
+
+    var visualFrameInSelf: CGRect { bounds.inset(by: visualInsets) }
     /// Non-letter layers paint every key in the special gray (system does).
     var forceSpecialColor = false
 
@@ -90,12 +97,12 @@ final class KeyView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        background.frame = bounds
+        background.frame = visualFrameInSelf
         label.frame = background.bounds
         imageView.frame = background.bounds
         watermark.frame = CGRect(
-            x: 0, y: bounds.height - 20,
-            width: bounds.width - 7, height: 14
+            x: 0, y: background.bounds.height - 20,
+            width: background.bounds.width - 7, height: 14
         )
     }
 
@@ -210,24 +217,28 @@ final class KeyView: UIView {
             return view
         }()
         // Edge keys: the balloon goes flush with the key's outer edge and
-        // the screen side renders flat, like the system callout.
+        // the screen side renders flat, like the system callout. All
+        // geometry is relative to the visible keycap, not the touch tile.
+        let visual = visualFrameInSelf
         var edge = 0
         if let container = superview {
-            let overhang = (max(bounds.width * 1.55, 52) - bounds.width) / 2
-            if frame.minX < overhang {
+            let overhang = (max(visual.width * 1.55, 52) - visual.width) / 2
+            if frame.minX + visualInsets.left < overhang {
                 edge = -1
-            } else if container.bounds.width - frame.maxX < overhang {
+            } else if container.bounds.width - (frame.maxX - visualInsets.right) < overhang {
                 edge = 1
             }
         }
         view.configure(
             text: text,
-            keySize: bounds.size,
+            keySize: visual.size,
             maxRise: calloutMaxRise,
             edge: edge,
             dark: appearance == .dark,
             keyColor: keyColor(pressed: false)
         )
+        view.frame.origin.x += visual.minX
+        view.frame.origin.y += visual.minY
         view.isHidden = false
         layer.zPosition = 100
     }

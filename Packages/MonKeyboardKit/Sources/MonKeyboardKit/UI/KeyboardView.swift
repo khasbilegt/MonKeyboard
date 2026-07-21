@@ -125,6 +125,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             .max() ?? 1
 
         var y = m.suggestionBarHeight + 2
+        let suggestionTapZone = m.suggestionBarHeight - 8
         for (rowIndex, row) in keyViews.enumerated() {
             let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
             let gaps = CGFloat(row.count - 1) * m.keyGap
@@ -133,9 +134,29 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let rowWidth = units * unitWidth + gaps
             var x = m.horizontalInset + (contentWidth - rowWidth) / 2
 
-            for view in row {
+            // Touch tiles are contiguous: each key's frame absorbs half of
+            // every surrounding gap (edge keys absorb the margins) and the
+            // visible keycap is inset back to its true size. Gaps therefore
+            // always belong to a real element — required on device, where
+            // the keyboard window drops touches that start on "nothing".
+            let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
+            let extendBottom = isBottomRow ? bounds.height - y - m.rowHeight : m.rowGap / 2
+            for (keyIndex, view) in row.enumerated() {
                 let w = view.key.width * unitWidth
-                view.frame = CGRect(x: x, y: y, width: w, height: m.rowHeight)
+                let tileLeft = keyIndex == 0 ? 0 : x - m.keyGap / 2
+                let tileRight = keyIndex == row.count - 1 ? bounds.width : x + w + m.keyGap / 2
+                view.frame = CGRect(
+                    x: tileLeft,
+                    y: y - extendTop,
+                    width: tileRight - tileLeft,
+                    height: m.rowHeight + extendTop + extendBottom
+                )
+                view.visualInsets = UIEdgeInsets(
+                    top: extendTop,
+                    left: x - tileLeft,
+                    bottom: extendBottom,
+                    right: tileRight - x - w
+                )
                 // Custom keyboards cannot draw above their window: top-row
                 // callouts compress to the available rise.
                 view.calloutMaxRise = y - 2
