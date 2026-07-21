@@ -38,7 +38,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     public var appearance: UIKeyboardAppearance = .light {
-        didSet { renderKeys() }
+        didSet {
+            // Own panel background (device-sampled): the system's keyboard
+            // backdrop is unreliable for extensions (missing after globe
+            // switches → app content bleeds through), and an opaque panel
+            // also satisfies the host's transparent-pixel touch forwarding.
+            backgroundColor = appearance == .dark
+                ? UIColor(red: 35 / 255, green: 34 / 255, blue: 37 / 255, alpha: 1)
+                : UIColor(red: 230 / 255, green: 231 / 255, blue: 232 / 255, alpha: 1)
+            renderKeys()
+        }
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,

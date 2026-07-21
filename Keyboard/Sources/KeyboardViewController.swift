@@ -59,13 +59,11 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // Third-party keyboards render via a remote layer; the host process
-        // does NOT forward touches that land on fully transparent pixels —
-        // which is why gaps between keys were dead on device (diagnosed via
-        // the touch overlay: no hit-test ever reached the extension). A ~1%
-        // alpha background is invisible over the blur but makes every pixel
-        // of the keyboard forwardable.
-        keyboardView.backgroundColor = UIColor(white: 1, alpha: 0.011)
+        // NOTE: KeyboardView paints an opaque panel background (see its
+        // appearance didSet) — this both replaces the system backdrop that
+        // goes missing after globe switches AND keeps every pixel opaque so
+        // the host forwards all touches (transparent pixels are dropped;
+        // that was the dead-gaps bug).
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([

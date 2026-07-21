@@ -114,13 +114,9 @@ private struct LabKeyboard: UIViewRepresentable {
         apply(to: uiView)
     }
 
-    /// The extension gets a blurred background from the system; the Lab
-    /// paints the equivalent flat color so screenshots look realistic.
+    /// KeyboardView paints its own panel background per appearance.
     private func apply(to view: KeyboardView) {
         view.appearance = model.dark ? .dark : .light
-        view.backgroundColor = model.dark
-            ? UIColor(red: 0.14, green: 0.13, blue: 0.15, alpha: 1)
-            : UIColor(red: 0.902, green: 0.906, blue: 0.910, alpha: 1)
     }
 }
 
