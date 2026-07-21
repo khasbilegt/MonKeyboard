@@ -76,3 +76,10 @@ issue is an active typing blocker). One build per batch.
   hides such keyboard extensions (see PLAN.md, regression-tested).
 - Simulator/Lab does NOT reproduce device touch-gating issues (gap presses,
   edge delays) — those verify only on the owner's device.
+- **Transparent-pixel trap**: the host process does not forward touches that
+  land on fully transparent pixels of the remote keyboard layer. The
+  extension paints KeyboardView with a 1%-alpha background — never remove
+  it. (Diagnosed with the Оношилгоо touch overlay; gap taps produced no
+  hitTest in the extension at all.)
+- Hit testing is containment-first over contiguous tiles; nearest-key is
+  only an out-of-bounds fallback (nearest-center misroutes wide-key edges).
