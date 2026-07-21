@@ -14,6 +14,8 @@ struct SettingsView: View {
     private var keySounds = true
     @AppStorage(InputSettings.Keys.keyHaptics, store: AppGroup.sharedDefaults)
     private var keyHaptics = true
+    @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
+    private var debugOverlay = false
 
     var body: some View {
         List {
@@ -29,6 +31,13 @@ struct SettingsView: View {
                 Text("Дуу ба чичиргээ")
             } footer: {
                 Text("Чичиргээ ажиллахад Full Access шаардлагатай.")
+            }
+            Section {
+                Toggle("Мэдрэгчийн оношилгоо", isOn: $debugOverlay)
+            } header: {
+                Text("Оношилгоо")
+            } footer: {
+                Text("Гар дээр товчлуурын мэдрэгчийн үйл явдлыг шууд харуулна. Түр зуурын хөгжүүлэлтийн хэрэгсэл.")
             }
         }
         .navigationTitle("Тохиргоо")

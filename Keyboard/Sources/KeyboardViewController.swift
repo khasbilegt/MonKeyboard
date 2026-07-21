@@ -12,9 +12,43 @@ final class KeyboardViewController: UIInputViewController {
     override func loadView() {
         // The .keyboard style provides the authentic system keyboard blur
         // material behind the keys.
-        let host = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        let host = DiagnosticInputView(frame: .zero, inputViewStyle: .keyboard)
         host.allowsSelfSizing = true
+        host.onDebug = { [weak self] line in self?.appendDebug(line) }
         view = host
+    }
+
+    // MARK: - Touch diagnostics (Оношилгоо toggle in the app)
+
+    private let debugLabel = UILabel()
+    private var debugLines: [String] = []
+
+    private func appendDebug(_ line: String) {
+        guard !debugLabel.isHidden else { return }
+        debugLines.append(line)
+        if debugLines.count > 6 { debugLines.removeFirst(debugLines.count - 6) }
+        debugLabel.text = debugLines.joined(separator: "\n")
+    }
+
+    private func configureDebugOverlay(enabled: Bool) {
+        if debugLabel.superview == nil {
+            debugLabel.numberOfLines = 6
+            debugLabel.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
+            debugLabel.textColor = .yellow
+            debugLabel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            debugLabel.isUserInteractionEnabled = false
+            debugLabel.layer.zPosition = 1000
+            view.addSubview(debugLabel)
+            debugLabel.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                debugLabel.topAnchor.constraint(equalTo: view.topAnchor),
+                debugLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                debugLabel.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.62),
+            ])
+        }
+        debugLabel.isHidden = !enabled
+        keyboardView.onTouchDebug = enabled ? { [weak self] line in self?.appendDebug(line) } : nil
+        (view as? DiagnosticInputView)?.debugEnabled = enabled
     }
 
     override func viewDidLoad() {
@@ -108,6 +142,7 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
+        configureDebugOverlay(enabled: input.settings.debugOverlay)
         if let store = UserStore.shared() {
             let userWords = store.words().map { (word: $0, frequency: 40_000) }
             input.engine = CorrectionEngine(
@@ -159,6 +194,40 @@ final class KeyboardViewController: UIInputViewController {
             constraint.priority = .init(999)
             constraint.isActive = true
             heightConstraint = constraint
+        }
+    }
+}
+
+
+/// Host input view that reports where the system routes each touch.
+final class DiagnosticInputView: UIInputView {
+    var onDebug: ((String) -> Void)?
+    var debugEnabled = false
+    private var hits = 0, begans = 0, cancels = 0
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let result = super.hitTest(point, with: event)
+        if debugEnabled, event?.type == .touches {
+            hits += 1
+            let name = result.map { String(describing: type(of: $0)) } ?? "nil"
+            onDebug?("H\(hits) (\(Int(point.x)),\(Int(point.y))) → \(name)")
+        }
+        return result
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if debugEnabled {
+            begans += 1
+            onDebug?("HOST began \(begans) (reached host, not keyboard)")
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        if debugEnabled {
+            cancels += 1
+            onDebug?("HOST cancelled \(cancels)")
         }
     }
 }

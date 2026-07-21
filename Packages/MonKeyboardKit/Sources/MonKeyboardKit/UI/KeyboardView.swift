@@ -23,6 +23,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onCapsLock: (() -> Void)?
     /// Space-bar cursor mode: called with ±character steps.
     public var onCursorMove: ((Int) -> Void)?
+    /// Diagnostics: one line per touch event when the overlay is enabled.
+    public var onTouchDebug: ((String) -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
         didSet {
             suggestionBar.onTap = { [weak self] suggestion in
@@ -219,7 +221,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Suggestion taps are consumed by the bar's buttons; everything
             // else — including the bar's lower fringe where fast top-row
             // presses land — resolves to the nearest key, like the system.
-            guard let view = keyView(at: point) else { continue }
+            let resolved = keyView(at: point)
+            onTouchDebug?("KB began (\(Int(point.x)),\(Int(point.y))) → \(resolved?.accessibilityLabel ?? "nil")")
+            guard let view = resolved else { continue }
 
             let state = ActiveTouch(view: view)
             activeTouches[touch] = state
@@ -286,6 +290,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
+            onTouchDebug?("KB ended → \(activeTouches[touch]?.view?.accessibilityLabel ?? "untracked")")
             guard let state = activeTouches.removeValue(forKey: touch) else { continue }
             state.timer?.invalidate()
             state.view?.setPressed(false)
@@ -323,6 +328,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
+            onTouchDebug?("KB CANCELLED → \(activeTouches[touch]?.view?.accessibilityLabel ?? "untracked")")
             guard let state = activeTouches.removeValue(forKey: touch) else { continue }
             state.timer?.invalidate()
             state.view?.setPressed(false)

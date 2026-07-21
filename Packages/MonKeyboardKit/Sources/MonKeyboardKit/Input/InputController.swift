@@ -8,6 +8,8 @@ public struct InputSettings: Equatable, Sendable {
     public var keySounds: Bool = true
     /// Haptics require Full Access in the extension.
     public var keyHaptics: Bool = true
+    /// On-keyboard touch diagnostics overlay (debugging device-only issues).
+    public var debugOverlay: Bool = false
 
     public init() {}
 
@@ -17,6 +19,7 @@ public struct InputSettings: Equatable, Sendable {
         public static let doubleSpacePeriod = "settings.doubleSpacePeriod"
         public static let keySounds = "settings.keySounds"
         public static let keyHaptics = "settings.keyHaptics"
+        public static let debugOverlay = "settings.debugOverlay"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -31,6 +34,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.doubleSpacePeriod, &settings.doubleSpacePeriod)
         flag(Keys.keySounds, &settings.keySounds)
         flag(Keys.keyHaptics, &settings.keyHaptics)
+        flag(Keys.debugOverlay, &settings.debugOverlay)
         return settings
     }
 }
