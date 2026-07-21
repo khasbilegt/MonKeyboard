@@ -13,6 +13,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
+        applyPanelColor()
     }
 
     @available(*, unavailable)
@@ -39,15 +40,24 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     public var appearance: UIKeyboardAppearance = .light {
         didSet {
-            // Own panel background (device-sampled): the system's keyboard
-            // backdrop is unreliable for extensions (missing after globe
-            // switches → app content bleeds through), and an opaque panel
-            // also satisfies the host's transparent-pixel touch forwarding.
-            backgroundColor = appearance == .dark
-                ? UIColor(red: 35 / 255, green: 34 / 255, blue: 37 / 255, alpha: 1)
-                : UIColor(red: 230 / 255, green: 231 / 255, blue: 232 / 255, alpha: 1)
+            guard appearance != oldValue else { return }
+            applyPanelColor()
             renderKeys()
         }
+    }
+
+    /// Own opaque panel background: the system's keyboard backdrop is
+    /// unreliable for extensions (missing after globe switches → app content
+    /// bleeds through), and an opaque panel also satisfies the host's
+    /// transparent-pixel touch forwarding. The colors match the resolved
+    /// system keyboard material measured on the owner's device — iOS also
+    /// draws a ~17pt container lip ABOVE our view in that material which we
+    /// cannot paint (verified: subviews above the view's top edge are
+    /// clipped), so any other color shows a seam at the keyboard's top edge.
+    private func applyPanelColor() {
+        backgroundColor = appearance == .dark
+            ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
+            : UIColor(red: 230 / 255, green: 231 / 255, blue: 232 / 255, alpha: 1)
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,
