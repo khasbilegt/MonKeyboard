@@ -1,0 +1,78 @@
+# Build & release runbook
+
+How MonKeyboard builds are versioned, produced, installed on the owner's
+iPhone, and reported. Follow this exactly in any session.
+
+## Versioning
+
+- **Marketing version**: `MARKETING_VERSION` in `project.yml` (currently 0.1.0).
+- **Build number = `git rev-list --count HEAD`**, stamped automatically by
+  `tools/device-build.sh` at build time. Every commit bumps it — so **always
+  commit before building**, and never build device installs from a dirty tree.
+- The app shows `vX.Y.Z (N)` in the home-screen footer and in Тухай (About).
+  The owner uses the footer to verify they're on the latest build.
+
+## Device build + install (headless)
+
+Signing lives in the GUI login session's keychain; this shell can't reach it,
+so builds run through a LaunchAgent. Install needs no signing.
+
+```sh
+cd ~/Developer/MonKeyboard
+
+# 0. Full test suite first (unit + UI on simulator MonKeyboard-Test):
+#    swift test in Packages/MonKeyboardKit, then xcodebuild test with
+#    CODE_SIGNING_ALLOWED=NO on destination id 3C9F46F9-ACF6-4020-B9A1-0814F1384838
+# 1. Commit (this determines the build number).
+
+# 2. Build in the GUI session:
+cp tools/device-build.sh /tmp/mkb-build.sh
+launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild 2>/dev/null
+rm -f /tmp/mkb-device-build.log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oneline.monkeyboard.devicebuild.plist
+launchctl kickstart gui/$(id -u)/com.oneline.monkeyboard.devicebuild
+# RunAtLoad races launchd — kickstart is mandatory. Verify
+# /tmp/mkb-device-build.log exists within seconds or the job never started.
+
+# 3. Wait for "exit: 0" in /tmp/mkb-device-build.log (Monitor tool, ~2-4 min).
+
+# 4. Install (iPhone must be on cable or same Wi-Fi, unlocked):
+launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild
+APP=$(find ~/Library/Developer/Xcode/DerivedData/MonKeyboard-*/Build/Products/Release-iphoneos -maxdepth 1 -name MonKeyboard.app | head -1)
+plutil -p "$APP/Info.plist" | grep CFBundleVersion   # MUST match git rev-list --count HEAD
+xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3 "$APP"
+```
+
+## Reporting protocol (owner requirement)
+
+After every successful install, tell the owner in chat:
+
+1. **"v0.1.0 (N) is installed on your iPhone"** — with N verified from the
+   built Info.plist, never assumed.
+2. **A changelog** of everything since the previous installed build, grouped
+   by user-visible impact.
+3. What specifically to verify on device this round.
+
+The owner confirms via the footer. If a PushNotification can be sent, send
+one when a build lands while they may be away.
+
+## Batching convention
+
+The owner often sends issues one at a time saying more are coming: implement
+and commit each, but **hold the device build until they say "ship"** (or the
+issue is an active typing blocker). One build per batch.
+
+## Environment facts
+
+- Owner iPhone 15 Pro: devicectl `928364D0-CD8C-53E9-817D-75007C10C0C3`,
+  xcodebuild destination `id=00008130-000E082A343A001C`, iOS 26.5.x.
+- Simulator for tests: `MonKeyboard-Test` = `3C9F46F9-ACF6-4020-B9A1-0814F1384838`.
+- Dev signing: personal team `CGTZ9XF7KN`. For TestFlight/App Store switch
+  `DEVELOPMENT_TEAM` to Oneline Technology LLC `C8F3N5TS8C` (already on the
+  owner's Apple ID); owner still needs to create the App Store Connect app
+  record + API key.
+- Simulator builds are unsigned (`CODE_SIGNING_ALLOWED=NO`).
+- NEVER give bundle IDs a language-code-like prefix (`mn.*`) — iOS silently
+  hides such keyboard extensions (see PLAN.md, regression-tested).
+- Simulator/Lab does NOT reproduce device touch-gating issues (gap presses,
+  edge delays) — those verify only on the owner's device.
