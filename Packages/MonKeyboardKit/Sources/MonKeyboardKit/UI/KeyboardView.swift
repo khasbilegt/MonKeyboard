@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import AudioToolbox
 import UIKit
 
 /// The full keyboard: suggestion bar + key grid.
@@ -28,12 +27,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         didSet {
             suggestionBar.onTap = { [weak self] suggestion in
                 guard let self else { return }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 0.65) }
                 if self.playsSounds { UIDevice.current.playInputClick() }
-                if self.playsHaptics {
-                    self.haptics.impactOccurred()
-                    AudioServicesPlaySystemSound(1519)
-                }
                 self.onSuggestion?(suggestion)
+                self.haptics.prepare()
             }
         }
     }
@@ -63,7 +60,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var currentLayer: Layer?
     private var currentShift: ShiftState = .lowercase
     private var lastShiftTap: TimeInterval = 0
-    private let haptics = UIImpactFeedbackGenerator(style: .light)
+    private let haptics: UIImpactFeedbackGenerator = {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare() // keep the Taptic Engine warm from the start
+        return generator
+    }()
 
     // MARK: - State updates
 
@@ -322,15 +323,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func press(_ view: KeyView) {
-        view.setPressed(true)
+        // Haptic first — before any rendering work — so the tick lands with
+        // the finger, not after it. Soft intensity to match the system feel.
+        if playsHaptics { haptics.impactOccurred(intensity: 0.65) }
         if playsSounds { UIDevice.current.playInputClick() }
-        if playsHaptics {
-            // UIImpactFeedbackGenerator is unreliable inside keyboard
-            // extensions; the peek vibration works there with Full Access.
-            haptics.impactOccurred()
-            haptics.prepare()
-            AudioServicesPlaySystemSound(1519)
-        }
+        view.setPressed(true)
+        haptics.prepare()
     }
 
     private func startBackspaceRepeat(for key: Key) {
