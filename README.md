@@ -26,7 +26,8 @@ LaunchAgent; install then goes over `devicectl`:
 ```sh
 cp tools/device-build.sh /tmp/mkb-build.sh   # LaunchAgent expects this path
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oneline.monkeyboard.devicebuild.plist
-# wait for "exit: 0" in /tmp/mkb-device-build.log, then:
+launchctl kickstart gui/$(id -u)/com.oneline.monkeyboard.devicebuild  # RunAtLoad can race; kickstart is reliable
+# verify /tmp/mkb-device-build.log appears within seconds, wait for "exit: 0", then:
 launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild
 xcrun devicectl device install app --device <UDID> \
   ~/Library/Developer/Xcode/DerivedData/MonKeyboard-*/Build/Products/Release-iphoneos/MonKeyboard.app
