@@ -193,8 +193,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             let point = touch.location(in: self)
-            guard point.y > suggestionBar.frame.maxY,
-                  let view = keyView(at: point) else { continue }
+            // Suggestion taps are consumed by the bar's buttons; everything
+            // else — including the bar's lower fringe where fast top-row
+            // presses land — resolves to the nearest key, like the system.
+            guard let view = keyView(at: point) else { continue }
 
             let state = ActiveTouch(view: view)
             activeTouches[touch] = state
@@ -456,6 +458,13 @@ final class SuggestionBarView: UIView {
         onTap?(suggestions[sender.tag])
     }
 
+    /// Anything that isn't an active suggestion button passes through to
+    /// the keyboard's key handling underneath.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        return view === self ? nil : view
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         // iOS draws a ~17pt container lip above the extension's view, so the
@@ -464,8 +473,13 @@ final class SuggestionBarView: UIView {
         let slot = bounds.width / 3
         let pillHeight: CGFloat = 27
         for index in 0..<3 {
+            // Tap zone covers the pill plus a hair below it — the rest of
+            // the bar's height belongs to the top key row (fast typing
+            // lands high; the system routes that fringe to the keys).
+            buttons[index].frame = CGRect(
+                x: CGFloat(index) * slot, y: 0, width: slot, height: pillHeight + 1
+            )
             let column = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-            buttons[index].frame = column
             pills[index].frame = CGRect(x: column.minX + 4, y: 0, width: slot - 8, height: pillHeight)
             pills[index].layer.cornerRadius = pillHeight / 2
             labels[index].frame = pills[index].frame
