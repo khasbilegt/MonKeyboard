@@ -188,10 +188,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var backspaceTimer: Timer?
     private var cursorLastX: CGFloat = 0
 
-    /// Nearest-key hit testing: every touch below the suggestion bar
-    /// resolves to the closest key — edge keys own the screen margins and
-    /// gaps belong to their neighbors, exactly like the system keyboard.
+    /// Tiles are contiguous, so containment decides ownership — critical
+    /// for wide keys: a point at the space bar's edge is *inside* the space
+    /// tile even though the narrow neighbor's center is closer. Nearest-key
+    /// only handles points outside every tile (safety fallback).
     private func keyView(at point: CGPoint) -> KeyView? {
+        for row in keyViews {
+            for view in row where view.frame.contains(point) {
+                return view
+            }
+        }
         var bestRow: [KeyView]?
         var bestRowDistance = CGFloat.greatestFiniteMagnitude
         for row in keyViews {

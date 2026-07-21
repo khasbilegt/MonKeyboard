@@ -37,4 +37,32 @@ final class GapPressUITests: XCTestCase {
         let typed = output.label.trimmingCharacters(in: .whitespaces)
         XCTAssertEqual(typed.count, 3, "gap presses lost: got '\(typed)'")
     }
+
+    @MainActor
+    func testSpaceBarEdgesTypeSpace() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Keyboard Lab"].firstMatch.tap()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10))
+
+        let space = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'зай'")).firstMatch
+        XCTAssertTrue(space.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch
+
+        // A letter first, then presses just inside both space-bar edges.
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'а'")).firstMatch.tap()
+        for x in [space.frame.minX + 4, space.frame.maxX - 4] {
+            window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x, dy: space.frame.midY))
+                .tap()
+        }
+        // Two spaces after "А": double-space punctuation converts to ". " —
+        // both edge presses registering as SPACE yields exactly "А." + space.
+        XCTAssertEqual(output.label, "А. ", "space edges misrouted: '\(output.label)'")
+        // And the letters layer must still be up (123 would mean layer switch).
+        XCTAssertTrue(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'ө'")).firstMatch.exists,
+            "left space edge switched layers")
+    }
 }
