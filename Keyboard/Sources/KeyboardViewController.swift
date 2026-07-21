@@ -67,9 +67,24 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // The keyboard window's system gate recognizers delay touches near
-        // screen edges, which swallows edge-key presses and popups. Public
-        // API, standard fix for custom keyboards.
+        neuterSystemGestureInterference()
+    }
+
+    /// System gate/gesture recognizers live on the keyboard window AND the
+    /// hosting views between it and our view; any of them can delay or
+    /// cancel touches (edge keys, gaps). Neuter the whole chain — public
+    /// API only — and re-apply on appearance/text changes since the system
+    /// can re-attach them.
+    private func neuterSystemGestureInterference() {
+        var current: UIView? = view
+        while let node = current {
+            node.gestureRecognizers?.forEach {
+                $0.delaysTouchesBegan = false
+                $0.delaysTouchesEnded = false
+                $0.cancelsTouchesInView = false
+            }
+            current = node.superview
+        }
         view.window?.gestureRecognizers?.forEach {
             $0.delaysTouchesBegan = false
             $0.delaysTouchesEnded = false
@@ -111,6 +126,7 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         keyboardView.appearance = resolvedAppearance()
+        neuterSystemGestureInterference()
         input.synchronize()
     }
 

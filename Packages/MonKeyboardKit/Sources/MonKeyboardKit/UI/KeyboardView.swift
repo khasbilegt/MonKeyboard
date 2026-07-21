@@ -27,7 +27,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         didSet {
             suggestionBar.onTap = { [weak self] suggestion in
                 guard let self else { return }
-                if self.playsHaptics { self.haptics.impactOccurred(intensity: 0.65) }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 0.8) }
                 if self.playsSounds { UIDevice.current.playInputClick() }
                 self.onSuggestion?(suggestion)
                 self.haptics.prepare()
@@ -173,7 +173,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         var alternateEngaged = false
         var firedOnDown = false
         var inCursorMode = false
+        var glided = false
         var timer: Timer?
+        let startedAt = CACurrentMediaTime()
 
         init(view: KeyView) {
             self.view = view
@@ -277,6 +279,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
             state.view = newView
             state.firedOnDown = false
+            state.glided = true
             newView?.setPressed(true)
         }
     }
@@ -326,7 +329,27 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.view?.key.action == .backspace {
                 stopBackspaceRepeat()
             }
-            if state.inCursorMode { setCursorMode(false) }
+            if state.inCursorMode {
+                setCursorMode(false)
+                continue
+            }
+            // System recognizers sometimes cancel (rather than end) genuine
+            // taps — especially in gaps and at edges. A short, un-glided
+            // cancelled touch was a tap: commit it.
+            guard let view = state.view,
+                  !state.glided,
+                  !state.firedOnDown,
+                  CACurrentMediaTime() - state.startedAt < 0.35 else { continue }
+            switch view.key.action {
+            case .input:
+                onKey?(state.alternateEngaged
+                    ? Key(.input(view.key.alternates.first ?? ""))
+                    : view.key)
+            case .space, .return, .switchLayer:
+                onKey?(view.key)
+            default:
+                break
+            }
         }
     }
 
@@ -348,7 +371,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func press(_ view: KeyView) {
         // Haptic first — before any rendering work — so the tick lands with
         // the finger, not after it. Soft intensity to match the system feel.
-        if playsHaptics { haptics.impactOccurred(intensity: 0.65) }
+        if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
         if playsSounds { UIDevice.current.playInputClick() }
         view.setPressed(true)
         haptics.prepare()
