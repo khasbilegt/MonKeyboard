@@ -97,9 +97,9 @@ final class KeyboardViewController: UIInputViewController {
         input.onStateChange = { [weak self] in
             self?.refresh()
         }
-        keyboardView.appearance = resolvedAppearance()
+        syncAppearance()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.keyboardView.appearance = self.resolvedAppearance()
+            self.syncAppearance()
         }
         refresh()
     }
@@ -107,6 +107,21 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         neuterSystemGestureInterference()
+        // The proxy's keyboardAppearance and the window's style can settle
+        // AFTER presentation (observed: every presentation starts as
+        // default/light and corrects moments later; after a round trip
+        // through the containing app the correction events never come and
+        // the keyboard stuck light-on-dark). Re-resolve now and once more
+        // shortly after — cheap, since syncAppearance only acts on change.
+        syncAppearance()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.syncAppearance()
+        }
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        syncAppearance()
     }
 
     /// System gate/gesture recognizers live on the keyboard window AND the
@@ -135,7 +150,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         updateHeight()
         keyboardView.showsGlobeKey = needsInputModeSwitchKey
-        keyboardView.appearance = resolvedAppearance()
+        syncAppearance()
         reloadSharedData()
         input.synchronize()
     }
@@ -165,9 +180,18 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        keyboardView.appearance = resolvedAppearance()
+        syncAppearance()
         neuterSystemGestureInterference()
         input.synchronize()
+    }
+
+    /// Assign only on change: KeyboardView re-renders every key on
+    /// appearance change, and syncAppearance runs on every layout pass.
+    private func syncAppearance() {
+        let resolved = resolvedAppearance()
+        if keyboardView.appearance != resolved {
+            keyboardView.appearance = resolved
+        }
     }
 
     /// Hosts usually report .default, which must resolve against the actual
