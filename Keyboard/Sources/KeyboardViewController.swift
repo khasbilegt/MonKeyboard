@@ -8,6 +8,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardView: KeyboardView!
     private var input: InputController!
     private var heightConstraint: NSLayoutConstraint?
+    /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
+    private var appearancePoll: Timer?
 
     override func loadView() {
         // The .keyboard style provides the authentic system keyboard blur
@@ -107,16 +109,24 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         neuterSystemGestureInterference()
-        // The proxy's keyboardAppearance and the window's style can settle
-        // AFTER presentation (observed: every presentation starts as
-        // default/light and corrects moments later; after a round trip
-        // through the containing app the correction events never come and
-        // the keyboard stuck light-on-dark). Re-resolve now and once more
-        // shortly after — cheap, since syncAppearance only acts on change.
+        // iOS adapts keyboard appearance to the content behind it (e.g.
+        // scrolling dark content under the keyboard flips the system
+        // keyboard dark even on a light system theme) and also settles the
+        // proxy's appearance only AFTER presentation — but never notifies
+        // extensions of either. The values themselves do update, so poll
+        // them while visible; syncAppearance only acts on change, making
+        // each tick two enum reads and a compare.
         syncAppearance()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+        appearancePoll?.invalidate()
+        appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        appearancePoll?.invalidate()
+        appearancePoll = nil
     }
 
     override func viewWillLayoutSubviews() {
