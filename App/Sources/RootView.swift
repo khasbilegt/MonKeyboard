@@ -3,6 +3,9 @@ import SwiftUI
 struct RootView: View {
     @StateObject private var model = AppModel()
 
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+
     var body: some View {
         NavigationStack {
             List {
@@ -51,7 +54,12 @@ struct RootView: View {
                         Label("Keyboard Lab", systemImage: "keyboard.badge.eye")
                     }
                 } footer: {
-                    Text("Гараа апп дотор шууд туршиж үзнэ.")
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Гараа апп дотор шууд туршиж үзнэ.")
+                        Text("v\(Self.version) (\(Self.build))")
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             .navigationTitle("MonKeyboard")
