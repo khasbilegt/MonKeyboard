@@ -57,6 +57,17 @@ image.unlockFocus()
 let output = URL(fileURLWithPath: "App/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
 guard let tiff = image.tiffRepresentation,
       let bitmap = NSBitmapImageRep(data: tiff),
-      let png = bitmap.representation(using: .png, properties: [:]) else { fatalError() }
+      let sourceCG = bitmap.cgImage else { fatalError() }
+// App Store Connect rejects marketing icons with an alpha channel — flatten to RGB.
+let opaqueContext = CGContext(
+    data: nil, width: Int(size.width), height: Int(size.height),
+    bitsPerComponent: 8, bytesPerRow: 0,
+    space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+)!
+opaqueContext.draw(sourceCG, in: CGRect(origin: .zero, size: size))
+guard let flattened = opaqueContext.makeImage(),
+      let png = NSBitmapImageRep(cgImage: flattened)
+        .representation(using: .png, properties: [:]) else { fatalError() }
 try! png.write(to: output)
 print("wrote \(output.path)")
