@@ -43,6 +43,41 @@ plutil -p "$APP/Info.plist" | grep CFBundleVersion   # MUST match git rev-list -
 xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3 "$APP"
 ```
 
+## TestFlight archive + upload
+
+Same LaunchAgent pattern as device builds, but with `tools/archive-build.sh`
+(signs with Oneline team `C8F3N5TS8C`, exports an app-store IPA to
+`/tmp/mkb-archive/export/MonKeyboard.ipa`):
+
+```sh
+cp tools/archive-build.sh /tmp/mkb-build.sh
+# then the same bootout/bootstrap/kickstart dance as above
+```
+
+**No Apple ID is signed into Xcode on this Mac** (verified 2026-07-22:
+empty account list; dev-team device builds only work because those certs
+already sit in the GUI keychain). Distribution signing and upload therefore
+require an App Store Connect API key:
+
+- `.p8` at `~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8`
+- `~/.appstoreconnect/config` containing `KEY_ID=…` and `ISSUER_ID=…`
+  (archive-build.sh sources it and passes `-authenticationKey*` flags)
+- Key role must be **Admin** — that's what's needed to mint the
+  Apple Distribution certificate on first run.
+
+Upload after a successful export:
+
+```sh
+source ~/.appstoreconnect/config
+xcrun altool --upload-app --type ios -f /tmp/mkb-archive/export/MonKeyboard.ipa \
+  --apiKey $KEY_ID --apiIssuer $ISSUER_ID
+```
+
+The App Store Connect **app record** (bundle ID `com.oneline.monkeyboard`)
+must exist before the first upload — the owner creates it at
+appstoreconnect.apple.com (the API cannot create app records; bundle-ID
+registration, if missing, can be done via the API key).
+
 ## Reporting protocol (owner requirement)
 
 After every successful install, tell the owner in chat:
