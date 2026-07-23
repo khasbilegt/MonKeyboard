@@ -27,9 +27,11 @@ import Testing
         ("сайхн", "сайхан"),
         ("монгл", "монгол"),
         ("баярлала", "баярлалаа"),
-        // 7+ letters typed: the best visible candidate arms even at higher
-        // edit cost — an unknown word that long is nearly always a typo.
+        // Unknown words always arm the best visible candidate (owner
+        // policy), regardless of length or capitalization.
         ("хэжгьэй", "хэрэгтэй"),
+        ("Хэжгьэй", "Хэрэгтэй"),
+        ("байгу", "байна"),
     ])
     func goldenCorrectionsOnCorpus(typo: String, expected: String) {
         let engine = CorrectionEngine(lexicon: lexicon)
@@ -46,10 +48,12 @@ import Testing
         }
     }
 
-    /// Capitalized unknown words (names, typed as names are) must stay
-    /// untouched: the corpus contains sibling names one edit apart
-    /// (Хасбилэг/Хасбилэгт), so only near-certain fixes may arm.
-    @Test func unknownNamesNeverAutocorrect() {
+    /// Since unknown words always arm (owner policy), name safety rests on
+    /// the supplementary name list making names KNOWN: the corpus contains
+    /// sibling names one edit apart (Хасбилэг/Хасбилэгт), and a known word
+    /// is never autocorrected. If this fails, the name supplement is missing
+    /// from the dictionary build.
+    @Test func namesFromSupplementNeverAutocorrect() {
         let engine = CorrectionEngine(lexicon: lexicon)
         for word in ["Хасбилэгт", "Цэрэнбямбаа", "Мөнхтулга"] {
             #expect(!engine.suggestions(forCurrentWord: word).contains { $0.isAutocorrect },

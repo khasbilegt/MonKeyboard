@@ -52,6 +52,9 @@ DELINS_SHADOW_RATIO = 1000
 # байгу 66,624×, зохи 4,660× — while real short words and imperatives stay
 # under ~500× (байн 480×, хэрэглэ 277×, тодорхойл 218×).
 PREFIX_FRAGMENT_RATIO = 2000
+# Synthetic frequency for supplementary name/place lists: above the corpus
+# noise floor, far below real vocabulary — present but never outranking.
+NAME_FREQ = 30
 
 
 def confusion_variants(word: str):
@@ -180,6 +183,45 @@ def main(paths):
     print(f"dropped {len(shadows):,} prefix fragments → {len(words):,}")
 
     top = dict(sorted(words.items(), key=lambda kv: -kv[1])[:MAX_WORDS])
+
+    # Supplementary proper nouns and abbreviations (tugstugi/mongolian-nlp,
+    # sourced from opendata.burtgel.gov.mn): appended AFTER the corpus top-N
+    # so they never compete for word slots, at a synthetic frequency low
+    # enough to lose any ranking contest against real vocabulary. Being in
+    # the dictionary at all is what matters: names complete, and are never
+    # autocorrected away.
+    names_dir = out_dir / "corpus" / "tugstugi"
+    if names_dir.is_dir():
+        import csv
+        import gzip
+        supplements = Counter()
+
+        def add_name(raw):
+            w = raw.strip().lower()
+            if MIN_LEN <= len(w) <= MAX_LEN and MONGOLIAN.match(w):
+                supplements[w] += 1
+
+        with gzip.open(names_dir / "mongolian_personal_names.csv.gz",
+                       "rt", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if row:
+                    add_name(row[0])
+        for fname, column in (("districts.csv", None), ("countries.csv", None)):
+            with open(names_dir / fname, encoding="utf-8") as f:
+                for row in csv.reader(f):
+                    for cell in row:
+                        for token in TOKEN.findall(cell):
+                            add_name(token)
+        with open(names_dir / "mongolian_abbreviations.csv", encoding="utf-8") as f:
+            for line in f:
+                add_name(line.split("|", 1)[0])
+
+        added = 0
+        for w in supplements:
+            if w not in top:
+                top[w] = NAME_FREQ
+                added += 1
+        print(f"appended {added:,} supplementary names/places/abbreviations")
 
     out_dir = Path(__file__).parent
     with open(out_dir / "words.tsv", "w", encoding="utf-8") as f:
