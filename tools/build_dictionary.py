@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
-"""Build MonKeyboard's main.dict from Leipzig corpus sentence files.
+"""Build MonKeyboard's main.dict from corpus files.
+
+Accepts Leipzig sentence files ("<id>\t<sentence>") and plain one-text-per-line
+corpora such as CC-100 (https://data.statmt.org/cc-100/mn.txt.xz, CC BY-SA-ish
+Common Crawl terms — attribution in About). `.xz` files are streamed without
+decompressing to disk.
 
 Pipeline: tokenize → count → filter → drop confusion-typo shadows → encode.
 
 Usage:
-    python3 build_dictionary.py corpus/*/**-sentences.txt
+    python3 build_dictionary.py corpus/*/**-sentences.txt corpus/cc100-mn.txt.xz
     (writes words.tsv for inspection and main.dict for the app)
+
+    Tokenizing writes counts.tsv (all forms passing basic filters); re-running
+    with `--from-counts` skips tokenization to iterate on the filter stages:
+    python3 build_dictionary.py --from-counts
 
 Binary format must match BinaryLexicon.swift (MKD1, little-endian).
 """
 
+import lzma
 import re
 import struct
 import sys
@@ -28,7 +38,15 @@ MAX_WORDS = 300_000
 # typo present in the dictionary can never be autocorrected.
 CONFUSIONS = [("ө", "о"), ("ү", "у"), ("й", "и"), ("ь", "ъ"), ("е", "э")]
 SHADOW_RATIO = 30  # variant must be 30× rarer than canonical to be dropped
-SHADOW_MAX_FREQ = 200  # never drop words more frequent than this
+SHADOW_MAX_FREQ = 200  # floor of the never-drop cap; scales with corpus size
+SHADOW_MAX_PER_MILLION = 50  # cap = this many occurrences per million tokens
+# Deletion/insertion collisions are dominated by REAL word pairs (өссөн/өлссөн
+# 44×, тодорхой/тодорхойл 273×, байна/байн 442×) — dropping those would make
+# the engine actively miscorrect real words. True deletion typos are >2000×
+# rarer than their canonical (сайхн 5329×, монгл 108237×), so this pass keys
+# on a far higher ratio, plus its own frequency cap.
+DELINS_SHADOW_PER_MILLION = 2
+DELINS_SHADOW_RATIO = 1000
 
 
 def confusion_variants(word: str):
@@ -41,30 +59,56 @@ def confusion_variants(word: str):
                 start = i + 1
 
 
-def main(paths):
-    counts = Counter()
-    lines = 0
-    for path in paths:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                # Leipzig format: "<id>\t<sentence>"
-                sentence = line.split("\t", 1)[-1]
-                for token in TOKEN.findall(sentence):
-                    counts[token.lower()] += 1
-                lines += 1
-    print(f"tokenized {lines:,} sentences, {len(counts):,} raw forms")
+def open_corpus(path):
+    if str(path).endswith(".xz"):
+        return lzma.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
 
-    words = {
-        w: c for w, c in counts.items()
-        if c >= MIN_FREQ and MIN_LEN <= len(w) <= MAX_LEN and MONGOLIAN.match(w)
-    }
-    print(f"after basic filters: {len(words):,}")
+
+def main(paths):
+    out_dir = Path(__file__).parent
+    counts_path = out_dir / "counts.tsv"
+
+    if paths == ["--from-counts"]:
+        words = {}
+        with open(counts_path, encoding="utf-8") as f:
+            for line in f:
+                w, c = line.rstrip("\n").split("\t")
+                words[w] = int(c)
+        total_tokens = int(words.pop("__total_tokens__"))
+        print(f"loaded {len(words):,} filtered forms from {counts_path.name}")
+    else:
+        counts = Counter()
+        total_tokens = 0
+        for path in paths:
+            lines = 0
+            with open_corpus(path) as f:
+                for line in f:
+                    # Leipzig format: "<id>\t<sentence>"; plain corpora have no tab.
+                    sentence = line.split("\t", 1)[-1]
+                    for token in TOKEN.findall(sentence):
+                        counts[token.lower()] += 1
+                        total_tokens += 1
+                    lines += 1
+            print(f"{path}: {lines:,} lines", flush=True)
+        print(f"tokenized {total_tokens:,} tokens, {len(counts):,} raw forms")
+
+        words = {
+            w: c for w, c in counts.items()
+            if c >= MIN_FREQ and MIN_LEN <= len(w) <= MAX_LEN and MONGOLIAN.match(w)
+        }
+        print(f"after basic filters: {len(words):,}")
+        with open(counts_path, "w", encoding="utf-8") as f:
+            f.write(f"__total_tokens__\t{total_tokens}\n")
+            for w, c in words.items():
+                f.write(f"{w}\t{c}\n")
 
     # Drop rare words that are confusion-variants of much more frequent ones —
     # they're almost certainly typos in the corpus (саин shadowing сайн).
+    shadow_cap = max(SHADOW_MAX_FREQ, total_tokens * SHADOW_MAX_PER_MILLION // 1_000_000)
     shadows = set()
     for w, c in words.items():
-        if c > SHADOW_MAX_FREQ:
+        if c > shadow_cap:
             continue
         for v in confusion_variants(w):
             canonical = words.get(v)
@@ -74,6 +118,27 @@ def main(paths):
     for w in shadows:
         del words[w]
     print(f"dropped {len(shadows):,} confusion shadows → {len(words):,}")
+
+    # Same idea for single-character deletion/insertion typos (сайхн←сайхан,
+    # баярлала←баярлалаа): web corpora contain them often enough to pass
+    # MIN_FREQ, and a typo in the dictionary can never be autocorrected.
+    # Every (word, word-minus-one-char) pair found in the lexicon is checked
+    # both ways: whichever side is far rarer than the other is the typo.
+    delins_cap = max(MIN_FREQ, total_tokens * DELINS_SHADOW_PER_MILLION // 1_000_000)
+    shadows = set()
+    for w, c in words.items():
+        for i in range(len(w)):
+            d = w[:i] + w[i + 1:]
+            dc = words.get(d)
+            if dc is None:
+                continue
+            if dc <= delins_cap and c >= dc * DELINS_SHADOW_RATIO:
+                shadows.add(d)  # d is w with a letter dropped
+            elif c <= delins_cap and dc >= c * DELINS_SHADOW_RATIO:
+                shadows.add(w)  # w is d with a letter inserted
+    for w in shadows:
+        del words[w]
+    print(f"dropped {len(shadows):,} deletion/insertion shadows → {len(words):,}")
 
     top = dict(sorted(words.items(), key=lambda kv: -kv[1])[:MAX_WORDS])
 
