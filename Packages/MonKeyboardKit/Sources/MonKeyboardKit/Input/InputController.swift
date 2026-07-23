@@ -52,7 +52,9 @@ public final class InputController {
     public private(set) var currentWord: String = ""
 
     public var settings: InputSettings
-    public var engine: any SuggestionEngine
+    public var engine: any SuggestionEngine {
+        didSet { cachedSuggestions = nil }
+    }
     /// Text shortcuts (lowercased trigger → expansion), expanded on space.
     public var shortcuts: [String: String] = [:]
     /// Notifies the UI that shift/layer/suggestions may need re-rendering.
@@ -90,15 +92,46 @@ public final class InputController {
         onStateChange?()
     }
 
-    /// Suggestion-bar candidates for the current composition.
+    /// Engine result for the word it was computed for. Written by the async
+    /// pipeline (`acceptComputedSuggestions`) or the getter below; keyed by
+    /// word so a stale entry simply misses.
+    private var cachedSuggestions: (word: String, list: [Suggestion])?
+
+    /// Suggestion-bar candidates for the current composition. Synchronous:
+    /// serves the cache when the async pipeline has already computed this
+    /// word (the common case — e.g. autocorrect on space reuses the last
+    /// keystroke's result), computes in place otherwise.
     public var suggestions: [Suggestion] {
-        var list = engine.suggestions(forCurrentWord: currentWord)
-        if currentWord.isEmpty, shiftState.isUppercased {
-            list = list.map {
-                Suggestion(text: $0.text.prefix(1).uppercased() + $0.text.dropFirst())
-            }
+        if let cached = cachedSuggestions, cached.word == currentWord {
+            return styledForShift(cached.list)
         }
-        return list
+        let list = engine.suggestions(forCurrentWord: currentWord)
+        cachedSuggestions = (currentWord, list)
+        return styledForShift(list)
+    }
+
+    /// The engine query for the current composition, packaged to run off the
+    /// main thread: the word it is for, plus a closure safe to call from any
+    /// thread. Feed the result back via `acceptComputedSuggestions`.
+    public func suggestionComputation() -> (word: String, compute: @Sendable () -> [Suggestion]) {
+        let engine = self.engine
+        let word = currentWord
+        return (word, { engine.suggestions(forCurrentWord: word) })
+    }
+
+    /// Store an asynchronously computed list; ignored if composition moved on.
+    public func acceptComputedSuggestions(_ list: [Suggestion], for word: String) {
+        guard word == currentWord else { return }
+        cachedSuggestions = (word, list)
+    }
+
+    /// Empty-composition starters follow the shift key (auto-shift at
+    /// sentence starts capitalizes them, as the system keyboard does).
+    private func styledForShift(_ list: [Suggestion]) -> [Suggestion] {
+        guard currentWord.isEmpty, shiftState.isUppercased else { return list }
+        return list.map {
+            Suggestion(text: $0.text.prefix(1).uppercased() + $0.text.dropFirst())
+        }
     }
 
     // MARK: - Key handling

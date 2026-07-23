@@ -12,6 +12,9 @@ final class KeyboardLabModel: ObservableObject {
     @Published var manualDark: Bool?
 
     let proxy = BufferTextProxy()
+    /// Same async suggestion pipeline as the extension — the Lab must lag
+    /// (or not) exactly like the real keyboard.
+    let suggestionScheduler = SuggestionScheduler()
     private(set) lazy var input = InputController(
         proxy: proxy,
         engine: CorrectionEngine(lexicon: Dictionaries.bundled())
@@ -100,17 +103,16 @@ private struct LabKeyboard: UIViewRepresentable {
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }
             model.text = model.proxy.buffer
-            view.update(
-                layer: model.input.layer,
-                shift: model.input.shiftState,
-                suggestions: model.input.suggestions
-            )
+            view.update(layer: model.input.layer, shift: model.input.shiftState)
+            let (word, compute) = model.input.suggestionComputation()
+            model.suggestionScheduler.schedule(compute: compute) { [weak model, weak view] list in
+                guard let model, let view, word == model.input.currentWord else { return }
+                model.input.acceptComputedSuggestions(list, for: word)
+                view.showSuggestions(model.input.suggestions)
+            }
         }
-        view.update(
-            layer: model.input.layer,
-            shift: model.input.shiftState,
-            suggestions: model.input.suggestions
-        )
+        view.update(layer: model.input.layer, shift: model.input.shiftState)
+        view.showSuggestions(model.input.suggestions)
         apply(to: view)
         return view
     }

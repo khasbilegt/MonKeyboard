@@ -97,9 +97,10 @@ public struct CorrectionEngine: SuggestionEngine {
         // best possible score (cost floor 0.3) can't reach the visible slots,
         // the rest of its bucket can't either.
         if typed.count >= 3 {
+            let typedUnits = EditDistance.prepare(typed)
             // User words first: the pool is tiny, no pruning needed.
             userLexicon?.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
-                let cost = EditDistance.weighted(typed, candidate, cap: suggestMaxCost)
+                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
                 if cost <= suggestMaxCost {
                     add(candidate, cost: cost, frequency: frequency)
                 }
@@ -109,7 +110,7 @@ public struct CorrectionEngine: SuggestionEngine {
             lexicon.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
                 let bestPossible = log(Double(max(frequency, 1))) - alpha * 0.3
                 guard bestPossible >= threshold else { return false }
-                let cost = EditDistance.weighted(typed, candidate, cap: suggestMaxCost)
+                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
                 if cost <= suggestMaxCost {
                     add(candidate, cost: cost, frequency: frequency)
                     threshold = secondBestScore()

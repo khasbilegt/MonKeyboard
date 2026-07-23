@@ -110,15 +110,21 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     // MARK: - State updates
 
-    /// Rebuild the key grid for the given state; cheap no-op if layer unchanged.
-    public func update(layer: Layer, shift: ShiftState, suggestions: [Suggestion]) {
-        suggestionBar.show(suggestions)
+    /// Rebuild the key grid for the given state; cheap no-op if layer
+    /// unchanged. Suggestions arrive separately (`showSuggestions`) because
+    /// they are computed off the main thread — keys must never wait on them.
+    public func update(layer: Layer, shift: ShiftState) {
         currentShift = shift
         if layer != currentLayer {
             currentLayer = layer
             rebuildKeys(for: layer)
         }
         renderKeys()
+    }
+
+    /// Refresh the suggestion bar with an asynchronously computed list.
+    public func showSuggestions(_ suggestions: [Suggestion]) {
+        suggestionBar.show(suggestions)
     }
 
     private func rebuildKeys(for layer: Layer) {

@@ -7,6 +7,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private var keyboardView: KeyboardView!
     private var input: InputController!
+    /// Suggestion queries run off the main thread (a dictionary-miss scan is
+    /// the priciest thing the keyboard does); stale results are dropped.
+    private let suggestionScheduler = SuggestionScheduler()
     private var heightConstraint: NSLayoutConstraint?
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
     private var appearancePoll: Timer?
@@ -216,11 +219,15 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func refresh() {
-        keyboardView.update(
-            layer: input.layer,
-            shift: input.shiftState,
-            suggestions: input.suggestions
-        )
+        // Keys re-render immediately; the suggestion bar follows when the
+        // engine answers. Typing stays responsive however slow the query is.
+        keyboardView.update(layer: input.layer, shift: input.shiftState)
+        let (word, compute) = input.suggestionComputation()
+        suggestionScheduler.schedule(compute: compute) { [weak self] list in
+            guard let self, word == self.input.currentWord else { return }
+            self.input.acceptComputedSuggestions(list, for: word)
+            self.keyboardView.showSuggestions(self.input.suggestions)
+        }
     }
 
     private func updateHeight(forWidth width: CGFloat? = nil) {
