@@ -474,7 +474,7 @@ final class SuggestionBarView: UIView {
 
     private let labels: [UILabel] = (0..<3).map { _ in
         let label = UILabel()
-        label.font = .systemFont(ofSize: 19)
+        label.font = .systemFont(ofSize: 20)
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6

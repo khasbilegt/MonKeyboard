@@ -31,16 +31,17 @@ public struct KeyboardMetrics {
                 suggestionBarHeight: 40
             )
         } else {
-            // iPhone portrait
-            // The bar stands on its own height. Measured on device: our window
-            // is exactly this tall in every host (safe area 0, window == bounds,
-            // origin y0) — the Liquid Glass container's padding is drawn by the
-            // host around our whole view, outside anything we can see. The old
-            // 36pt bar assumed that padding lived in our window and so starved
-            // the compatibility keyboard, cropping the pill against the top.
+            // iPhone portrait. Measured on device: our window is exactly this
+            // tall in every host (safe area 0, window == bounds, origin y0) —
+            // the Liquid Glass container's padding is drawn by the host around
+            // our whole view, invisibly. The bar stays 36pt to hold the total
+            // keyboard height at the system's; the pill that used to crop
+            // against the top is fixed by centering it in the bar (see
+            // SuggestionBarView), not by growing the bar — which would make us
+            // taller than the system keyboard.
             return KeyboardMetrics(
                 rowHeight: 42, horizontalInset: 7.5, keyGap: 5.5, rowGap: 12,
-                suggestionBarHeight: 44
+                suggestionBarHeight: 36
             )
         }
     }
