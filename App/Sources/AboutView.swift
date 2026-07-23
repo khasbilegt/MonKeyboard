@@ -25,11 +25,18 @@ struct AboutView: View {
 
             Section("Толь бичгийн эх сурвалж") {
                 Text("""
-                Үгийн сан дараах нээлттэй корпусуудаас бүтээгдсэн:
+                Үгийн сан болон үг зүйн дүрэм дараах нээлттэй эх сурвалжуудаас \
+                бүтээгдсэн:
 
                 • Leipzig Corpora Collection — Mongolian Wikipedia 2016, 2021, \
                 News 2020 (CC BY)
                 • Монгол Википедиа (CC BY-SA)
+                • CC-100 — Common Crawl вэб корпус (statmt.org)
+                • tugstugi/mongolian-nlp — мэдээний корпус, товчилсон үгсийн \
+                жагсаалт (GitHub)
+                • opendata.burtgel.gov.mn — хүний нэр, газар нутгийн нэрийн \
+                нээлттэй өгөгдөл
+                • UniMorph khk — үг зүйн өгөгдөл (CC BY-SA)
                 """)
                 .font(.callout)
             }
