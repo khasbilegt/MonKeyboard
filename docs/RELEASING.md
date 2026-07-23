@@ -15,17 +15,26 @@ iPhone, and reported. Follow this exactly in any session.
 ## Device build + install (headless)
 
 Signing lives in the GUI login session's keychain; this shell can't reach it,
-so builds run through a LaunchAgent. Install needs no signing.
+so builds run through a LaunchAgent. Install needs no signing. The Release
+device build signs under the Oneline team straight from the GUI keychain — the
+App Store Connect API key (see TestFlight section) is **only** for
+distribution, not device installs (proven build 57: signed fine with no
+`~/.appstoreconnect/` present).
+
+The LaunchAgent plist lives outside the repo (`~/Library/LaunchAgents/`) and has
+gone missing more than once. A canonical copy is checked in at
+`tools/com.oneline.monkeyboard.devicebuild.plist`; restore it if absent.
 
 ```sh
 cd ~/Developer/MonKeyboard
 
-# 0. Full test suite first (unit + UI on simulator MonKeyboard-Test):
-#    swift test in Packages/MonKeyboardKit, then xcodebuild test with
-#    CODE_SIGNING_ALLOWED=NO on destination id 3C9F46F9-ACF6-4020-B9A1-0814F1384838
+# 0. Full test suite first (unit + UI on a booted iOS 26 iPhone sim — see
+#    "Environment facts" for the current sim id): swift test in
+#    Packages/MonKeyboardKit, then xcodebuild test with CODE_SIGNING_ALLOWED=NO.
 # 1. Commit (this determines the build number).
 
 # 2. Build in the GUI session:
+cp tools/com.oneline.monkeyboard.devicebuild.plist ~/Library/LaunchAgents/  # if missing
 cp tools/device-build.sh /tmp/mkb-build.sh
 launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild 2>/dev/null
 rm -f /tmp/mkb-device-build.log
@@ -117,7 +126,12 @@ issue is an active typing blocker). One build per batch.
 
 - Owner iPhone 15 Pro: devicectl `928364D0-CD8C-53E9-817D-75007C10C0C3`,
   xcodebuild destination `id=00008130-000E082A343A001C`, iOS 26.5.x.
-- Simulator for tests: `MonKeyboard-Test` = `3C9F46F9-ACF6-4020-B9A1-0814F1384838`.
+- Simulator for tests: the dedicated `MonKeyboard-Test` device
+  (`3C9F46F9-ACF6-4020-B9A1-0814F1384838`) was wiped by an Xcode/CoreSimulator
+  update — use any booted iOS 26 iPhone sim instead, e.g. `iPhone 17 Pro` =
+  `AE045A44-AF58-4570-A506-EFA67A5E3899`. If xcodebuild reports CoreSimulator
+  "out of date," run any `simctl` command once (it swaps in the current
+  service), then retry.
 - Dev signing: personal team `CGTZ9XF7KN`. For TestFlight/App Store switch
   `DEVELOPMENT_TEAM` to Oneline Technology LLC `C8F3N5TS8C` (already on the
   owner's Apple ID); owner still needs to create the App Store Connect app
