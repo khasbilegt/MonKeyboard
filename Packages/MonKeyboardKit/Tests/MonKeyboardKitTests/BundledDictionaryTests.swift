@@ -27,6 +27,9 @@ import Testing
         ("сайхн", "сайхан"),
         ("монгл", "монгол"),
         ("баярлала", "баярлалаа"),
+        // 7+ letters typed: the best visible candidate arms even at higher
+        // edit cost — an unknown word that long is nearly always a typo.
+        ("хэжгьэй", "хэрэгтэй"),
     ])
     func goldenCorrectionsOnCorpus(typo: String, expected: String) {
         let engine = CorrectionEngine(lexicon: lexicon)
@@ -43,6 +46,17 @@ import Testing
         }
     }
 
+    /// Capitalized unknown words (names, typed as names are) must stay
+    /// untouched: the corpus contains sibling names one edit apart
+    /// (Хасбилэг/Хасбилэгт), so only near-certain fixes may arm.
+    @Test func unknownNamesNeverAutocorrect() {
+        let engine = CorrectionEngine(lexicon: lexicon)
+        for word in ["Хасбилэгт", "Цэрэнбямбаа", "Мөнхтулга"] {
+            #expect(!engine.suggestions(forCurrentWord: word).contains { $0.isAutocorrect },
+                    Comment(rawValue: word))
+        }
+    }
+
     /// Keyboard launch budget: the dictionary loads on the extension's
     /// critical path — mmap + bucket index must stay well under 150 ms.
     @Test func dictionaryLoadUnderBudget() throws {
@@ -52,10 +66,11 @@ import Testing
         let elapsed = start.duration(to: .now)
         #expect(lexicon.count > 50_000)
         // The real gate is the release build (the extension ships -O, where
-        // this loads in ~30 ms). Debug is 10-20x slower on the byte scan, so
-        // there it is only a catastrophic-regression smoke check.
+        // the 300k dictionary loads in ~25 ms). Debug is 10-20x slower on
+        // the byte scan (~2.6 s at 300k words), so there it is only a
+        // catastrophic-regression smoke check.
         #if DEBUG
-        let budget = Duration.milliseconds(2500)
+        let budget = Duration.milliseconds(6000)
         #else
         let budget = Duration.milliseconds(150)
         #endif

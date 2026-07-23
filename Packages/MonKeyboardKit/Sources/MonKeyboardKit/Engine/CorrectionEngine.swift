@@ -16,10 +16,16 @@ public struct CorrectionEngine: SuggestionEngine {
     private let userLexicon: (any Lexicon)?
     /// Cost weight: how many powers of e of frequency one edit is worth.
     private let alpha = 2.4
-    /// Corrections above this cost never autocorrect (only suggest).
-    private let autocorrectMaxCost = 1.3
     /// Corrections above this cost aren't shown at all.
     private let suggestMaxCost = 2.2
+
+    /// Corrections above this cost never autocorrect (only suggest). Long
+    /// typed words get the full display range: with 7+ letters an unknown
+    /// word is nearly always a typo, while short strings (names, particles,
+    /// new words) need a near-exact match before forcing a replacement.
+    private func autocorrectMaxCost(forTypedLength length: Int) -> Double {
+        length >= 7 ? suggestMaxCost : 1.3
+    }
 
     public init(lexicon: any Lexicon, userLexicon: (any Lexicon)? = nil) {
         self.lexicon = lexicon
@@ -54,7 +60,6 @@ public struct CorrectionEngine: SuggestionEngine {
         struct Scored {
             let word: String
             let score: Double
-            let cost: Double
         }
         var seen = Set<String>()
         var scored: [Scored] = []
@@ -63,8 +68,7 @@ public struct CorrectionEngine: SuggestionEngine {
             guard candidate != typed, seen.insert(candidate).inserted else { return }
             scored.append(Scored(
                 word: candidate,
-                score: log(Double(max(frequency, 1))) - alpha * cost,
-                cost: cost
+                score: log(Double(max(frequency, 1))) - alpha * cost
             ))
         }
 
@@ -125,9 +129,25 @@ public struct CorrectionEngine: SuggestionEngine {
         // The bold (autocorrect) candidate: the best of the *visible* slots
         // within the safe replacement cost — not merely whatever ranked
         // first. (1-2 letter inputs are too ambiguous to ever force.)
-        let autoWord: String? = (wordIsKnown || typed.count < 3) ? nil
-            : visible.filter { $0.cost <= autocorrectMaxCost }
+        // Eligibility is judged by real edit distance even for candidates
+        // that arrived as completions: their synthetic ranking cost is capped
+        // at 0.9 regardless of how much is missing, which would force a bare
+        // word onto its suffixed form (хасбилэгт → хасбилэгтийн) on space.
+        // Capitalized unknown words are likely proper nouns (Хасбилэгт is one
+        // extra-letter edit from the also-real name Хасбилэг) — only
+        // near-certain fixes may arm: confusion/neighbor substitutions,
+        // a transposition, or a single dropped vowel (all ≤ 0.7).
+        let autoWord: String? = {
+            guard !wordIsKnown, typed.count >= 3 else { return nil }
+            let units = EditDistance.prepare(typed)
+            var cap = autocorrectMaxCost(forTypedLength: typed.count)
+            if word.first?.isUppercase == true {
+                cap = min(cap, EditDistance.vowelOmissionCost)
+            }
+            return visible
+                .filter { EditDistance.weighted(units, $0.word, cap: suggestMaxCost) <= cap }
                 .max { $0.score < $1.score }?.word
+        }()
 
         var result: [Suggestion] = [
             Suggestion(text: word, isAutocorrect: false, isLiteral: true, isQuoted: !wordIsKnown),

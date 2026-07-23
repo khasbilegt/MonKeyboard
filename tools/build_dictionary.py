@@ -47,6 +47,11 @@ SHADOW_MAX_PER_MILLION = 50  # cap = this many occurrences per million tokens
 # on a far higher ratio, plus its own frequency cap.
 DELINS_SHADOW_PER_MILLION = 2
 DELINS_SHADOW_RATIO = 1000
+# Truncated web-teaser stumps that survive the ellipsis/line-end tokenizer
+# checks ("байгу Дэлгэрэнгүй") are prefixes whose extensions dwarf them:
+# байгу 66,624×, зохи 4,660× — while real short words and imperatives stay
+# under ~500× (байн 480×, хэрэглэ 277×, тодорхойл 218×).
+PREFIX_FRAGMENT_RATIO = 2000
 
 
 def confusion_variants(word: str):
@@ -86,8 +91,22 @@ def main(paths):
                 for line in f:
                     # Leipzig format: "<id>\t<sentence>"; plain corpora have no tab.
                     sentence = line.split("\t", 1)[-1]
-                    for token in TOKEN.findall(sentence):
-                        counts[token.lower()] += 1
+                    # Web teasers truncate words mid-way ("зохион байгу…",
+                    # "зохион байгу ...", or a hard cut at line end) — the
+                    # stump is not a word. A token is suspect when followed by
+                    # an ellipsis, or when it ends a line that lacks
+                    # sentence-final punctuation.
+                    stripped = sentence.rstrip()
+                    truncated_line = not stripped.endswith(
+                        (".", "!", "?", ":", ";", ",", "»", '"', "'", ")", "]"))
+                    for m in TOKEN.finditer(sentence):
+                        end = m.end()
+                        after = sentence[end:end + 4].lstrip(" ")
+                        if after.startswith(("…", "..")):
+                            continue
+                        if truncated_line and end == len(stripped):
+                            continue
+                        counts[m.group().lower()] += 1
                         total_tokens += 1
                     lines += 1
             print(f"{path}: {lines:,} lines", flush=True)
@@ -139,6 +158,26 @@ def main(paths):
     for w in shadows:
         del words[w]
     print(f"dropped {len(shadows):,} deletion/insertion shadows → {len(words):,}")
+
+    # Prefix-fragment stumps: rare words whose dictionary extensions are
+    # overwhelmingly more frequent in aggregate (see PREFIX_FRAGMENT_RATIO).
+    keys = sorted(words)
+    prefix_sums = [0]
+    for k in keys:
+        prefix_sums.append(prefix_sums[-1] + words[k])
+    from bisect import bisect_left, bisect_right
+    shadows = set()
+    for w, c in words.items():
+        if c > delins_cap:
+            continue
+        lo = bisect_left(keys, w)
+        hi = bisect_right(keys, w + "￿", lo)
+        extensions = prefix_sums[hi] - prefix_sums[lo] - c
+        if extensions >= c * PREFIX_FRAGMENT_RATIO:
+            shadows.add(w)
+    for w in shadows:
+        del words[w]
+    print(f"dropped {len(shadows):,} prefix fragments → {len(words):,}")
 
     top = dict(sorted(words.items(), key=lambda kv: -kv[1])[:MAX_WORDS])
 
