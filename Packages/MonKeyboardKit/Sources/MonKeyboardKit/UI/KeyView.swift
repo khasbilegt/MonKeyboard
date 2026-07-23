@@ -276,17 +276,21 @@ private final class CalloutView: UIView {
     func configure(text string: String, keySize: CGSize, maxRise: CGFloat, edge: Int, dark: Bool, keyColor: UIColor) {
         let keyWidth = keySize.width
         let balloonWidth = max(keyWidth * 1.55, 52)
-        // Shorter balloon than the first reshape (was 52) — the popup was too
-        // tall on device. `neck` is the balloon→key gap.
-        let balloonHeight: CGFloat = 44
-        let neck: CGFloat = 14
+        // `balloonCap` is the balloon height where there's room (lower rows);
+        // `neck` is the balloon→key gap. The whole popup shares the available
+        // rise: on the top row the budget is tiny (a custom keyboard can't draw
+        // above its own window), so every vertical measure scales down together
+        // via `scale` to fit — otherwise the balloon clips at the window top.
+        let idealNeck: CGFloat = 14
+        let balloonCap: CGFloat = 40
+        let rise = min(balloonCap + idealNeck, maxRise)
+        let scale = rise / (balloonCap + idealNeck)
+        let balloonHeight = balloonCap * scale
+        let neck = idealNeck * scale
+        let waistDrop = 18 * scale
+        // The glyph sits a touch below the balloon's centre.
+        let glyphDrop = 4 * scale
         let height = balloonHeight + neck + keySize.height
-        // DIAGNOSTIC: top-row clip guard removed on purpose. The popup now draws
-        // at full height on every row (no compression to fit `maxRise`), so the
-        // top row clips against the keyboard's window top — we want to see how
-        // badly it breaks on device before choosing a real fix. `maxRise` is
-        // unused while this is out.
-        let waistDrop: CGFloat = 18
 
         // edge: -1 left screen edge (flat left), +1 right (flat right).
         let balloonLeftInKey: CGFloat = switch edge {
@@ -357,7 +361,7 @@ private final class CalloutView: UIView {
 
         text.text = string
         text.textColor = dark ? .white : .black
-        text.frame = CGRect(x: balloonLeft, y: 0, width: balloonWidth, height: balloonHeight)
+        text.frame = CGRect(x: balloonLeft, y: glyphDrop, width: balloonWidth, height: balloonHeight)
     }
 }
 #endif
