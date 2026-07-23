@@ -1,0 +1,51 @@
+import Foundation
+import Testing
+@testable import MonKeyboardKit
+
+/// Mirrors representative cases from tools/morphology_prototype.py — the
+/// prototype's UniMorph harness is the full oracle; this locks the port.
+@Suite struct CaseGrammarTests {
+
+    @Test(arguments: [
+        // (stem, valid inflected form)
+        ("ном", "номын"), ("ном", "номд"), ("ном", "номтой"), ("ном", "номоос"),
+        ("багш", "багшийн"), ("багш", "багшид"), ("багш", "багштай"),
+        ("гэр", "гэрийн"), ("гэр", "гэрт"), ("гэр", "гэрээс"), ("гэр", "гэртэй"),
+        ("дуу", "дууны"), ("дуу", "дуунд"), ("дуу", "дуунаас"),
+        ("хүүхэд", "хүүхдийн"), ("хүүхэд", "хүүхдийг"),
+        ("амь", "амины"), ("амь", "аминд"), ("амь", "амиар"),
+        ("далай", "далайн"), ("далай", "далайг"), ("далай", "далайгаар"),
+        ("шүүх", "шүүхэд"), ("отряд", "отрядод"), ("соёл", "соёлтой"),
+        ("хүн", "хүний"), ("хүн", "хүнд"), ("булан", "булангийн"),
+    ])
+    func generatesRealForms(stem: String, form: String) {
+        #expect(CaseGrammar.caseForms(of: stem).contains(form),
+                "\(stem) should generate \(form)")
+    }
+
+    @Test(arguments: [
+        // Wrong-harmony forms must never be generated — the correction
+        // path owns them (harmony shadows + twin candidates).
+        ("ном", "номийн"), ("ном", "номтэй"), ("ном", "номөөс"),
+        ("багш", "багшын"), ("гэр", "гэртой"), ("гэр", "гэрын"),
+        ("дуу", "дууний"), ("соёл", "соёлтай"),
+    ])
+    func neverGeneratesWrongHarmony(stem: String, fake: String) {
+        #expect(!CaseGrammar.caseForms(of: stem).contains(fake),
+                "\(stem) must not generate \(fake)")
+    }
+
+    @Test func validatesAgainstLexicon() {
+        let lexicon = MemoryLexicon(entries: [
+            ("ном", 1000), ("багш", 1000), ("хүүхэд", 1000), ("хасбилэгт", 30),
+        ])
+        #expect(CaseGrammar.validates("номын", lexicon: lexicon))
+        #expect(CaseGrammar.validates("багшийн", lexicon: lexicon))
+        #expect(CaseGrammar.validates("хүүхдийн", lexicon: lexicon))
+        #expect(CaseGrammar.validates("хасбилэгтэд", lexicon: lexicon))
+
+        #expect(!CaseGrammar.validates("номийн", lexicon: lexicon))
+        #expect(!CaseGrammar.validates("багшын", lexicon: lexicon))
+        #expect(!CaseGrammar.validates("жждлт", lexicon: lexicon))
+    }
+}

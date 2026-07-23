@@ -67,9 +67,36 @@ public struct CorrectionEngine: SuggestionEngine {
                   let stem = abbreviations[String(typed[..<dash])] else { return nil }
             return stem + typed[dash...]
         }()
+        // Harmony twins of the typed word that ARE dictionary words
+        // (багшын → багшийн). Computed up front: a twin's existence also
+        // vetoes case-grammar validation below — wrong-harmony typos always
+        // have their correct twin in the dictionary (the harmony shadow
+        // pass guarantees it), while genuine rare inflections never do.
+        let harmonyTwins: [(word: String, frequency: Int)] = {
+            guard typed.count >= 4 else { return [] }
+            for length in stride(
+                from: min(HarmonyChains.maxChainLength, typed.count - 2),
+                through: 1, by: -1
+            ) {
+                let tail = String(typed.suffix(length))
+                guard let siblings = HarmonyChains.bundled[tail] else { continue }
+                let stem = String(typed.dropLast(length))
+                guard lexicon.contains(stem) else { return [] }
+                return siblings.compactMap { sibling in
+                    let twin = stem + sibling
+                    return lexicon.frequency(of: twin).map { (twin, $0) }
+                }
+            }
+            return []
+        }()
+
         // Typing the canonical form itself (БОАЖЯ) is "known"; any other
-        // casing of the key is a correction target.
+        // casing of the key is a correction target. Case-grammar forms
+        // (dict stem + valid case suffix) count as known too — the 690k
+        // dictionary can't enumerate every inflection, and a valid form
+        // must never be autocorrected away.
         let wordIsKnown = contains(typed) || word == canonicalAbbreviation
+            || (harmonyTwins.isEmpty && CaseGrammar.validates(typed, lexicon: lexicon))
 
         struct Scored {
             let word: String
@@ -133,26 +160,11 @@ public struct CorrectionEngine: SuggestionEngine {
             }
         }
 
-        // Harmony twins: an unknown word ending in a harmony-family chain
-        // whose stem + sibling IS a word almost certainly meant the sibling
-        // (багшын → багшийн). Confusion-level cost — raw edit distance
+        // Harmony twins correct at confusion-level cost — raw edit distance
         // rates ы↔ий as ~2 edits and would lose to closer-but-wrong words.
-        if !wordIsKnown, typed.count >= 4 {
-            scanTail: for length in stride(
-                from: min(HarmonyChains.maxChainLength, typed.count - 2),
-                through: 1, by: -1
-            ) {
-                let tail = String(typed.suffix(length))
-                guard let siblings = HarmonyChains.bundled[tail] else { continue }
-                let stem = String(typed.dropLast(length))
-                guard lexicon.contains(stem) else { break }
-                for sibling in siblings {
-                    let twin = stem + sibling
-                    if let frequency = lexicon.frequency(of: twin) {
-                        add(twin, cost: 0.3, frequency: frequency)
-                    }
-                }
-                break scanTail
+        if !wordIsKnown {
+            for twin in harmonyTwins {
+                add(twin.word, cost: 0.3, frequency: twin.frequency)
             }
         }
 

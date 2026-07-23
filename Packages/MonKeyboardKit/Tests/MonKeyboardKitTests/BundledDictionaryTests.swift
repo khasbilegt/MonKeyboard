@@ -78,6 +78,19 @@ import Testing
         }
     }
 
+    /// Valid case inflections the dictionary never enumerated must not be
+    /// autocorrected: the case-grammar validator treats dict-stem + valid
+    /// case suffix as known. (These forms are verified absent from
+    /// main.dict — if a rebuild ships them, swap in rarer examples.)
+    @Test func unseenValidInflectionsNeverAutocorrect() {
+        let engine = CorrectionEngine(lexicon: lexicon)
+        for word in ["хасбилэгтэд", "хасбилэгттэй", "цэрэнбямбаад"] {
+            let suggestions = engine.suggestions(forCurrentWord: word)
+            #expect(!suggestions.contains { $0.isAutocorrect },
+                    "\(word): got \(suggestions.map(\.text))")
+        }
+    }
+
     /// Since unknown words always arm (owner policy), name safety rests on
     /// the supplementary name list making names KNOWN: the corpus contains
     /// sibling names one edit apart (Хасбилэг/Хасбилэгт), and a known word
