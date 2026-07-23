@@ -15,14 +15,14 @@ final class KeyboardViewController: UIInputViewController {
     private var backdropRelax: DispatchWorkItem?
 
     override func loadView() {
-        // .default carries no material of its own. .keyboard would stack a
-        // self-drawn blur that samples content behind the window and shows it
-        // during a switch; the resting look comes from the iOS 26 system
-        // backdrop through our veil, and the switch bleed is covered separately
-        // by KeyboardView's opaque transition backdrop.
-        let host = DiagnosticInputView(frame: .zero, inputViewStyle: .default)
+        // .keyboard renders the system material that matches the iOS 26
+        // container lip above us, so the resting body has no top seam (a plain
+        // .default view seams against the lip). Its one downside — the material
+        // is a live blur that shows host content during a switch — is handled
+        // separately: KeyboardView goes opaque for the switch window
+        // (showsTransitionBackdrop), covering the material until it settles.
+        let host = DiagnosticInputView(frame: .zero, inputViewStyle: .keyboard)
         host.allowsSelfSizing = true
-        host.backgroundColor = .clear
         host.onDebug = { [weak self] line in self?.appendDebug(line) }
         view = host
     }
@@ -68,10 +68,10 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // Draw no background of our own: iOS 26 supplies the rounded liquid-glass
-        // backdrop and keeps it across keyboard switches, so leaning on it kills
-        // both the top seam and the switch bleed. The veil is only the ~1% alpha
-        // the host needs to forward touches — see KeyboardView.usesHostMaterial.
+        // Show the host .keyboard material through a ~1% same-tone veil for the
+        // seam-free resting look, and cover the switch window with an opaque
+        // backdrop so the material's live blur can't leak host content (the
+        // bleed). See KeyboardView.usesHostMaterial / showsTransitionBackdrop.
         keyboardView.usesHostMaterial = true
         keyboardView.showsTransitionBackdrop = true // opaque until the first appearance settles
         keyboardView.translatesAutoresizingMaskIntoConstraints = false

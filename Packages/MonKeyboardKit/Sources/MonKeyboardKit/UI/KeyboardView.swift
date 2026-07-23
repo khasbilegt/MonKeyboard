@@ -47,11 +47,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     /// When true (the extension), the panel stays a ~1% veil at rest so the
-    /// iOS 26 system keyboard backdrop shows through, gaps included, with no
-    /// panel edges or top seam. The tiny alpha is deliberate: the host drops
+    /// host's UIInputView .keyboard material shows through, gaps included, with
+    /// no panel edges or top seam. The tiny alpha is deliberate: the host drops
     /// touches that land on FULLY transparent pixels, so the veil keeps every
     /// pixel forwardable while reading as transparent.
-    /// When false (the Lab, which has no system backdrop) the view paints an
+    /// When false (the Lab, which has no host material) the view paints an
     /// opaque device-measured panel instead.
     public var usesHostMaterial = false {
         didSet {
@@ -83,17 +83,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private func applyPanelColor() {
         guard usesHostMaterial else {
-            backgroundColor = measuredMaterial // Lab: no system backdrop to reveal
+            backgroundColor = measuredMaterial // Lab: no host material behind us
             return
         }
-        // Extension. During the switch transition the system backdrop isn't
-        // there yet, so paint the opaque measured tone to stop host content
-        // bleeding through. At rest, drop to a ~1% veil so the backdrop shows
-        // seam-free — the tiny alpha only keeps pixels touch-forwardable (the
-        // host drops touches on FULLY transparent ones; 0.011 is the floor).
+        // During the switch, an opaque measured panel covers the host .keyboard
+        // material (a live blur that would otherwise leak host content). At
+        // rest, a ~1% veil of the SAME measured tone: it lets the host material
+        // show so the body matches the un-veiled lip above (a different tone —
+        // e.g. white — shifts the body lighter and seams), while staying just
+        // opaque enough to keep pixels touch-forwardable (the host drops touches
+        // on FULLY transparent ones; 0.011 is the floor).
         backgroundColor = showsTransitionBackdrop
             ? measuredMaterial
-            : UIColor(white: 0.5, alpha: 0.011)
+            : measuredMaterial.withAlphaComponent(0.011)
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,
