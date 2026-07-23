@@ -45,6 +45,9 @@ xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3
 
 ## TestFlight archive + upload
 
+**Proven working 2026-07-23** — build 0.1.0 (41) accepted by App Store
+Connect (app "Oneline Keyboard", `com.oneline.mongolian`, id 6793871466).
+
 Same LaunchAgent pattern as device builds, but with `tools/archive-build.sh`
 (signs with Oneline team `C8F3N5TS8C`, exports an app-store IPA to
 `/tmp/mkb-archive/export/MonKeyboard.ipa`):
@@ -65,18 +68,31 @@ require an App Store Connect API key:
 - Key role must be **Admin** — that's what's needed to mint the
   Apple Distribution certificate on first run.
 
-Upload after a successful export:
+Upload after a successful export (needs full Xcode, not CommandLineTools,
+or altool isn't found):
 
 ```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 source ~/.appstoreconnect/config
 xcrun altool --upload-app --type ios -f /tmp/mkb-archive/export/MonKeyboard.ipa \
   --apiKey $KEY_ID --apiIssuer $ISSUER_ID
 ```
 
-The App Store Connect **app record** (bundle ID `com.oneline.monkeyboard`)
-must exist before the first upload — the owner creates it at
-appstoreconnect.apple.com (the API cannot create app records; bundle-ID
-registration, if missing, can be done via the API key).
+### First-run gotchas (all hit and resolved 2026-07-23)
+
+- **App record**: bundle ID `com.oneline.mongolian`, ASC app "Oneline
+  Keyboard" (id 6793871466). Must exist before upload — created in the ASC
+  UI (the API forbids `apps` CREATE: 403). New App form rejected the
+  freshly-registered bundle ID until the concurrent archive's automatic
+  signing finished settling it; uncheck macOS (iOS-only app).
+- **Keychain hang**: the first archive froze ~20 min at the extension
+  CodeSign step — codesign was blocked on a login-keychain auth dialog in
+  the GUI session. The owner clicked **Always Allow** to unblock; it won't
+  re-prompt. If a future archive stalls with no log progress, that dialog is
+  the first thing to check on the Mac screen.
+- **iPad orientations (error 90474)**: an iPad-capable app must declare all
+  four orientations. Fixed via `INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad`
+  (all four) with `_iPhone` kept at three.
 
 ## Reporting protocol (owner requirement)
 
