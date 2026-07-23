@@ -55,7 +55,13 @@ public enum EditDistance {
             current[0] = Double(i) * Self.extraLetterCost
             var rowMin = current[0]
             for j in 1...t.count {
-                let substitution = previous[j - 1] + KeyAdjacency.substitutionCost(s[i - 1], t[j - 1])
+                // Typists almost never miss the first letter, so a candidate
+                // starting differently is doubly suspect — without this,
+                // corpus giants a neighbor-key away (сайхн → байна) outbid
+                // the intended word (сайхан) on raw frequency.
+                var substitutionCost = KeyAdjacency.substitutionCost(s[i - 1], t[j - 1])
+                if i == 1 && j == 1 { substitutionCost *= 2 }
+                let substitution = previous[j - 1] + substitutionCost
                 let insertion = current[j - 1] + omissionCost(of: t[j - 1])
                 let deletion = previous[j] + Self.extraLetterCost
                 var best = min(substitution, insertion, deletion)
