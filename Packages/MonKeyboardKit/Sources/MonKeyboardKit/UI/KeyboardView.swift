@@ -46,14 +46,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// When true (the extension), the panel stays a ~1% veil so the host's
-    /// UIInputView `.keyboard` material — the authentic system glass — shows
-    /// through, gaps included, and matches the rounded container with no
-    /// visible panel edges or top seam. The tiny alpha is deliberate: the
-    /// host drops touches that land on FULLY transparent pixels, so a veil
+    /// When true (the extension), the panel stays a ~1% veil so the iOS 26
+    /// system keyboard backdrop — the rounded liquid glass the system draws
+    /// behind us and keeps across keyboard switches — shows through, gaps
+    /// included, with no panel edges or top seam. The tiny alpha is deliberate:
+    /// the host drops touches that land on FULLY transparent pixels, so the veil
     /// keeps every pixel forwardable while reading as transparent.
-    /// When false (the Lab, which has no system material behind it) the view
-    /// paints an opaque device-measured panel instead.
+    /// When false (the Lab, which has no system backdrop) the view paints an
+    /// opaque device-measured panel instead.
     public var usesHostMaterial = false {
         didSet {
             guard usesHostMaterial != oldValue else { return }
@@ -71,15 +71,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func applyPanelColor() {
-        // Veil (extension): the measured material tone at ~1% alpha. The tiny
-        // alpha keeps every pixel touch-forwardable (the host drops touches on
-        // FULLY transparent pixels), while tinting toward the material's OWN
-        // color — not white — so the veil no longer lightens the real glass.
-        // A white veil shifted the body ~+3 vs the un-veiled iOS lip above us
-        // (the seam); a same-tone veil shifts it ~0. Opaque fallback (the Lab,
-        // which has no system material behind it) uses the full color.
+        // Extension: a ~1% veil, nothing more. The system supplies the tone now
+        // (iOS 26 backdrop), so the veil is appearance-neutral gray; its only job
+        // is to stay just opaque enough to forward touches — the host drops
+        // touches on FULLY transparent pixels, and 0.011 is the device-proven
+        // floor. The Lab has no system backdrop, so it paints the full panel.
         backgroundColor = usesHostMaterial
-            ? measuredMaterial.withAlphaComponent(0.011)
+            ? UIColor(white: 0.5, alpha: 0.011)
             : measuredMaterial
     }
 

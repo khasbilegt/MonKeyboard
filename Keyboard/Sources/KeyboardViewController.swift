@@ -12,10 +12,14 @@ final class KeyboardViewController: UIInputViewController {
     private var appearancePoll: Timer?
 
     override func loadView() {
-        // The .keyboard style provides the authentic system keyboard blur
-        // material behind the keys.
-        let host = DiagnosticInputView(frame: .zero, inputViewStyle: .keyboard)
+        // iOS 26 draws the rounded liquid-glass keyboard background itself; our
+        // content insets inside it. .keyboard would stack a second self-drawn
+        // blur that samples content behind the window — during a keyboard switch,
+        // when the system backdrop is briefly gone, it blurs the live host content
+        // (the bleed). .default carries no material, so the system backdrop shows.
+        let host = DiagnosticInputView(frame: .zero, inputViewStyle: .default)
         host.allowsSelfSizing = true
+        host.backgroundColor = .clear
         host.onDebug = { [weak self] line in self?.appendDebug(line) }
         view = host
     }
@@ -61,12 +65,10 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // Veil on: the material shows through a ~1% same-tone veil so the top
-        // edge matches the iOS lip (no seam) and theme-tracks for free. Owner
-        // prioritised killing the seam over the globe-switch bleed the veil
-        // still carries (build 41). The bleed's real fix — a UIVisualEffectView
-        // material body that frosts content instead of leaking it — is the
-        // next experiment; until then the veil's tint is same-color, not white.
+        // Draw no background of our own: iOS 26 supplies the rounded liquid-glass
+        // backdrop and keeps it across keyboard switches, so leaning on it kills
+        // both the top seam and the switch bleed. The veil is only the ~1% alpha
+        // the host needs to forward touches — see KeyboardView.usesHostMaterial.
         keyboardView.usesHostMaterial = true
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
