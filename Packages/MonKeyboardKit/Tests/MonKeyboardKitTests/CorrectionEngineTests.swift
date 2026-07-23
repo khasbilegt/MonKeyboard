@@ -56,6 +56,19 @@ import Testing
         #expect(auto?.text == "Сайн")
     }
 
+    @Test func literalQuotedOnlyWhenWordIsUnknown() {
+        let lexicon = MemoryLexicon(entries: [("ном", 1000), ("сайн", 1000)])
+        let engine = CorrectionEngine(lexicon: lexicon)
+
+        let known = engine.suggestions(forCurrentWord: "ном").first
+        #expect(known?.isLiteral == true)
+        #expect(known?.isQuoted == false, "a dictionary word must render unquoted")
+
+        let novel = engine.suggestions(forCurrentWord: "жждл").first
+        #expect(novel?.isLiteral == true)
+        #expect(novel?.isQuoted == true, "an unrecognized word keeps the quotes")
+    }
+
     @Test func knownWordsNeverAutocorrect() {
         for word in ["сайн", "байна", "монгол", "өнөөдөр"] {
             let suggestions = engine.suggestions(forCurrentWord: word)

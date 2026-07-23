@@ -448,9 +448,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 }
 
-/// Suggestion bar matching the iOS predictive bar: taller, literal typed
-/// text quoted on the left, and the autocorrect candidate on a full-height
-/// capsule (not bold).
+/// Suggestion bar matching the iOS predictive bar: taller, the literal typed
+/// text on the left (quoted only when it isn't a known word), and the
+/// autocorrect candidate on a full-height capsule (not bold).
 final class SuggestionBarView: UIView {
 
     var onTap: ((Suggestion) -> Void)?
@@ -519,7 +519,7 @@ final class SuggestionBarView: UIView {
         for index in 0..<3 {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
             var title = suggestion?.text ?? ""
-            if suggestion?.isLiteral == true, suggestions.count > 1 {
+            if suggestion?.isQuoted == true {
                 title = "\u{201C}\(title)\u{201D}"
             }
             labels[index].text = title

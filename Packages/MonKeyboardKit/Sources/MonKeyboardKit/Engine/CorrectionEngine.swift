@@ -128,7 +128,9 @@ public struct CorrectionEngine: SuggestionEngine {
             : visible.filter { $0.cost <= autocorrectMaxCost }
                 .max { $0.score < $1.score }?.word
 
-        var result: [Suggestion] = [Suggestion(text: word, isAutocorrect: false, isLiteral: true)]
+        var result: [Suggestion] = [
+            Suggestion(text: word, isAutocorrect: false, isLiteral: true, isQuoted: !wordIsKnown),
+        ]
         for entry in visible {
             result.append(Suggestion(
                 text: matchCase(of: word, to: entry.word),
