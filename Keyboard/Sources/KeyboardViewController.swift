@@ -24,7 +24,6 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Touch diagnostics (Оношилгоо toggle in the app)
 
     private let debugLabel = UILabel()
-    private let geometryLabel = UILabel()
     private var debugLines: [String] = []
 
     private func appendDebug(_ line: String) {
@@ -36,57 +35,23 @@ final class KeyboardViewController: UIInputViewController {
 
     private func configureDebugOverlay(enabled: Bool) {
         if debugLabel.superview == nil {
-            for (label, color) in [(geometryLabel, UIColor.green), (debugLabel, UIColor.yellow)] {
-                label.numberOfLines = 0
-                label.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
-                label.textColor = color
-                label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-                label.isUserInteractionEnabled = false
-                label.layer.zPosition = 1000
-                label.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(label)
-            }
-            // geometry probe pins to the safe area so the container lip can't
-            // hide it; the touch log stacks beneath.
+            debugLabel.numberOfLines = 6
+            debugLabel.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
+            debugLabel.textColor = .yellow
+            debugLabel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            debugLabel.isUserInteractionEnabled = false
+            debugLabel.layer.zPosition = 1000
+            view.addSubview(debugLabel)
+            debugLabel.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
-                geometryLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-                geometryLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                geometryLabel.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.62),
-                debugLabel.topAnchor.constraint(equalTo: geometryLabel.bottomAnchor),
+                debugLabel.topAnchor.constraint(equalTo: view.topAnchor),
                 debugLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 debugLabel.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.62),
             ])
         }
-        geometryLabel.isHidden = !enabled
         debugLabel.isHidden = !enabled
         keyboardView.onTouchDebug = enabled ? { [weak self] line in self?.appendDebug(line) } : nil
         (view as? DiagnosticInputView)?.debugEnabled = enabled
-        logGeometry()
-    }
-
-    /// TEMPORARY probe: dumps the geometry that decides how we fix the
-    /// suggestion bar on iOS 26's Liquid Glass keyboard container. On a
-    /// Liquid Glass host iOS insets our content inside a rounded container;
-    /// on a compatibility host it doesn't. We need to know whether that inset
-    /// reaches us as `safeAreaInsets`, as a superview/window offset, or not at
-    /// all — read this in Messages (Liquid Glass) vs. a compatibility app.
-    /// Remove once the layout fix lands.
-    private func logGeometry() {
-        guard geometryLabel.superview != nil, !geometryLabel.isHidden else { return }
-        let b = view.bounds
-        let sa = view.safeAreaInsets
-        let win = view.window
-        let winSA = win?.safeAreaInsets ?? .zero
-        let sv = view.superview?.bounds ?? .zero
-        func n(_ v: CGFloat) -> String { String(format: "%.0f", v) }
-        var lines = [
-            "bounds \(n(b.width))x\(n(b.height))",
-            "safeArea t\(n(sa.top)) b\(n(sa.bottom)) l\(n(sa.left)) r\(n(sa.right))",
-            "winSafe t\(n(winSA.top)) b\(n(winSA.bottom))",
-            "super \(n(sv.width))x\(n(sv.height)) winH \(n(win?.bounds.height ?? 0))",
-        ]
-        if let win { lines.append("inWin y\(n(view.convert(b, to: win).minY))") }
-        geometryLabel.text = lines.joined(separator: "\n")
     }
 
     override func viewDidLoad() {
@@ -166,11 +131,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         syncAppearance()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        logGeometry()
     }
 
     /// System gate/gesture recognizers live on the keyboard window AND the
