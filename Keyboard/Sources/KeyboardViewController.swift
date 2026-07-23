@@ -10,17 +10,11 @@ final class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint?
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
     private var appearancePoll: Timer?
-    /// Relaxes the opaque switch-transition backdrop back to the resting veil;
-    /// cancelled if we re-appear or disappear before it fires.
-    private var backdropRelax: DispatchWorkItem?
 
     override func loadView() {
         // .keyboard renders the system material that matches the iOS 26
         // container lip above us, so the resting body has no top seam (a plain
-        // .default view seams against the lip). Its one downside — the material
-        // is a live blur that shows host content during a switch — is handled
-        // separately: KeyboardView goes opaque for the switch window
-        // (showsTransitionBackdrop), covering the material until it settles.
+        // .default view seams against the lip).
         let host = DiagnosticInputView(frame: .zero, inputViewStyle: .keyboard)
         host.allowsSelfSizing = true
         host.onDebug = { [weak self] line in self?.appendDebug(line) }
@@ -69,11 +63,8 @@ final class KeyboardViewController: UIInputViewController {
         )
         keyboardView = KeyboardView()
         // Show the host .keyboard material through a ~1% same-tone veil for the
-        // seam-free resting look, and cover the switch window with an opaque
-        // backdrop so the material's live blur can't leak host content (the
-        // bleed). See KeyboardView.usesHostMaterial / showsTransitionBackdrop.
+        // seam-free resting look. See KeyboardView.usesHostMaterial.
         keyboardView.usesHostMaterial = true
-        keyboardView.showsTransitionBackdrop = true // opaque until the first appearance settles
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([
@@ -129,28 +120,12 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
-        // The bleed lives in the incoming slide, which is finished by now; hold
-        // the opaque cover just long enough for the material to settle, then
-        // fade. A longer hold left the flat panel (light mode: white) parked on
-        // screen after the keyboard had already arrived.
-        let relax = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.2) {
-                self?.keyboardView.showsTransitionBackdrop = false
-            }
-        }
-        backdropRelax = relax
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: relax)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appearancePoll?.invalidate()
         appearancePoll = nil
-        // Only the INCOMING keyboard needs the opaque cover; an outgoing one
-        // that stays opaque flashes the flat panel as it slides away. Drop it —
-        // the next viewWillAppear re-arms it before the next slide.
-        backdropRelax?.cancel()
-        keyboardView.showsTransitionBackdrop = false
     }
 
     override func viewWillLayoutSubviews() {
@@ -182,10 +157,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // Cover the incoming-switch window opaquely; the system backdrop isn't
-        // in place yet, so anything less lets host content bleed through.
-        backdropRelax?.cancel()
-        keyboardView.showsTransitionBackdrop = true
         updateHeight()
         keyboardView.showsGlobeKey = needsInputModeSwitchKey
         syncAppearance()

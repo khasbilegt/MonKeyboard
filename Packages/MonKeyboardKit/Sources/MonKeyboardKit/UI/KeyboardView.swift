@@ -60,18 +60,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// The system backdrop is absent during the keyboard-switch transition —
-    /// measured on device, leaning on it alone made host content bleed through
-    /// for *longer*. While true, paint the opaque measured tone so nothing
-    /// shows through the veil; the controller sets it for the switch window and
-    /// drops it once the system backdrop has taken over. No effect in the Lab.
-    public var showsTransitionBackdrop = false {
-        didSet {
-            guard showsTransitionBackdrop != oldValue else { return }
-            applyPanelColor()
-        }
-    }
-
     /// Device-measured system keyboard material color, per appearance
     /// (dark 2026-07; light calibrated 2026-07-23 from black/white-backdrop
     /// screenshots of the owner's iPhone 15 Pro).
@@ -82,20 +70,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func applyPanelColor() {
-        guard usesHostMaterial else {
-            backgroundColor = measuredMaterial // Lab: no host material behind us
-            return
-        }
-        // During the switch, an opaque measured panel covers the host .keyboard
-        // material (a live blur that would otherwise leak host content). At
-        // rest, a ~1% veil of the SAME measured tone: it lets the host material
-        // show so the body matches the un-veiled lip above (a different tone —
-        // e.g. white — shifts the body lighter and seams), while staying just
-        // opaque enough to keep pixels touch-forwardable (the host drops touches
-        // on FULLY transparent ones; 0.011 is the floor).
-        backgroundColor = showsTransitionBackdrop
-            ? measuredMaterial
-            : measuredMaterial.withAlphaComponent(0.011)
+        // Extension: a ~1% veil of the measured tone lets the host .keyboard
+        // material show so the body matches the un-veiled lip above (a different
+        // tone — e.g. white — shifts the body lighter and seams), while staying
+        // just opaque enough to keep pixels touch-forwardable (the host drops
+        // touches on FULLY transparent ones; 0.011 is the floor). The Lab has no
+        // host material, so it paints the full opaque panel.
+        backgroundColor = usesHostMaterial
+            ? measuredMaterial.withAlphaComponent(0.011)
+            : measuredMaterial
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,
