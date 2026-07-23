@@ -68,10 +68,10 @@ final class KeyView: UIView {
         label.adjustsFontSizeToFitWidth = false
         label.clipsToBounds = false
         imageView.contentMode = .center
-        watermark.font = .systemFont(ofSize: 10, weight: .medium)
+        watermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         watermark.textAlignment = .right
         watermark.isHidden = true
-        versionWatermark.font = .systemFont(ofSize: 10, weight: .medium)
+        versionWatermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         versionWatermark.textAlignment = .left
         versionWatermark.isHidden = true
         background.addSubview(label)
