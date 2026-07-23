@@ -563,27 +563,26 @@ final class SuggestionBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // iOS draws a ~17pt container lip above the extension's view, so the
-        // pill anchors to our top edge — as tall as the drawable area allows
-        // while staying near visual center. Tap targets span the full bar.
         let slot = bounds.width / 3
         let pillHeight: CGFloat = 27
+        let pillY = (bounds.height - pillHeight) / 2
         for index in 0..<3 {
-            // Tap zone covers the pill plus a hair below it — the rest of
-            // the bar's height belongs to the top key row (fast typing
-            // lands high; the system routes that fringe to the keys).
+            // Suggestions own the bar down to the top key row's touch fringe
+            // (fast typing lands high); the bottom 8pt is left to that row,
+            // matching the extendTop the key grid reserves above row 0.
             buttons[index].frame = CGRect(
-                x: CGFloat(index) * slot, y: 0, width: slot, height: pillHeight + 1
+                x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height - 8
             )
-            let column = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bounds.height)
-            pills[index].frame = CGRect(x: column.minX + 4, y: 0, width: slot - 8, height: pillHeight)
+            pills[index].frame = CGRect(
+                x: CGFloat(index) * slot + 4, y: pillY, width: slot - 8, height: pillHeight
+            )
             pills[index].layer.cornerRadius = pillHeight / 2
             labels[index].frame = pills[index].frame
         }
         for (index, separator) in separators.enumerated() {
             separator.frame = CGRect(
                 x: slot * CGFloat(index + 1) - 0.5,
-                y: 5,
+                y: pillY + 5,
                 width: 1,
                 height: pillHeight - 10
             )

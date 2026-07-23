@@ -32,13 +32,15 @@ public struct KeyboardMetrics {
             )
         } else {
             // iPhone portrait
-            // Pixel-measured from the system keyboard on iPhone 15 Pro.
-            // iOS draws a ~17pt container lip above extension keyboards, so
-            // our internal bar is slimmer: 17 (system lip) + 36 + 2 ≈ the
-            // system's 54pt panel-top-to-row-1.
+            // The bar stands on its own height. Measured on device: our window
+            // is exactly this tall in every host (safe area 0, window == bounds,
+            // origin y0) — the Liquid Glass container's padding is drawn by the
+            // host around our whole view, outside anything we can see. The old
+            // 36pt bar assumed that padding lived in our window and so starved
+            // the compatibility keyboard, cropping the pill against the top.
             return KeyboardMetrics(
                 rowHeight: 42, horizontalInset: 7.5, keyGap: 5.5, rowGap: 12,
-                suggestionBarHeight: 36
+                suggestionBarHeight: 44
             )
         }
     }
