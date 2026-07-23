@@ -35,6 +35,28 @@ import Testing
                 "\(stem) must not generate \(fake)")
     }
 
+    @Test(arguments: [
+        // Plural, reflexive-possessive, and nominalizer compositions.
+        ("ном", "номууд"), ("ном", "номуудаа"), ("ном", "номоо"),
+        ("ном", "номынхоо"), ("ном", "номуудаас"),
+        ("гэр", "гэртээ"), ("гэр", "гэрээсээ"), ("гэр", "гэрийнхээ"),
+        ("сургууль", "сургуулиуд"), ("сургууль", "сургуулиудынхаа"),
+        ("найз", "найзтайгаа"), ("монгол", "монголчууд"),
+    ])
+    func generatesCompositions(stem: String, form: String) {
+        #expect(CaseGrammar.fullForms(of: stem).contains(form),
+                "\(stem) should generate \(form)")
+    }
+
+    @Test(arguments: [
+        ("ном", "номуудээ"), ("гэр", "гэртоо"), ("найз", "найзтэйгээ"),
+        ("монгол", "монголчүүд"),
+    ])
+    func compositionsKeepHarmony(stem: String, fake: String) {
+        #expect(!CaseGrammar.fullForms(of: stem).contains(fake),
+                "\(stem) must not generate \(fake)")
+    }
+
     @Test func validatesAgainstLexicon() {
         let lexicon = MemoryLexicon(entries: [
             ("ном", 1000), ("багш", 1000), ("хүүхэд", 1000), ("хасбилэгт", 30),

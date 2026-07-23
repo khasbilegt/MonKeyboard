@@ -10,7 +10,9 @@ deliberate (hidden-н, fleeting-vowel, and epenthetic variants are all
 accepted); wrong-harmony forms are never generated.
 
 Measured against UniMorph khk (corpus/tugstugi/khk, 2,085 nouns × 6
-cases): 96% recall, 0.6% harmony-fake acceptance.
+cases): 97% recall, 0.5% harmony-fake acceptance. `full_set` extends the
+case layer with plurals, reflexive-possessives, and the genitive-х
+nominalizer — 96% recall on corpus forms carrying those markers.
 
 Run: python3 morphology_prototype.py
 Port target: MonKeyboardKit CaseGrammar (stem+suffix validator, phase 2).
@@ -32,7 +34,9 @@ def v4(s):
             continue
         if ch == "ё":
             return "о"
-        if ch in "аяю":
+        if ch == "а":
+            return "а"
+        if ch in "яю":
             seen_ay = True
             continue
         if ch == "о":
@@ -102,6 +106,53 @@ def add_case_forms(out, s, V, b):
         dat.add(s + V + "нд")
         out["DAT"] |= dat
     out["COM"] |= {s + "т" + v3(s) + "й"}
+
+
+def plural_forms(stem):
+    """Plural stems: ууд/үүд (ь→и), нууд/нүүд after vowels, чууд collectives."""
+    out = set()
+    b = back(stem)
+    if stem[-1] in VOWELS:
+        out.add(stem + ("нууд" if b else "нүүд"))
+    else:
+        V = "уу" if b else "үү"
+        out.add(stem + V + "д")
+        if stem[-1] == "ь":
+            # и absorbs one plural vowel: сургууль → сургуулиуд
+            out.add(stem[:-1] + "и" + V[0] + "д")
+    out.add(stem + ("чууд" if b else "чүүд"))
+    return out
+
+
+def reflexive(form):
+    """Reflexive-possessive extension of any form; harmony recomputes on
+    the composed string (ном → номоо, but номууд → номуудаа)."""
+    V = v4(form)
+    out = {form + V * 2}
+    if form[-1] in VOWELS or form[-1] == "й":
+        out.add(form + "г" + V * 2)
+    return out
+
+
+def full_set(stem):
+    """Everything the validator accepts for a stem: STEM (+PL) (+CASE)
+    (+REFL), plus the genitive-х nominalizer (номынх, номынхоо,
+    сургуулиудынхаа)."""
+    case_sets = [generate_set(stem)] + [generate_set(p) for p in plural_forms(stem)]
+    cases = set()
+    genitives = set()
+    for d in case_sets:
+        for forms in d.values():
+            cases |= forms
+        genitives |= d["GEN"]
+    base = {stem} | plural_forms(stem) | cases
+    out = set(base)
+    for f in base:
+        out |= reflexive(f)
+    for g in genitives:
+        out.add(g + "х")
+        out |= reflexive(g + "х")
+    return out
 
 
 def stem_variants(stem):
