@@ -26,6 +26,9 @@ final class KeyView: UIView {
     private let background = UIView()
     /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
     private let watermark = UILabel()
+    /// Build/version watermark on the space bar's left, mirroring "МО" — a dev
+    /// aid to read the running build straight off the keyboard.
+    private let versionWatermark = UILabel()
     private var callout: CalloutView?
     private var appearance: UIKeyboardAppearance = .light
     /// Pressed visual persists across re-renders for the whole press (the
@@ -38,6 +41,16 @@ final class KeyView: UIView {
         default: return true
         }
     }
+
+    /// Running bundle's version, read once. In the extension this is the .appex
+    /// (now stamped with the build number via Info.plist); in the Lab it's the
+    /// app. "?" only if the keys are ever missing.
+    private static let versionString: String = {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "v\(short) (\(build))"
+    }()
 
     init(key: Key) {
         self.key = key
@@ -58,9 +71,13 @@ final class KeyView: UIView {
         watermark.font = .systemFont(ofSize: 10, weight: .medium)
         watermark.textAlignment = .right
         watermark.isHidden = true
+        versionWatermark.font = .systemFont(ofSize: 10, weight: .medium)
+        versionWatermark.textAlignment = .left
+        versionWatermark.isHidden = true
         background.addSubview(label)
         background.addSubview(imageView)
         background.addSubview(watermark)
+        background.addSubview(versionWatermark)
     }
 
     @available(*, unavailable)
@@ -104,6 +121,10 @@ final class KeyView: UIView {
             x: 0, y: background.bounds.height - 20,
             width: background.bounds.width - 7, height: 14
         )
+        versionWatermark.frame = CGRect(
+            x: 7, y: background.bounds.height - 20,
+            width: background.bounds.width / 2, height: 14
+        )
     }
 
     // MARK: - Rendering
@@ -118,6 +139,7 @@ final class KeyView: UIView {
         label.isHidden = true
         imageView.isHidden = true
         watermark.isHidden = true
+        versionWatermark.isHidden = true
 
         switch key.action {
         case .input(let text):
@@ -128,6 +150,9 @@ final class KeyView: UIView {
             watermark.isHidden = false
             watermark.text = "МО"
             watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
+            versionWatermark.isHidden = false
+            versionWatermark.text = Self.versionString
+            versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
         case .return:
             imageView.isHidden = false
             imageView.image = UIImage(
@@ -201,6 +226,7 @@ final class KeyView: UIView {
         label.alpha = alpha
         imageView.alpha = alpha
         watermark.alpha = alpha
+        versionWatermark.alpha = alpha
     }
 
     /// Long-press: swap the callout to the alternate character (ш→щ, ь→ъ).
