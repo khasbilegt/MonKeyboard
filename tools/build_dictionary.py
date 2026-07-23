@@ -32,7 +32,7 @@ TOKEN = re.compile(r"[а-яёөүА-ЯЁӨҮ]+(?:-[а-яёөүА-ЯЁӨҮ]+)?")
 MIN_FREQ = 3
 MIN_LEN = 2
 MAX_LEN = 24
-MAX_WORDS = 300_000
+MAX_WORDS = 500_000
 
 # Pairs users habitually mistype; corpus text contains these typos too, and a
 # typo present in the dictionary can never be autocorrected.

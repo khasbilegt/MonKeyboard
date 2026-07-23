@@ -96,11 +96,11 @@ import Testing
         let elapsed = start.duration(to: .now)
         #expect(lexicon.count > 50_000)
         // The real gate is the release build (the extension ships -O, where
-        // the 300k dictionary loads in ~25 ms). Debug is 10-20x slower on
-        // the byte scan (~2.6 s at 300k words), so there it is only a
+        // the 690k dictionary loads in ~50 ms). Debug is 10-20x slower on
+        // the byte scan (~7 s at 690k words), so there it is only a
         // catastrophic-regression smoke check.
         #if DEBUG
-        let budget = Duration.milliseconds(6000)
+        let budget = Duration.milliseconds(15000)
         #else
         let budget = Duration.milliseconds(150)
         #endif
