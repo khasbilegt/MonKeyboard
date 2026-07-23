@@ -129,24 +129,28 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
-        // The switch settles within the incoming animation; once it has, drop
-        // the opaque cover so the resting veil shows the system backdrop again.
+        // The bleed lives in the incoming slide, which is finished by now; hold
+        // the opaque cover just long enough for the material to settle, then
+        // fade. A longer hold left the flat panel (light mode: white) parked on
+        // screen after the keyboard had already arrived.
         let relax = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.25) {
+            UIView.animate(withDuration: 0.2) {
                 self?.keyboardView.showsTransitionBackdrop = false
             }
         }
         backdropRelax = relax
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: relax)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: relax)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appearancePoll?.invalidate()
         appearancePoll = nil
-        // Stay opaque while hidden so the next appearance starts covered.
+        // Only the INCOMING keyboard needs the opaque cover; an outgoing one
+        // that stays opaque flashes the flat panel as it slides away. Drop it —
+        // the next viewWillAppear re-arms it before the next slide.
         backdropRelax?.cancel()
-        keyboardView.showsTransitionBackdrop = true
+        keyboardView.showsTransitionBackdrop = false
     }
 
     override func viewWillLayoutSubviews() {
