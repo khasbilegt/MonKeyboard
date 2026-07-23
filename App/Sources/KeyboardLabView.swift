@@ -8,7 +8,8 @@ import MonKeyboardKit
 @MainActor
 final class KeyboardLabModel: ObservableObject {
     @Published var text = ""
-    @Published var dark = false
+    /// nil follows the system appearance (the default); the toggle pins it.
+    @Published var manualDark: Bool?
 
     let proxy = BufferTextProxy()
     private(set) lazy var input = InputController(
@@ -37,6 +38,9 @@ final class KeyboardLabModel: ObservableObject {
 
 struct KeyboardLabView: View {
     @StateObject private var model = KeyboardLabModel()
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { model.manualDark ?? (colorScheme == .dark) }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -51,7 +55,7 @@ struct KeyboardLabView: View {
             Spacer()
 
             GeometryReader { geo in
-                LabKeyboard(model: model)
+                LabKeyboard(model: model, dark: isDark)
                     .frame(
                         width: geo.size.width,
                         height: KeyboardMetrics.forWidth(geo.size.width).keyboardHeight
@@ -62,7 +66,7 @@ struct KeyboardLabView: View {
         .navigationTitle("Keyboard Lab")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Харагдац") { model.dark.toggle() }
+                Button("Харагдац") { model.manualDark = !isDark }
                 Button("Цэвэрлэх") {
                     while !model.proxy.buffer.isEmpty { model.proxy.deleteBackward() }
                     model.input.synchronize()
@@ -76,6 +80,7 @@ struct KeyboardLabView: View {
 
 private struct LabKeyboard: UIViewRepresentable {
     @ObservedObject var model: KeyboardLabModel
+    var dark: Bool
 
     func makeUIView(context: Context) -> KeyboardView {
         let view = KeyboardView()
@@ -116,7 +121,7 @@ private struct LabKeyboard: UIViewRepresentable {
 
     /// KeyboardView paints its own panel background per appearance.
     private func apply(to view: KeyboardView) {
-        view.appearance = model.dark ? .dark : .light
+        view.appearance = dark ? .dark : .light
     }
 }
 
