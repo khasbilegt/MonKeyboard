@@ -61,12 +61,10 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // Veil on: the material shows through a ~1% same-tone veil so the top
-        // edge matches the iOS lip (no seam) and theme-tracks for free. Owner
-        // prioritised killing the seam over the globe-switch bleed the veil
-        // still carries (build 41). The bleed's real fix — a UIVisualEffectView
-        // material body that frosts content instead of leaking it — is the
-        // next experiment; until then the veil's tint is same-color, not white.
+        // Host-material backing on: KeyboardView paints a real UIVisualEffectView
+        // system material behind the keys (frosts content → no bleed; same glass
+        // as the iOS lip → no seam; frosted pixels stay touch-forwardable). This
+        // is the "real" fix replacing both the opaque panel and the ~1% veil.
         keyboardView.usesHostMaterial = true
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)

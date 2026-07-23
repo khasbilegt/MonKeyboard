@@ -10,9 +10,22 @@ import UIKit
 /// Split View, floating, and iPad share one path.
 public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
+    /// System-material backing for the extension (see applyPanelColor). Renders
+    /// the same frosted glass the host's keyboard material does: it frosts the
+    /// content behind us rather than leaking it, so a switch-transition instant
+    /// shows frosted glass — not raw app content like the near-clear veil did —
+    /// while matching the iOS lip's material (no top seam). Non-interactive so
+    /// KeyboardView keeps every touch; it sits at the back, behind the keys.
+    private let materialView: UIVisualEffectView = {
+        let v = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        v.isUserInteractionEnabled = false
+        return v
+    }()
+
     public override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
+        insertSubview(materialView, at: 0)
         applyPanelColor()
     }
 
@@ -71,16 +84,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func applyPanelColor() {
-        // Veil (extension): the measured material tone at ~1% alpha. The tiny
-        // alpha keeps every pixel touch-forwardable (the host drops touches on
-        // FULLY transparent pixels), while tinting toward the material's OWN
-        // color — not white — so the veil no longer lightens the real glass.
-        // A white veil shifted the body ~+3 vs the un-veiled iOS lip above us
-        // (the seam); a same-tone veil shifts it ~0. Opaque fallback (the Lab,
-        // which has no system material behind it) uses the full color.
-        backgroundColor = usesHostMaterial
-            ? measuredMaterial.withAlphaComponent(0.011)
-            : measuredMaterial
+        // Extension: a real system-material view backs the keyboard — it frosts
+        // whatever is behind us (no raw bleed) and renders the same glass as the
+        // iOS lip (no top seam), and its frosted (non-transparent) pixels keep
+        // every gap touch-forwardable. Force it to the KEYBOARD appearance (the
+        // material otherwise follows the system trait, which can differ). The
+        // Lab has no host content behind it, so it uses the opaque panel.
+        materialView.isHidden = !usesHostMaterial
+        materialView.overrideUserInterfaceStyle = appearance == .dark ? .dark : .light
+        backgroundColor = usesHostMaterial ? .clear : measuredMaterial
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,
@@ -153,6 +165,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     public override func layoutSubviews() {
         super.layoutSubviews()
+        materialView.frame = bounds
+        sendSubviewToBack(materialView)
         guard !keyViews.isEmpty else { return }
 
         let m = KeyboardMetrics.forWidth(bounds.width)
