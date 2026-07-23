@@ -474,7 +474,7 @@ final class SuggestionBarView: UIView {
 
     private let labels: [UILabel] = (0..<3).map { _ in
         let label = UILabel()
-        label.font = .systemFont(ofSize: 17)
+        label.font = .systemFont(ofSize: 19)
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
@@ -564,7 +564,11 @@ final class SuggestionBarView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let slot = bounds.width / 3
-        let pillHeight: CGFloat = 27
+        // Fill most of the bar: bigger pill + smaller top margin. On Liquid
+        // Glass the host pads above our whole view, so a tall centered pill
+        // keeps that top gap from dominating; compatibility hosts just see a
+        // fuller bar.
+        let pillHeight = bounds.height - 10
         let pillY = (bounds.height - pillHeight) / 2
         for index in 0..<3 {
             // Suggestions own the bar down to the top key row's touch fringe
