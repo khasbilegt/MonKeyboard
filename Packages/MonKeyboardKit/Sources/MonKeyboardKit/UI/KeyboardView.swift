@@ -68,9 +68,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             backgroundColor = UIColor(white: 1, alpha: 0.011)
             return
         }
+        // Device-measured from the owner's iPhone 15 Pro keyboard material
+        // (dark 2026-07, light calibrated 2026-07-23 from black/white-backdrop
+        // screenshots). The material is dynamic, so this is the best fixed match.
         backgroundColor = appearance == .dark
-            ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
-            : UIColor(red: 230 / 255, green: 231 / 255, blue: 232 / 255, alpha: 1)
+            ? UIColor(red: 29 / 255, green: 29 / 255, blue: 29 / 255, alpha: 1)
+            : UIColor(red: 226 / 255, green: 228 / 255, blue: 231 / 255, alpha: 1)
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,
