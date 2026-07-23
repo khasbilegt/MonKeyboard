@@ -61,19 +61,26 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// The opaque fallback colors match the resolved system keyboard material
-    /// measured on the owner's device, per appearance.
-    private func applyPanelColor() {
-        if usesHostMaterial {
-            backgroundColor = UIColor(white: 1, alpha: 0.011)
-            return
-        }
-        // Device-measured from the owner's iPhone 15 Pro keyboard material
-        // (dark 2026-07, light calibrated 2026-07-23 from black/white-backdrop
-        // screenshots). The material is dynamic, so this is the best fixed match.
-        backgroundColor = appearance == .dark
+    /// Device-measured system keyboard material color, per appearance
+    /// (dark 2026-07; light calibrated 2026-07-23 from black/white-backdrop
+    /// screenshots of the owner's iPhone 15 Pro).
+    private var measuredMaterial: UIColor {
+        appearance == .dark
             ? UIColor(red: 29 / 255, green: 29 / 255, blue: 29 / 255, alpha: 1)
             : UIColor(red: 226 / 255, green: 228 / 255, blue: 231 / 255, alpha: 1)
+    }
+
+    private func applyPanelColor() {
+        // Veil (extension): the measured material tone at ~1% alpha. The tiny
+        // alpha keeps every pixel touch-forwardable (the host drops touches on
+        // FULLY transparent pixels), while tinting toward the material's OWN
+        // color — not white — so the veil no longer lightens the real glass.
+        // A white veil shifted the body ~+3 vs the un-veiled iOS lip above us
+        // (the seam); a same-tone veil shifts it ~0. Opaque fallback (the Lab,
+        // which has no system material behind it) uses the full color.
+        backgroundColor = usesHostMaterial
+            ? measuredMaterial.withAlphaComponent(0.011)
+            : measuredMaterial
     }
 
     /// Include a globe key in the bottom row. False on Face ID devices,

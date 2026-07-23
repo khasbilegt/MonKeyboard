@@ -61,13 +61,13 @@ final class KeyboardViewController: UIInputViewController {
             engine: CorrectionEngine(lexicon: Dictionaries.bundled())
         )
         keyboardView = KeyboardView()
-        // Opaque panel. The 1%-veil experiment (build 37–41) reintroduced the
-        // globe-switch bleed on device — confirmed in build 41: during the
-        // switch transition the host hasn't composited the UIInputView
-        // material behind us yet, so raw app content shows through the near-
-        // transparent veil for an instant. Opaque is the known-good baseline;
-        // the residual top-edge seam is the acceptable trade (see applyPanelColor).
-        keyboardView.usesHostMaterial = false
+        // Veil on: the material shows through a ~1% same-tone veil so the top
+        // edge matches the iOS lip (no seam) and theme-tracks for free. Owner
+        // prioritised killing the seam over the globe-switch bleed the veil
+        // still carries (build 41). The bleed's real fix — a UIVisualEffectView
+        // material body that frosts content instead of leaking it — is the
+        // next experiment; until then the veil's tint is same-color, not white.
+        keyboardView.usesHostMaterial = true
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([
