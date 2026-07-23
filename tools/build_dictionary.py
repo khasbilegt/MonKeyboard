@@ -182,6 +182,69 @@ def main(paths):
         del words[w]
     print(f"dropped {len(shadows):,} prefix fragments → {len(words):,}")
 
+    # Vowel-harmony suffix shadows (багшын ← багшийн, тэгвал ← тэгвэл):
+    # suffix chains are mined from frequent stem/extension pairs and grouped
+    # into harmony families by vowel skeleton (тай/тэй/той; ын/ийн). A rare
+    # word whose suffix swaps to a ≥30× more frequent sibling on the same
+    # stem is a harmony typo — in the dictionary it would be "known" and
+    # never autocorrected. The stem-must-be-a-word guard keeps real words
+    # (тор is not a harmony variant of тэр: т is not a stem).
+    frequent = {w for w, c in words.items() if c >= 100}
+    chain_stems = Counter()
+    for w in frequent:
+        if "-" in w:
+            continue
+        for i in range(2, len(w)):
+            if w[:i] in frequent and len(w) - i <= 8:
+                chain_stems[w[i:]] += 1
+    chains = {t for t, n in chain_stems.items() if n >= 80}
+
+    back_map = str.maketrans("аэоөеёя", "AAAAAAA")
+    round_map = str.maketrans("уү", "UU")
+
+    def skeleton(chain):
+        return (chain.replace("ий", "Y").replace("ы", "Y")
+                .translate(back_map).translate(round_map))
+
+    families = {}
+    for c in chains:
+        families.setdefault(skeleton(c), set()).add(c)
+
+    shadows = set()
+    for w, c in words.items():
+        if c > delins_cap or "-" in w:
+            continue
+        for length in range(min(8, len(w) - 2), 0, -1):
+            tail = w[-length:]
+            if tail not in chains:
+                continue
+            stem = w[:-length]
+            if words.get(stem, 0) >= 100:
+                for sibling in families[skeleton(tail)]:
+                    if sibling != tail and \
+                            words.get(stem + sibling, 0) >= c * SHADOW_RATIO:
+                        shadows.add(w)
+                        break
+            break
+    for w in shadows:
+        del words[w]
+    print(f"dropped {len(shadows):,} harmony shadows → {len(words):,}")
+
+    # Ship the multi-variant families so the engine can offer the harmony
+    # twin as a near-certain correction (багшын → багшийн at confusion
+    # cost) — raw edit distance alone rates ы↔ий as ~2 full edits and
+    # loses to geometrically-closer words (багийн).
+    families_path = (out_dir.parent /
+                     "Packages/MonKeyboardKit/Sources/MonKeyboardKit"
+                     "/Resources/harmony-families.txt")
+    with open(families_path, "w", encoding="utf-8") as f:
+        for key in sorted(families):
+            members = families[key]
+            if len(members) > 1:
+                f.write(" ".join(sorted(members)) + "\n")
+    print(f"harmony families shipped: "
+          f"{sum(1 for m in families.values() if len(m) > 1)}")
+
     top = dict(sorted(words.items(), key=lambda kv: -kv[1])[:MAX_WORDS])
 
     # Supplementary proper nouns and abbreviations (tugstugi/mongolian-nlp,

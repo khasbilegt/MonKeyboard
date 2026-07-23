@@ -24,6 +24,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onCapsLock: (() -> Void)?
     /// Space-bar cursor mode: called with ±character steps.
     public var onCursorMove: ((Int) -> Void)?
+    /// Space-bar cursor mode: called with ±line steps (vertical drag).
+    public var onCursorMoveLines: ((Int) -> Void)?
     /// Diagnostics: one line per touch event when the overlay is enabled.
     public var onTouchDebug: ((String) -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
@@ -232,7 +234,27 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private var activeTouches: [UITouch: ActiveTouch] = [:]
     private var backspaceTimer: Timer?
-    private var cursorLastX: CGFloat = 0
+
+    // MARK: Space-bar cursor mode
+
+    /// Points of finger travel per character / per line at 1× gain.
+    private static let cursorCharStride: CGFloat = 9
+    private static let cursorLineStride: CGFloat = 26
+    /// Where the finger engaged cursor mode — amplification is measured
+    /// from here — plus the last seen point and fractional step remainders
+    /// (movement between emitted steps must accumulate, or amplified drags
+    /// lose their sub-step motion).
+    private var cursorOrigin = CGPoint.zero
+    private var cursorLast = CGPoint.zero
+    private var cursorCharRemainder: CGFloat = 0
+    private var cursorLineRemainder: CGFloat = 0
+
+    /// Distance-from-origin amplification: 1× near the engage point, 2× a
+    /// key-row's-height-ish 70pt out, capped at 4× — so small adjustments
+    /// stay precise while a full-width sweep crosses a long paragraph.
+    private static func cursorGain(_ distance: CGFloat) -> CGFloat {
+        1 + min(distance / 70, 3)
+    }
 
     /// Tiles are contiguous, so containment decides ownership — critical
     /// for wide keys: a point at the space bar's edge is *inside* the space
@@ -291,7 +313,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     guard let self, let state else { return }
                     state.inCursorMode = true
                     state.view?.setPressed(false)
-                    self.cursorLastX = touch.location(in: self).x
+                    let start = touch.location(in: self)
+                    self.cursorOrigin = start
+                    self.cursorLast = start
+                    self.cursorCharRemainder = 0
+                    self.cursorLineRemainder = 0
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -313,10 +339,20 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let point = touch.location(in: self)
 
             if state.inCursorMode {
-                let steps = Int((point.x - cursorLastX) / 9)
-                if steps != 0 {
-                    cursorLastX += CGFloat(steps) * 9
-                    onCursorMove?(steps)
+                cursorCharRemainder += (point.x - cursorLast.x)
+                    * Self.cursorGain(abs(point.x - cursorOrigin.x)) / Self.cursorCharStride
+                cursorLineRemainder += (point.y - cursorLast.y)
+                    * Self.cursorGain(abs(point.y - cursorOrigin.y)) / Self.cursorLineStride
+                cursorLast = point
+                let chars = Int(cursorCharRemainder.rounded(.towardZero))
+                if chars != 0 {
+                    cursorCharRemainder -= CGFloat(chars)
+                    onCursorMove?(chars)
+                }
+                let lines = Int(cursorLineRemainder.rounded(.towardZero))
+                if lines != 0 {
+                    cursorLineRemainder -= CGFloat(lines)
+                    onCursorMoveLines?(lines)
                 }
                 continue
             }

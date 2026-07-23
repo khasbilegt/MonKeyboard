@@ -32,6 +32,10 @@ import Testing
         ("хэжгьэй", "хэрэгтэй"),
         ("Хэжгьэй", "Хэрэгтэй"),
         ("байгу", "байна"),
+        // Wrong-harmony suffixes are harmony shadows: dropped from the
+        // dictionary at build time so the correction path owns them.
+        ("багшын", "багшийн"),
+        ("номийн", "номын"),
     ])
     func goldenCorrectionsOnCorpus(typo: String, expected: String) {
         let engine = CorrectionEngine(lexicon: lexicon)

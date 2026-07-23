@@ -133,6 +133,29 @@ public struct CorrectionEngine: SuggestionEngine {
             }
         }
 
+        // Harmony twins: an unknown word ending in a harmony-family chain
+        // whose stem + sibling IS a word almost certainly meant the sibling
+        // (багшын → багшийн). Confusion-level cost — raw edit distance
+        // rates ы↔ий as ~2 edits and would lose to closer-but-wrong words.
+        if !wordIsKnown, typed.count >= 4 {
+            scanTail: for length in stride(
+                from: min(HarmonyChains.maxChainLength, typed.count - 2),
+                through: 1, by: -1
+            ) {
+                let tail = String(typed.suffix(length))
+                guard let siblings = HarmonyChains.bundled[tail] else { continue }
+                let stem = String(typed.dropLast(length))
+                guard lexicon.contains(stem) else { break }
+                for sibling in siblings {
+                    let twin = stem + sibling
+                    if let frequency = lexicon.frequency(of: twin) {
+                        add(twin, cost: 0.3, frequency: frequency)
+                    }
+                }
+                break scanTail
+            }
+        }
+
         // Corrections (skip for 1-2 letter words — too ambiguous, like iOS).
         // Candidates arrive frequency-sorted per bucket: once a candidate's
         // best possible score (cost floor 0.3) can't reach the visible slots,
