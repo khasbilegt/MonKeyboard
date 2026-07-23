@@ -212,16 +212,44 @@ def main(paths):
                     for cell in row:
                         for token in TOKEN.findall(cell):
                             add_name(token)
-        with open(names_dir / "mongolian_abbreviations.csv", encoding="utf-8") as f:
-            for line in f:
-                add_name(line.split("|", 1)[0])
-
         added = 0
         for w in supplements:
             if w not in top:
                 top[w] = NAME_FREQ
                 added += 1
-        print(f"appended {added:,} supplementary names/places/abbreviations")
+        print(f"appended {added:,} supplementary names/places")
+
+        # Abbreviations live in their own canonical-case lexicon
+        # (abbreviations.txt, shipped uppercase) so the engine can correct
+        # lowercase input to the uppercase form. Their lowercase corpus
+        # tokens must NOT stay dictionary words — a known word is never
+        # autocorrected. The selected list is case-ratio-curated offline
+        # (real words like уу/тус/аж whose keys double as acronyms stay
+        # ordinary dictionary words; see abbreviations_selected.txt).
+        selected = names_dir / "abbreviations_selected.txt"
+        if selected.exists():
+            abbrevs = [line.strip() for line in
+                       open(selected, encoding="utf-8") if line.strip()]
+            removed = 0
+            keys = {canon.lower() for canon in abbrevs}
+            for canon in abbrevs:
+                if top.pop(canon.lower(), None) is not None:
+                    removed += 1
+            # Hyphenated inflections of abbreviations (уих-ын) must also
+            # leave the dictionary: the engine rebuilds them with the
+            # canonical stem (УИХ-ын), which only arms for unknown input.
+            hyphenated = [w for w in top
+                          if "-" in w and w.split("-", 1)[0] in keys]
+            for w in hyphenated:
+                del top[w]
+            removed += len(hyphenated)
+            abbrev_path = (out_dir.parent /
+                           "Packages/MonKeyboardKit/Sources/MonKeyboardKit"
+                           "/Resources/abbreviations.txt")
+            with open(abbrev_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(abbrevs) + "\n")
+            print(f"abbreviations: {len(abbrevs)} shipped uppercase, "
+                  f"{removed} lowercase corpus forms excluded")
 
     out_dir = Path(__file__).parent
     with open(out_dir / "words.tsv", "w", encoding="utf-8") as f:

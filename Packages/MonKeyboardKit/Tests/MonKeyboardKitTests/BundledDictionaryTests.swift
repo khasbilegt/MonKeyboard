@@ -48,6 +48,32 @@ import Testing
         }
     }
 
+    /// Abbreviations display and correct to their canonical uppercase form:
+    /// lowercase input arms the uppercase (even at 2 letters — exact keys
+    /// are unambiguous), while typing the canonical form stays untouched.
+    @Test func abbreviationsAutocorrectToUppercase() {
+        let engine = CorrectionEngine(lexicon: lexicon)
+        for (typed, canonical) in [("боажя", "БОАЖЯ"), ("уих", "УИХ"), ("уб", "УБ"),
+                                   ("уих-ын", "УИХ-ын")] {
+            let suggestions = engine.suggestions(forCurrentWord: typed)
+            let auto = suggestions.first { $0.isAutocorrect }
+            #expect(auto?.text == canonical,
+                    "\(typed): got \(suggestions.map(\.text))")
+        }
+        #expect(!engine.suggestions(forCurrentWord: "БОАЖЯ").contains { $0.isAutocorrect })
+    }
+
+    /// Real words whose spelling doubles as an acronym (уу ends half of all
+    /// questions) must stay ordinary dictionary words — the case-ratio
+    /// curation keeps them out of abbreviations.txt.
+    @Test func abbreviationLookalikeWordsStayWords() {
+        let engine = CorrectionEngine(lexicon: lexicon)
+        for word in ["уу", "тус", "аж", "эх", "мэт"] {
+            #expect(!engine.suggestions(forCurrentWord: word).contains { $0.isAutocorrect },
+                    Comment(rawValue: word))
+        }
+    }
+
     /// Since unknown words always arm (owner policy), name safety rests on
     /// the supplementary name list making names KNOWN: the corpus contains
     /// sibling names one edit apart (Хасбилэг/Хасбилэгт), and a known word

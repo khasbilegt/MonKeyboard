@@ -14,6 +14,10 @@ public struct CorrectionEngine: SuggestionEngine {
     /// Personal words (small, in-memory). They are always "known" — never
     /// autocorrected away — and rank high in completions and corrections.
     private let userLexicon: (any Lexicon)?
+    /// lowercase key → canonical uppercase form (УИХ, БОАЖЯ). Typing the key
+    /// in any other case autocorrects to the canonical form; typing the
+    /// canonical form counts as known.
+    private let abbreviations: [String: String]
     /// Cost weight: how many powers of e of frequency one edit is worth.
     private let alpha = 2.4
     /// Corrections above this cost aren't shown at all — and therefore never
@@ -25,9 +29,12 @@ public struct CorrectionEngine: SuggestionEngine {
     /// reverts the replacement.
     private let suggestMaxCost = 2.2
 
-    public init(lexicon: any Lexicon, userLexicon: (any Lexicon)? = nil) {
+    public init(lexicon: any Lexicon,
+                userLexicon: (any Lexicon)? = nil,
+                abbreviations: [String: String] = Abbreviations.bundled) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
+        self.abbreviations = abbreviations
     }
 
     public func contains(_ word: String) -> Bool {
@@ -53,7 +60,16 @@ public struct CorrectionEngine: SuggestionEngine {
                 .map { Suggestion(text: $0.0) }
         }
         let typed = word.lowercased()
-        let wordIsKnown = contains(typed)
+        // Exact key → canonical form; a hyphenated inflection of a key
+        // (уих-ын) canonicalizes its stem (УИХ-ын).
+        let canonicalAbbreviation: String? = abbreviations[typed] ?? {
+            guard let dash = typed.firstIndex(of: "-"),
+                  let stem = abbreviations[String(typed[..<dash])] else { return nil }
+            return stem + typed[dash...]
+        }()
+        // Typing the canonical form itself (БОАЖЯ) is "known"; any other
+        // casing of the key is a correction target.
+        let wordIsKnown = contains(typed) || word == canonicalAbbreviation
 
         struct Scored {
             let word: String
@@ -94,6 +110,29 @@ public struct CorrectionEngine: SuggestionEngine {
             }
         }
 
+        // Abbreviations: the exact key is a certain, zero-cost fix (боажя →
+        // БОАЖЯ); prefixes complete to the canonical form; nearby typos
+        // correct into it like any dictionary word. The synthetic frequency
+        // keeps exact matches on top without letting prefix/typo candidates
+        // outrank real vocabulary.
+        if let canonical = canonicalAbbreviation, word != canonical {
+            // Dominant frequency: the exact key must outrank corpus
+            // completions of itself (УИХ over уих-тэй style neighbors).
+            add(canonical, cost: 0, frequency: 2_000_000)
+        } else if !abbreviations.isEmpty {
+            for (key, canonical) in abbreviations where key != typed {
+                if key.hasPrefix(typed) {
+                    let missing = Double(key.count - typed.count)
+                    add(canonical, cost: 0.3 * min(missing, 3), frequency: 500)
+                } else if typed.count >= 3, abs(key.count - typed.count) <= 2 {
+                    let cost = EditDistance.weighted(typed, key, cap: suggestMaxCost)
+                    if cost <= suggestMaxCost {
+                        add(canonical, cost: cost, frequency: 500)
+                    }
+                }
+            }
+        }
+
         // Corrections (skip for 1-2 letter words — too ambiguous, like iOS).
         // Candidates arrive frequency-sorted per bucket: once a candidate's
         // best possible score (cost floor 0.3) can't reach the visible slots,
@@ -127,9 +166,12 @@ public struct CorrectionEngine: SuggestionEngine {
         // The bold (autocorrect) candidate: an unknown word always arms the
         // best-scored visible candidate (see suggestMaxCost — display range
         // is the only distance bound). 1-2 letter inputs stay exempt: too
-        // ambiguous to force.
-        let autoWord: String? = (wordIsKnown || typed.count < 3) ? nil
-            : visible.max { $0.score < $1.score }?.word
+        // ambiguous to force — except an exact abbreviation key (уб → УБ),
+        // which is unambiguous at any length.
+        let armable = !wordIsKnown
+            && (typed.count >= 3 || canonicalAbbreviation != nil)
+        let autoWord: String? = armable
+            ? visible.max { $0.score < $1.score }?.word : nil
 
         var result: [Suggestion] = [
             Suggestion(text: word, isAutocorrect: false, isLiteral: true, isQuoted: !wordIsKnown),
