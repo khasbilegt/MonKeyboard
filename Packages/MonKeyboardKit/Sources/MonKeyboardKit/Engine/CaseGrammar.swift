@@ -189,6 +189,127 @@ public enum CaseGrammar {
         return out
     }
 
+    // MARK: - Verb morphology
+
+    /// Candidate (stem, linking vowel) parses for an -х lemma: both the
+    /// consonant parse (явах → яв+а) and the vowel parse (ажиллах →
+    /// ажилла); fleeting vowels reinsert (ухрах → ухар), и-stems yield ь
+    /// (барих → барь).
+    static func verbStems(ofLemma lemma: String) -> [(stem: String, link: Character?)] {
+        guard lemma.hasSuffix("х"), lemma.count >= 3 else { return [] }
+        let body = String(lemma.dropLast())
+        let chars = Array(body)
+        var outs: [(String, Character?)] = []
+        if "аэоөи".contains(chars[chars.count - 1]), chars.count >= 2,
+           !vowels.contains(chars[chars.count - 2]), chars[chars.count - 2] != "й" {
+            let stem = String(chars.dropLast())
+            outs.append((stem, chars[chars.count - 1]))
+            outs.append((body, nil))
+            let stemChars = Array(stem)
+            if stemChars.count >= 3, !vowels.contains(stemChars[stemChars.count - 1]),
+               !vowels.contains(stemChars[stemChars.count - 2]) {
+                outs.append((String(stemChars.dropLast()) + String(v4(stem))
+                             + String(stemChars[stemChars.count - 1]), nil))
+            }
+            if chars[chars.count - 1] == "и" {
+                outs.append((stem + "ь", nil))
+            }
+        } else {
+            outs.append((body, nil))
+        }
+        return outs
+    }
+
+    /// Finite, converb, and imperative/volitional forms on one stem.
+    static func verbFinals(_ stem: String, link: Character?) -> Set<String> {
+        let V = String(v4(stem))
+        let VV = V + V
+        let b = isBack(stem)
+        let endsV = stem.last.map(vowels.contains) ?? false
+        let ya = ["а": "я", "о": "ё", "э": "е", "ө": "е"][V]!
+        let yo = endsV ? ya : (b ? "ъ" + ya : "ь" + ya)
+        let L = link.map(String.init) ?? V
+        var out: Set<String> = [
+            stem + "н" + V,                       // nonpast явна
+            stem + "л" + VV,                      // recent past явлаа
+            stem + "жээ", stem + "чээ",           // evidential past
+            stem + (endsV ? "" : L) + "в",        // past явав/түгэв
+            stem + "в" + V + "л",                 // conditional явбал (в spelling)
+            stem + "ж", stem + "ч",               // imperfective converb
+            stem + VV + "д",                      // perfective converb яваад
+            stem + "н",                           // modal converb
+            stem + "т" + V + "л",                 // terminative явтал
+            stem + "м" + V + "гц",                // immediate явмагц
+            stem + L + "нг" + VV,                 // concomitant явангаа
+            stem + L + "лгүй",                    // negative converb явалгүй
+            stem + "с" + VV + "р",                // progressive явсаар
+            stem + VV + (b ? "рай" : "рэй"),      // polite imperative яваарай
+            stem + yo,                            // voluntative явъя/ажиллая
+            stem + "чих",                         // completive явчих
+            stem + "чихл" + VV,
+            stem + "чихс" + (b ? "а" : "э") + "н",
+            stem + "г",                           // 3rd-person imperative
+            stem + VV + (b ? "сай" : "сэй"),      // optative яваасай
+            stem + "м" + VV + "р",                // desiderative явмаар
+        ]
+        if endsV {                                // plural imperative/voluntative
+            out.formUnion([stem + "цг" + VV, stem + "цг" + VV + ya])
+        } else {
+            out.formUnion([stem + VV + "цг" + VV, stem + VV + "цг" + VV + ya])
+        }
+        return out
+    }
+
+    static func verbParticiples(_ stem: String, link: Character?) -> Set<String> {
+        let V = String(v4(stem))
+        let VV = V + V
+        let L = link.map(String.init) ?? V
+        let endsV = stem.last.map { vowels.contains($0) || $0 == "й" } ?? false
+        return [stem + (endsV ? "" : L) + "х",              // future явах
+                stem + "с" + V + "н",                       // perfect явсан
+                stem + "д" + V + "г", stem + "т" + V + "г", // habitual явдаг
+                stem + (endsV ? "г" + VV : VV),             // imperfective яваа/байгаа
+                stem + "м" + VV + "р"]                      // desiderative явмаар
+    }
+
+    /// Causative/passive/reciprocal stems; bare voice stems double as
+    /// 3rd-person imperatives (ажиллуул).
+    static func verbVoiceStems(_ stem: String, link: Character?)
+        -> [(stem: String, link: Character?)] {
+        let V = String(v4(stem))
+        let b = isBack(stem)
+        let L = link.map(String.init) ?? V
+        let endsV = stem.last.map(vowels.contains) ?? false
+        var outs: [(String, Character?)] = [(stem, link)]
+        outs.append((stem + (b ? "уул" : "үүл"), nil))
+        outs.append((stem + "лг" + V, nil))
+        for suffix in ["гд", "лц", "лд"] {
+            outs.append(((endsV ? stem : stem + L) + suffix, nil))
+        }
+        return outs
+    }
+
+    /// True when `word` is a generated verb form of `lemma`. Layers are
+    /// gated by prefix compatibility so only matching branches expand —
+    /// participles decline through the nominal template (явахдаа,
+    /// явсныг, явдгаараа) and take гүй negation.
+    static func verbForms(ofLemma lemma: String, contain word: String) -> Bool {
+        for (stem0, link0) in verbStems(ofLemma: lemma) {
+            guard word.hasPrefix(String(stem0.dropLast())) else { continue }
+            for (s, lk) in verbVoiceStems(stem0, link: link0) {
+                guard word.hasPrefix(String(s.dropLast())) else { continue }
+                if word == s && s != stem0 { return true }
+                if verbFinals(s, link: lk).contains(word) { return true }
+                for p in verbParticiples(s, link: lk) {
+                    if word == p || word == p + "гүй" { return true }
+                    if word.hasPrefix(String(p.dropLast())),
+                       fullForms(of: p).contains(word) { return true }
+                }
+            }
+        }
+        return false
+    }
+
     /// True when `word` (lowercased, unknown to the dictionary) reads as
     /// dictionary-stem + a generated form (case, plural, reflexive, and
     /// their compositions — suffixes span up to ~10 letters beyond the
@@ -215,6 +336,22 @@ public enum CaseGrammar {
             }
             for lemma in lemmas where lexicon.contains(lemma) {
                 if fullForms(of: lemma).contains(word) { return true }
+            }
+        }
+
+        // Verb path: the dictionary carries -х lemmas (явах), not bare verb
+        // stems (яв) — derive candidate lemmas from each prefix and expand
+        // only the ones that exist. Verb chains run longer than nominal
+        // ones (voice + participle + case + reflexive: явуулсандаа).
+        let shortestVerbStem = max(2, chars.count - 16)
+        for stemLength in stride(from: chars.count - 1, through: shortestVerbStem, by: -1) {
+            let prefix = String(chars[..<stemLength])
+            var lemmaCandidates = ["х", "ах", "эх", "ох", "өх", "их"].map { prefix + $0 }
+            if let last = prefix.last, vowels.contains(last) || last == "й" {
+                lemmaCandidates.append(prefix + "х")
+            }
+            for lemma in Set(lemmaCandidates) where lexicon.contains(lemma) {
+                if verbForms(ofLemma: lemma, contain: word) { return true }
             }
         }
         return false

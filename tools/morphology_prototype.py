@@ -176,6 +176,116 @@ def generate_set(stem):
     return out
 
 
+
+# --- Verb morphology -------------------------------------------------------
+
+def verb_stems(lemma):
+    """Candidate (stem, linking-vowel) parses for an -х lemma. Both the
+    consonant parse (явах → яв+а) and the vowel parse (ажиллах → ажилла)
+    are tried — surface form alone cannot distinguish them. Fleeting
+    vowels reinsert (ухрах → ухар), и-stems yield ь (барих → барь)."""
+    if not lemma.endswith("х") or len(lemma) < 3:
+        return []
+    body = lemma[:-1]
+    outs = []
+    if body[-1] in "аэоөи" and len(body) >= 2 \
+            and body[-2] not in VOWELS and body[-2] != "й":
+        stem = body[:-1]
+        outs.append((stem, body[-1]))
+        outs.append((body, None))
+        if len(stem) >= 3 and stem[-1] not in VOWELS and stem[-2] not in VOWELS:
+            outs.append((stem[:-1] + v4(stem) + stem[-1], None))
+        if body[-1] == "и":
+            outs.append((stem + "ь", None))
+    else:
+        outs.append((body, None))
+    return outs
+
+
+def verb_finals(stem, link):
+    """Finite, converb, and imperative/volitional forms on one stem."""
+    V = v4(stem)
+    VV = V * 2
+    b = back(stem)
+    endsV = stem[-1] in VOWELS
+    ya = {"а": "я", "о": "ё", "э": "е", "ө": "е"}[V]
+    yo = ya if endsV else ("ъ" + ya if b else "ь" + ya)
+    L = link or V
+    out = {
+        stem + "н" + V,                        # nonpast явна
+        stem + "л" + VV,                       # recent past явлаа
+        stem + "жээ", stem + "чээ",            # evidential past
+        stem + ("" if endsV else L) + "в",     # past явав/түгэв
+        stem + "в" + V + "л",                  # conditional явбал (в spelling)
+        stem + "ж", stem + "ч",                # imperfective converb
+        stem + VV + "д",                       # perfective converb яваад
+        stem + "н",                            # modal converb
+        stem + "т" + V + "л",                  # terminative явтал
+        stem + "м" + V + "гц",                 # immediate явмагц
+        stem + L + "нг" + VV,                  # concomitant явангаа
+        stem + L + "лгүй",                     # negative converb явалгүй
+        stem + "с" + VV + "р",                 # progressive явсаар
+        stem + VV + ("рай" if b else "рэй"),   # polite imperative яваарай
+        stem + yo,                             # voluntative явъя/ажиллая
+        stem + "чих",                          # completive явчих
+        stem + "чихл" + VV,
+        stem + "чихс" + ("а" if b else "э") + "н",
+        stem + "г",                            # 3rd-person imperative
+        stem + VV + ("сай" if b else "сэй"),   # optative яваасай
+        stem + "м" + VV + "р",                 # desiderative явмаар
+    }
+    if endsV:                                  # plural imperative/voluntative
+        out |= {stem + "цг" + VV, stem + "цг" + VV + ya}
+    else:
+        out |= {stem + VV + "цг" + VV, stem + VV + "цг" + VV + ya}
+    return out
+
+
+def verb_participles(stem, link):
+    V = v4(stem)
+    VV = V * 2
+    L = link or V
+    endsV = stem[-1] in VOWELS or stem[-1] == "й"
+    return {stem + ("" if endsV else L) + "х",        # future явах
+            stem + "с" + V + "н",                     # perfect явсан
+            stem + "д" + V + "г", stem + "т" + V + "г",  # habitual явдаг
+            stem + (("г" + VV) if endsV else VV),     # imperfective яваа/байгаа
+            stem + "м" + VV + "р"}                    # desiderative явмаар
+
+
+def verb_voice_stems(stem, link):
+    """Causative/passive/reciprocal stems; each takes the full template.
+    Bare voice stems double as 3rd-person imperatives (ажиллуул)."""
+    V = v4(stem)
+    b = back(stem)
+    L = link or V
+    endsV = stem[-1] in VOWELS
+    outs = {stem: link}
+    outs[stem + ("уул" if b else "үүл")] = None
+    outs[stem + "лг" + V] = None
+    for suffix in ("гд", "лц", "лд"):
+        outs[(stem if endsV else stem + L) + suffix] = None
+    return outs
+
+
+def verb_full_set(lemma):
+    """Every accepted verb form of an -х lemma: voice stems × (finals ∪
+    participles), with participles declining through the nominal template
+    (явахдаа, явсныг, явдгаараа) and taking гүй negation."""
+    out = set()
+    for stem0, link0 in verb_stems(lemma):
+        for s, lk in verb_voice_stems(stem0, link0).items():
+            if s != stem0:
+                out.add(s)
+            out |= verb_finals(s, lk)
+            parts = verb_participles(s, lk)
+            out |= parts
+            for p in parts:
+                out.add(p + "гүй")
+                out |= full_set(p)
+    return out
+
+
 def main():
     paradigms = collections.defaultdict(dict)
     khk = Path(__file__).parent / "corpus/tugstugi/khk"
@@ -204,6 +314,22 @@ def main():
                 if fake != gold:
                     fake_total += 1
                     fake_accepted += fake in gen[case]
+
+    vgold = collections.defaultdict(list)
+    with open(khk, encoding="utf-8") as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 3 and p[2].startswith("V"):
+                vgold[p[0].lower()].append(p[1].lower())
+    vhit = vtotal = 0
+    for lemma, forms in vgold.items():
+        gen = verb_full_set(lemma)
+        for form in forms:
+            vtotal += 1
+            vhit += form in gen
+    print(f"verb recall: {vhit}/{vtotal} ({vhit / vtotal:.0%}) "
+          f"(ceiling <100%: UniMorph khk verb rows contain corrupt entries "
+          f"like ухарзна and cross-lemma pairs)")
 
     total = len(paradigms)
     for case in ("GEN", "DAT", "ACC", "ABL", "INS", "COM"):

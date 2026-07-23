@@ -57,6 +57,42 @@ import Testing
                 "\(stem) must not generate \(fake)")
     }
 
+    @Test(arguments: [
+        // Finite, converb, imperative, voice, and participle+case chains.
+        ("явах", "явна"), ("явах", "явлаа"), ("явах", "яваад"), ("явах", "явж"),
+        ("явах", "явсан"), ("явах", "явдаг"), ("явах", "явахдаа"),
+        ("явах", "явсангүй"), ("явах", "явуулж"), ("явах", "явчихлаа"),
+        ("явах", "яваарай"), ("явах", "явмаар"), ("явах", "явъя"),
+        ("түгэх", "түгэв"), ("түгэх", "түгтэл"), ("түгэх", "түгмэгц"),
+        ("ажиллах", "ажилладаг"), ("ажиллах", "ажиллая"),
+        ("ажиллах", "ажиллацгаая"), ("ажиллах", "ажиллуул"),
+        ("өгөх", "өгье"), ("өгөх", "өглөө"),
+    ])
+    func generatesVerbForms(lemma: String, form: String) {
+        #expect(CaseGrammar.verbForms(ofLemma: lemma, contain: form),
+                "\(lemma) should generate \(form)")
+    }
+
+    @Test(arguments: [
+        // Wrong harmony or wrong linking — must not be generated.
+        ("явах", "явнэ"), ("явах", "явлээ"), ("явах", "явдэг"),
+        ("түгэх", "түгав"), ("өгөх", "өгъя"),
+    ])
+    func verbFormsKeepHarmony(lemma: String, fake: String) {
+        #expect(!CaseGrammar.verbForms(ofLemma: lemma, contain: fake),
+                "\(lemma) must not generate \(fake)")
+    }
+
+    @Test func validatesVerbFormsAgainstLexicon() {
+        let lexicon = MemoryLexicon(entries: [("явах", 1000), ("түгэх", 100)])
+        #expect(CaseGrammar.validates("явлаа", lexicon: lexicon))
+        #expect(CaseGrammar.validates("явахдаа", lexicon: lexicon))
+        #expect(CaseGrammar.validates("явуулсан", lexicon: lexicon))
+        #expect(CaseGrammar.validates("түгмэгц", lexicon: lexicon))
+        #expect(!CaseGrammar.validates("явлээ", lexicon: lexicon))
+        #expect(!CaseGrammar.validates("түгмагц", lexicon: lexicon))
+    }
+
     @Test func validatesAgainstLexicon() {
         let lexicon = MemoryLexicon(entries: [
             ("ном", 1000), ("багш", 1000), ("хүүхэд", 1000), ("хасбилэгт", 30),
