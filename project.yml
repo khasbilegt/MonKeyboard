@@ -13,9 +13,13 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    # Personal team for direct device installs; switch to C8F3N5TS8C
-    # (Oneline Technology LLC) for TestFlight/App Store.
-    DEVELOPMENT_TEAM: CGTZ9XF7KN
+    # Oneline Technology LLC for everything (dev installs + TestFlight/App
+    # Store). Signing is via the ASC API key (see tools/*-build.sh) so
+    # headless xcodebuild can provision without an Xcode-logged-in account.
+    # Do NOT revert to the personal team CGTZ9XF7KN: its free provisioning
+    # would re-register com.oneline.mongolian and squat the identifier away
+    # from Oneline (the exact trap that forced this bundle-ID rename).
+    DEVELOPMENT_TEAM: C8F3N5TS8C
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     MARKETING_VERSION: "0.1.0"
@@ -34,7 +38,7 @@ targets:
       - package: MonKeyboardKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.mongolian
         CODE_SIGN_ENTITLEMENTS: App/MonKeyboard.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -54,7 +58,7 @@ targets:
       - target: MonKeyboard
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.mongolian.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: MonKeyboard
 
@@ -79,7 +83,7 @@ targets:
             RequestsOpenAccess: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.monkeyboard.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.oneline.mongolian.keyboard
         CODE_SIGN_ENTITLEMENTS: Keyboard/MonKeyboardKeyboard.entitlements
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1,2"

@@ -13,7 +13,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.oneline.monkeyboard.tip.small",
+      "productID" : "com.oneline.mongolian.tip.small",
       "referenceName" : "Tip — Small",
       "type" : "Consumable"
     },
@@ -28,7 +28,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.oneline.monkeyboard.tip.medium",
+      "productID" : "com.oneline.mongolian.tip.medium",
       "referenceName" : "Tip — Medium",
       "type" : "Consumable"
     },
@@ -43,7 +43,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.oneline.monkeyboard.tip.large",
+      "productID" : "com.oneline.mongolian.tip.large",
       "referenceName" : "Tip — Large",
       "type" : "Consumable"
     }

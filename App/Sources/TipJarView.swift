@@ -9,9 +9,9 @@ struct TipJarView: View {
     @State private var loadFailed = false
 
     private static let productIDs = [
-        "com.oneline.monkeyboard.tip.small",
-        "com.oneline.monkeyboard.tip.medium",
-        "com.oneline.monkeyboard.tip.large",
+        "com.oneline.mongolian.tip.small",
+        "com.oneline.mongolian.tip.medium",
+        "com.oneline.mongolian.tip.large",
     ]
 
     var body: some View {

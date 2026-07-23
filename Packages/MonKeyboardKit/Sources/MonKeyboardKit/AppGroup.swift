@@ -2,7 +2,7 @@ import Foundation
 
 /// Constants shared between the container app and the keyboard extension.
 public enum AppGroup {
-    public static let identifier = "group.com.oneline.monkeyboard"
+    public static let identifier = "group.com.oneline.mongolian"
 
     /// Shared container URL. `nil` in the keyboard extension when the user
     /// has not granted Full Access.

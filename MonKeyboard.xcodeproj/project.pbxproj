@@ -264,16 +264,16 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					5703652753D81A877A090939 = {
-						DevelopmentTeam = CGTZ9XF7KN;
+						DevelopmentTeam = C8F3N5TS8C;
 						ProvisioningStyle = Automatic;
 						TestTargetID = D6021D16BCC4B22674E54401;
 					};
 					D6021D16BCC4B22674E54401 = {
-						DevelopmentTeam = CGTZ9XF7KN;
+						DevelopmentTeam = C8F3N5TS8C;
 						ProvisioningStyle = Automatic;
 					};
 					DEB4E55053E92D5DDAC467BC = {
-						DevelopmentTeam = CGTZ9XF7KN;
+						DevelopmentTeam = C8F3N5TS8C;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -376,7 +376,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -398,7 +398,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -414,7 +414,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -431,7 +431,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MonKeyboard;
@@ -475,7 +475,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = CGTZ9XF7KN;
+				DEVELOPMENT_TEAM = C8F3N5TS8C;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -514,7 +514,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -530,7 +530,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.monkeyboard.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneline.mongolian.uitests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MonKeyboard;
@@ -574,7 +574,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = CGTZ9XF7KN;
+				DEVELOPMENT_TEAM = C8F3N5TS8C;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
