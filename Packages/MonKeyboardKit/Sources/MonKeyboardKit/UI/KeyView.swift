@@ -276,11 +276,21 @@ private final class CalloutView: UIView {
     func configure(text string: String, keySize: CGSize, maxRise: CGFloat, edge: Int, dark: Bool, keyColor: UIColor) {
         let keyWidth = keySize.width
         let balloonWidth = max(keyWidth * 1.55, 52)
-        // The balloon + taper must fit the available rise (the keyboard
-        // cannot draw above its own view) — top row gets a shorter balloon.
-        let taper: CGFloat = 6
-        let balloonHeight: CGFloat = min(50, max(26, maxRise - taper))
-        let height = balloonHeight + taper + keySize.height
+        // `neck` is the balloon→key gap and fixes the overall popup height. The
+        // balloon and the gap share the available rise: on the top row the rise
+        // budget is tiny (a custom keyboard can't draw above its own window), so
+        // both scale down together — a fixed gap would otherwise push the
+        // balloon past the top edge and clip.
+        let idealNeck: CGFloat = 14
+        let balloonCap: CGFloat = 52
+        let rise = min(balloonCap + idealNeck, maxRise)
+        let neck = idealNeck * rise / (balloonCap + idealNeck)
+        let balloonHeight = rise - neck
+        let height = balloonHeight + neck + keySize.height
+        // `waistDrop` lengthens the sloped waist by ending the shoulder this far
+        // *below* the key top (down into the key), without changing the overall
+        // height — the balloon keeps its full rounded-rectangle top.
+        let waistDrop = 18 * rise / (balloonCap + idealNeck)
 
         // edge: -1 left screen edge (flat left), +1 right (flat right).
         let balloonLeftInKey: CGFloat = switch edge {
@@ -296,10 +306,16 @@ private final class CalloutView: UIView {
         let keyRight = keyLeft + keyWidth
         let balloonLeft = balloonLeftInKey - minX
         let balloonRight = balloonLeft + balloonWidth
-        let radius: CGFloat = 14
+        let radius: CGFloat = 13
         let keyRadius: CGFloat = 10.5
-        let neckTop = balloonHeight
-        let neckBottom = balloonHeight + taper
+        // The waist is a symmetric S: it leaves the balloon side and arrives at
+        // the key side with a vertical tangent at both ends, so the join reads
+        // as one continuous sweep with no kink (the funny bulge came from the
+        // old lopsided handles). `handle` is each control point's reach; equal
+        // reach top and bottom keeps the S symmetric.
+        let waistTop = balloonHeight
+        let waistBottom = min(balloonHeight + neck + waistDrop, height - keyRadius)
+        let handle = (waistBottom - waistTop) * 0.5
 
         let path = UIBezierPath()
         path.move(to: CGPoint(x: balloonLeft, y: radius))
@@ -312,11 +328,11 @@ private final class CalloutView: UIView {
             // Flat screen-side: straight down, flush with the key edge.
             path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
         } else {
-            path.addLine(to: CGPoint(x: balloonRight, y: neckTop - radius))
+            path.addLine(to: CGPoint(x: balloonRight, y: waistTop))
             path.addCurve(
-                to: CGPoint(x: keyRight, y: neckBottom),
-                controlPoint1: CGPoint(x: balloonRight, y: neckTop + 2),
-                controlPoint2: CGPoint(x: keyRight, y: neckTop + 4)
+                to: CGPoint(x: keyRight, y: waistBottom),
+                controlPoint1: CGPoint(x: balloonRight, y: waistTop + handle),
+                controlPoint2: CGPoint(x: keyRight, y: waistBottom - handle)
             )
             path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
         }
@@ -329,11 +345,11 @@ private final class CalloutView: UIView {
             // Flat screen-side on the left.
             path.addLine(to: CGPoint(x: balloonLeft, y: radius))
         } else {
-            path.addLine(to: CGPoint(x: keyLeft, y: neckBottom))
+            path.addLine(to: CGPoint(x: keyLeft, y: waistBottom))
             path.addCurve(
-                to: CGPoint(x: balloonLeft, y: neckTop - radius),
-                controlPoint1: CGPoint(x: keyLeft, y: neckTop + 4),
-                controlPoint2: CGPoint(x: balloonLeft, y: neckTop + 2)
+                to: CGPoint(x: balloonLeft, y: waistTop),
+                controlPoint1: CGPoint(x: keyLeft, y: waistBottom - handle),
+                controlPoint2: CGPoint(x: balloonLeft, y: waistTop + handle)
             )
         }
         path.close()
