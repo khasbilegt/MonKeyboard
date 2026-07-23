@@ -303,19 +303,23 @@ private final class CalloutView: UIView {
         let keyWidth = keySize.width
         let balloonWidth = max(keyWidth * 1.55, 52)
         // `balloonCap` is the balloon height where there's room (lower rows);
-        // `neck` is the balloon→key gap. The whole popup shares the available
-        // rise: on the top row the budget is tiny (a custom keyboard can't draw
-        // above its own window), so every vertical measure scales down together
-        // via `scale` to fit — otherwise the balloon clips at the window top.
+        // `neck` is the balloon→key gap. On the tight top row the popup can't
+        // draw above the keyboard window, so balloon + neck must fit `rise`.
+        // Allocate balloon-first: the neck gives up its height (down to
+        // `neckFloor`) before the balloon does, so the balloon keeps room for
+        // the enlarged glyph instead of both shrinking together and crowding
+        // the letter against the balloon's top edge. The waist drops into the
+        // key (which has room), so it needn't compress.
         let idealNeck: CGFloat = 14
         let balloonCap: CGFloat = 40
+        let neckFloor: CGFloat = 3
         let rise = min(balloonCap + idealNeck, maxRise)
-        let scale = rise / (balloonCap + idealNeck)
-        let balloonHeight = balloonCap * scale
-        let neck = idealNeck * scale
-        let waistDrop = 18 * scale
-        // The glyph sits a touch below the balloon's centre.
-        let glyphDrop = 4 * scale
+        let balloonHeight = min(balloonCap, rise - neckFloor)
+        let neck = rise - balloonHeight
+        let waistDrop: CGFloat = 18
+        // The glyph sits a touch below the balloon's centre, scaled with the
+        // balloon so the compressed top row keeps the same proportion.
+        let glyphDrop = 4 * balloonHeight / balloonCap
         let height = balloonHeight + neck + keySize.height
 
         // edge: -1 left screen edge (flat left), +1 right (flat right).
