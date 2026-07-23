@@ -276,21 +276,17 @@ private final class CalloutView: UIView {
     func configure(text string: String, keySize: CGSize, maxRise: CGFloat, edge: Int, dark: Bool, keyColor: UIColor) {
         let keyWidth = keySize.width
         let balloonWidth = max(keyWidth * 1.55, 52)
-        // `neck` is the balloon→key gap and fixes the overall popup height. The
-        // balloon and the gap share the available rise: on the top row the rise
-        // budget is tiny (a custom keyboard can't draw above its own window), so
-        // both scale down together — a fixed gap would otherwise push the
-        // balloon past the top edge and clip.
-        let idealNeck: CGFloat = 14
-        let balloonCap: CGFloat = 52
-        let rise = min(balloonCap + idealNeck, maxRise)
-        let neck = idealNeck * rise / (balloonCap + idealNeck)
-        let balloonHeight = rise - neck
+        // Shorter balloon than the first reshape (was 52) — the popup was too
+        // tall on device. `neck` is the balloon→key gap.
+        let balloonHeight: CGFloat = 44
+        let neck: CGFloat = 14
         let height = balloonHeight + neck + keySize.height
-        // `waistDrop` lengthens the sloped waist by ending the shoulder this far
-        // *below* the key top (down into the key), without changing the overall
-        // height — the balloon keeps its full rounded-rectangle top.
-        let waistDrop = 18 * rise / (balloonCap + idealNeck)
+        // DIAGNOSTIC: top-row clip guard removed on purpose. The popup now draws
+        // at full height on every row (no compression to fit `maxRise`), so the
+        // top row clips against the keyboard's window top — we want to see how
+        // badly it breaks on device before choosing a real fix. `maxRise` is
+        // unused while this is out.
+        let waistDrop: CGFloat = 18
 
         // edge: -1 left screen edge (flat left), +1 right (flat right).
         let balloonLeftInKey: CGFloat = switch edge {
