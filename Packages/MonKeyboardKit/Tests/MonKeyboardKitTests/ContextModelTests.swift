@@ -28,6 +28,20 @@ import Testing
         #expect(contextual == "байна", "after сайн the trigram must win: \(String(describing: contextual))")
     }
 
+    @Test func nextWordPredictionAfterCommittedWord() {
+        let lexicon = MemoryLexicon(entries: [("би", 1000), ("та", 900), ("энэ", 800)])
+        let engine = CorrectionEngine(lexicon: lexicon)
+
+        let after = engine.suggestions(forCurrentWord: "", context: ["сайн"]).map(\.text)
+        #expect(after.contains("байна"), "got \(after)")
+        #expect(after.first == "дурын", "news-corpus bigram order: \(after)")
+
+        // Unknown previous word → static starters, none armed.
+        let fallback = engine.suggestions(forCurrentWord: "", context: ["жждл"])
+        #expect(fallback.map(\.text).allSatisfy { ["би", "та", "энэ"].contains($0) })
+        #expect(!fallback.contains { $0.isAutocorrect })
+    }
+
     @Test func precedingWordsExtraction() {
         #expect(InputController.precedingWords(of: "сайн байна уу") == ["сайн", "байна"])
         #expect(InputController.precedingWords(of: "Тэр явсан. Би") == [])

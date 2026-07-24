@@ -61,6 +61,14 @@ public struct CorrectionEngine: SuggestionEngine {
 
     public func suggestions(forCurrentWord word: String, context: [String]) -> [Suggestion] {
         guard !word.isEmpty else {
+            // Next-word prediction: the previous word's precomputed bigram
+            // successors (owner-requested after seeing the context model —
+            // "after Сайн there's no байна"). Unknown/rare previous words
+            // fall back to the static sentence starters.
+            if let previous = context.last,
+               let successors = NextWords.bundled[previous] {
+                return successors.prefix(3).map { Suggestion(text: $0) }
+            }
             return Self.starterCandidates
                 .compactMap { starter in
                     lexicon.frequency(of: starter).map { (starter, $0) }
