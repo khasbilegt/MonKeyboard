@@ -29,12 +29,22 @@ public struct CorrectionEngine: SuggestionEngine {
     /// reverts the replacement.
     private let suggestMaxCost = 2.2
 
+    /// Context-ranking trigram; nil runs pure unigram ranking (tests, and
+    /// graceful degradation if the resource is missing).
+    private let contextModel: ContextModel?
+    /// ln of the training corpus token count: converts the LM's conditional
+    /// probability onto the same scale as ln(frequency), so LM-scored and
+    /// unigram-scored candidates stay comparable in one ranked list.
+    private static let lnCorpusTokens = log(806_832_999.0)
+
     public init(lexicon: any Lexicon,
                 userLexicon: (any Lexicon)? = nil,
-                abbreviations: [String: String] = Abbreviations.bundled) {
+                abbreviations: [String: String] = Abbreviations.bundled,
+                contextModel: ContextModel? = ContextModel.bundled) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.abbreviations = abbreviations
+        self.contextModel = contextModel
     }
 
     public func contains(_ word: String) -> Bool {
@@ -49,7 +59,7 @@ public struct CorrectionEngine: SuggestionEngine {
         "манай", "одоо", "юу", "маргааш",
     ]
 
-    public func suggestions(forCurrentWord word: String) -> [Suggestion] {
+    public func suggestions(forCurrentWord word: String, context: [String]) -> [Suggestion] {
         guard !word.isEmpty else {
             return Self.starterCandidates
                 .compactMap { starter in
@@ -105,11 +115,25 @@ public struct CorrectionEngine: SuggestionEngine {
         var seen = Set<String>()
         var scored: [Scored] = []
 
+        // With preceding words available, a candidate's base weight is its
+        // conditional probability from the trigram instead of raw frequency
+        // (ln N brings both onto one scale). Candidates outside the LM
+        // vocabulary — uppercase abbreviations, user words, rare tail —
+        // keep the unigram base, so the two coexist in one ranking. The
+        // correction-scan pruning bound below stays frequency-based, which
+        // is slightly unsound for LM-boosted tail candidates; high-traffic
+        // words enter the scan early (buckets are frequency-sorted), so in
+        // practice this only trims candidates that would rank low anyway.
         func add(_ candidate: String, cost: Double, frequency: Int) {
             guard candidate != typed, seen.insert(candidate).inserted else { return }
+            var base = log(Double(max(frequency, 1)))
+            if !context.isEmpty, let model = contextModel,
+               let logProbability = model.score(word: candidate, context: context) {
+                base = logProbability * log(10.0) + Self.lnCorpusTokens
+            }
             scored.append(Scored(
                 word: candidate,
-                score: log(Double(max(frequency, 1))) - alpha * cost
+                score: base - alpha * cost
             ))
         }
 

@@ -31,16 +31,25 @@ public struct Suggestion: Equatable, Sendable {
 /// The keyboard UI is written against this protocol so M1 can proceed with a stub.
 public protocol SuggestionEngine: Sendable {
     /// Candidates for the word currently being composed, best first, max 3.
-    func suggestions(forCurrentWord word: String) -> [Suggestion]
+    /// `context` holds the preceding words of the sentence (oldest first,
+    /// at most a few) for context-aware ranking; empty at sentence start.
+    func suggestions(forCurrentWord word: String, context: [String]) -> [Suggestion]
 
     /// Whether `word` exists in any dictionary (bundled or user).
     func contains(_ word: String) -> Bool
+}
+
+extension SuggestionEngine {
+    /// Context-free convenience, used by tests and callers without a proxy.
+    public func suggestions(forCurrentWord word: String) -> [Suggestion] {
+        suggestions(forCurrentWord: word, context: [])
+    }
 }
 
 /// M0/M1 placeholder engine: no suggestions, everything is a known word.
 public struct NoopSuggestionEngine: SuggestionEngine {
     public init() {}
 
-    public func suggestions(forCurrentWord word: String) -> [Suggestion] { [] }
+    public func suggestions(forCurrentWord word: String, context: [String]) -> [Suggestion] { [] }
     public func contains(_ word: String) -> Bool { true }
 }

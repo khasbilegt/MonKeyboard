@@ -132,9 +132,10 @@ import Testing
         _ = engine.suggestions(forCurrentWord: "байгаа")
 
         let inputs = ["са", "саи", "саин", "байгу", "монголы", "улаанбаата", "хө"]
+        let context = ["сайн", "явж"]  // LM path runs on every candidate
         let start = ContinuousClock.now
         for input in inputs {
-            _ = engine.suggestions(forCurrentWord: input)
+            _ = engine.suggestions(forCurrentWord: input, context: context)
         }
         let elapsed = start.duration(to: .now) / inputs.count
         // Frame budget applies to the shipped (-O) build; debug runs ~10x

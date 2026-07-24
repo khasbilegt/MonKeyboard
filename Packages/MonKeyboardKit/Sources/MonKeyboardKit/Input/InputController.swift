@@ -105,7 +105,8 @@ public final class InputController {
         if let cached = cachedSuggestions, cached.word == currentWord {
             return styledForShift(cached.list)
         }
-        let list = engine.suggestions(forCurrentWord: currentWord)
+        let context = Self.precedingWords(of: proxy.textBeforeCursor ?? "")
+        let list = engine.suggestions(forCurrentWord: currentWord, context: context)
         cachedSuggestions = (currentWord, list)
         return styledForShift(list)
     }
@@ -116,7 +117,8 @@ public final class InputController {
     public func suggestionComputation() -> (word: String, compute: @Sendable () -> [Suggestion]) {
         let engine = self.engine
         let word = currentWord
-        return (word, { engine.suggestions(forCurrentWord: word) })
+        let context = Self.precedingWords(of: proxy.textBeforeCursor ?? "")
+        return (word, { engine.suggestions(forCurrentWord: word, context: context) })
     }
 
     /// Store an asynchronously computed list; ignored if composition moved on.
@@ -359,5 +361,37 @@ public final class InputController {
             word.append(ch)
         }
         return String(word.reversed())
+    }
+
+    /// The words preceding the current composition within the same sentence
+    /// (oldest first, at most two) — the context-ranking trigram's window.
+    /// Sentence-ending punctuation or a newline resets it; the proxy's
+    /// truncated context therefore degrades gracefully to sentence start.
+    static func precedingWords(of context: String) -> [String] {
+        var words: [String] = []
+        var word = ""
+        var sawCurrentWordBoundary = false
+        scan: for ch in context.reversed() {
+            switch ch {
+            case ".", "!", "?", "…", "\n", ":", ";":
+                break scan
+            case let c where wordBreakers.contains(c):
+                if !word.isEmpty {
+                    if sawCurrentWordBoundary {
+                        words.append(String(word.reversed()).lowercased())
+                        if words.count == 2 { break scan }
+                    }
+                    word = ""
+                }
+                sawCurrentWordBoundary = true
+            default:
+                if !sawCurrentWordBoundary { continue }  // still inside current word
+                word.append(ch)
+            }
+        }
+        if !word.isEmpty, sawCurrentWordBoundary, words.count < 2 {
+            words.append(String(word.reversed()).lowercased())
+        }
+        return words.reversed()
     }
 }
