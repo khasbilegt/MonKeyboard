@@ -33,6 +33,25 @@ struct MyWordsView: View {
                     Text("\(model.words.count) үг")
                 }
             }
+
+            // Only appears once something has been banished, so the screen
+            // stays as simple as before for everyone else.
+            if !model.excludedWords.isEmpty {
+                Section {
+                    ForEach(model.excludedWords, id: \.self) { word in
+                        Text(word)
+                    }
+                    .onDelete { indices in
+                        for index in indices {
+                            model.restoreExcludedWord(model.excludedWords[index])
+                        }
+                    }
+                } header: {
+                    Text("Хассан үгс")
+                } footer: {
+                    Text("Гар дээр саналыг удаан дарж хассан үгс. Устгавал дахин санал болгоно.")
+                }
+            }
         }
         .navigationTitle("Миний үгс")
     }

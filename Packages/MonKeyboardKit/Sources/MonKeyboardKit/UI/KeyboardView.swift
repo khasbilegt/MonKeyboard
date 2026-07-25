@@ -40,6 +40,25 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// The user held a suggestion and confirmed removing that word from the
+    /// dictionary. The prompt itself lives in the bar; this fires only on
+    /// confirmation.
+    public var onExcludeWord: ((Suggestion) -> Void)? {
+        didSet {
+            suggestionBar.onPrompt = { [weak self] in
+                guard let self else { return }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 1.0) }
+                self.haptics.prepare()
+            }
+            suggestionBar.onExclude = { [weak self] suggestion in
+                guard let self else { return }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 0.8) }
+                self.onExcludeWord?(suggestion)
+                self.haptics.prepare()
+            }
+        }
+    }
+
     public var appearance: UIKeyboardAppearance = .light {
         didSet {
             guard appearance != oldValue else { return }
@@ -496,12 +515,24 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 final class SuggestionBarView: UIView {
 
     var onTap: ((Suggestion) -> Void)?
+    /// The user confirmed banishing a dictionary word from suggestions.
+    var onExclude: ((Suggestion) -> Void)?
+    /// The confirmation prompt just appeared (host plays haptic/click).
+    var onPrompt: (() -> Void)?
 
     var appearance: UIKeyboardAppearance = .light {
         didSet { restyle() }
     }
 
     private var suggestions: [Suggestion] = []
+
+    /// Non-nil while the bar is asking "remove this word?" — the three slots
+    /// are repurposed as [word] [remove] [cancel]. An in-bar prompt rather
+    /// than a UIAlertController: presenting a modal from a keyboard extension
+    /// is unreliable, and it would steal focus from the text field mid-typing.
+    private var pendingExclusion: Suggestion?
+    private var promptTimeout: Timer?
+    private static let promptLifetime: TimeInterval = 5
 
     /// Tap targets span the full bar column; the visual pill and label are
     /// separate so the pill can be pill-sized while presses stay easy.
@@ -537,8 +568,40 @@ final class SuggestionBarView: UIView {
             button.addTarget(self, action: #selector(pressChanged), for: [
                 .touchDown, .touchUpInside, .touchUpOutside, .touchCancel, .touchDragEnter, .touchDragExit,
             ])
+            let hold = UILongPressGestureRecognizer(
+                target: self, action: #selector(longPressed(_:))
+            )
+            hold.minimumPressDuration = 0.5
+            button.addGestureRecognizer(hold)
             addSubview(button)
         }
+    }
+
+    /// Holding a dictionary candidate offers to remove it. The literal typed
+    /// slot is exempt: it isn't a dictionary entry, and tapping it already
+    /// means "keep my spelling".
+    @objc private func longPressed(_ sender: UILongPressGestureRecognizer) {
+        guard sender.state == .began, pendingExclusion == nil,
+              let index = sender.view?.tag, index < suggestions.count else { return }
+        let suggestion = suggestions[index]
+        guard !suggestion.isLiteral, !suggestion.text.isEmpty else { return }
+        pendingExclusion = suggestion
+        promptTimeout?.invalidate()
+        promptTimeout = Timer.scheduledTimer(
+            withTimeInterval: Self.promptLifetime, repeats: false
+        ) { [weak self] _ in
+            self?.cancelPrompt()
+        }
+        onPrompt?()
+        restyle()
+    }
+
+    private func cancelPrompt() {
+        promptTimeout?.invalidate()
+        promptTimeout = nil
+        guard pendingExclusion != nil else { return }
+        pendingExclusion = nil
+        restyle()
     }
 
     /// Any pressed suggestion lights up with the pill, like the system bar.
@@ -550,14 +613,44 @@ final class SuggestionBarView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    // No deinit cleanup: the timeout is one-shot and captures self weakly, so
+    // it fires harmlessly at most once after the bar goes away. (A nonisolated
+    // deinit cannot touch the non-Sendable Timer under Swift 6 anyway.)
+
     func show(_ suggestions: [Suggestion]) {
         self.suggestions = suggestions
+        // Typing on dismisses a pending prompt — the candidate it referred to
+        // is already gone.
+        promptTimeout?.invalidate()
+        promptTimeout = nil
+        pendingExclusion = nil
         restyle()
+    }
+
+    /// `[“word”] [Хасах] [Болих]` in place of the candidates.
+    private func restyleExclusionPrompt(_ pending: Suggestion, dark: Bool) {
+        let titles = ["\u{201C}\(pending.text)\u{201D}", "Хасах", "Болих"]
+        let pillColor = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
+        for index in 0..<3 {
+            labels[index].text = titles[index]
+            labels[index].textColor = index == 1
+                ? .systemRed
+                : (dark ? .white : .black)
+            pills[index].isHidden = index == 0
+            pills[index].backgroundColor = pillColor
+            buttons[index].isEnabled = true
+            buttons[index].accessibilityLabel = titles[index]
+        }
+        separators.forEach { $0.isHidden = true }
     }
 
     private func restyle() {
         let dark = appearance == .dark
         let textColor: UIColor = dark ? .white : .black
+        if let pending = pendingExclusion {
+            restyleExclusionPrompt(pending, dark: dark)
+            return
+        }
         for index in 0..<3 {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
             var title = suggestion?.text ?? ""
@@ -592,6 +685,12 @@ final class SuggestionBarView: UIView {
     }
 
     @objc private func tapped(_ sender: UIButton) {
+        if let pending = pendingExclusion {
+            let confirmed = sender.tag == 1
+            cancelPrompt()
+            if confirmed { onExclude?(pending) }
+            return
+        }
         guard sender.tag < suggestions.count else { return }
         onTap?(suggestions[sender.tag])
     }

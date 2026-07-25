@@ -28,12 +28,44 @@ final class KeyboardViewController: UIInputViewController {
 
     private let debugLabel = UILabel()
     private var debugLines: [String] = []
+    /// Mirrors of the shared store, kept for the debug overlay and for
+    /// rebuilding the engine. Refreshed in `reloadSharedData`.
+    private var excludedWords: Set<String> = []
+    private var userWordSet: Set<String> = []
+    /// Only touched when the overlay is on, so the mmap stays unopened for
+    /// everyone else.
+    private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
         debugLines.append(line)
         if debugLines.count > 6 { debugLines.removeFirst(debugLines.count - 6) }
         debugLabel.text = debugLines.joined(separator: "\n")
+    }
+
+    /// Dictionary facts for the word being composed and for each candidate
+    /// offered. This is what makes a dictionary-quality report actionable:
+    /// a corpus typo and a rare real word look identical in the bar, but their
+    /// frequencies differ by orders of magnitude (бөйна 30 vs байна 8.6M).
+    private func appendWordDebug(word: String, suggestions: [Suggestion]) {
+        guard !debugLabel.isHidden, !word.isEmpty else { return }
+        let typed = word.lowercased()
+        var flags: [String] = []
+        if excludedWords.contains(typed) { flags.append("EXCL") }
+        if userWordSet.contains(typed) { flags.append("USER") }
+        if !input.engine.contains(typed) { flags.append("UNKNOWN") }
+        appendDebug("«\(typed)» f=\(frequencyText(typed))"
+                    + (flags.isEmpty ? "" : " " + flags.joined(separator: ",")))
+        let candidates = suggestions
+            .filter { !$0.isLiteral }
+            .map { "\($0.text)\($0.isAutocorrect ? "*" : "")=\(frequencyText($0.text.lowercased()))" }
+        if !candidates.isEmpty {
+            appendDebug("→ " + candidates.joined(separator: " "))
+        }
+    }
+
+    private func frequencyText(_ word: String) -> String {
+        debugLexicon.frequency(of: word).map(String.init) ?? "—"
     }
 
     private func configureDebugOverlay(enabled: Bool) {
@@ -94,6 +126,20 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let store = UserStore.shared() else { return }
             store.addWord(word)
             self.reloadSharedData() // engine now knows the word
+        }
+        keyboardView.onExcludeWord = { [weak self] suggestion in
+            guard let self else { return }
+            let word = suggestion.text.lowercased()
+            guard let store = UserStore.shared() else {
+                // No Full Access, no shared container — say so rather than
+                // silently doing nothing.
+                self.appendDebug("EXCLUDE \(word) FAILED: no store")
+                return
+            }
+            store.excludeWord(word)
+            self.reloadSharedData() // engine now filters the word out
+            self.appendDebug("EXCLUDED \(word)")
+            self.refresh()
         }
         keyboardView.onCursorMove = { [weak self] steps in
             self?.input.moveCursor(by: steps)
@@ -180,9 +226,12 @@ final class KeyboardViewController: UIInputViewController {
         configureDebugOverlay(enabled: input.settings.debugOverlay)
         if let store = UserStore.shared() {
             let userWords = store.words().map { (word: $0, frequency: 40_000) }
+            excludedWords = store.excludedWords()
+            userWordSet = Set(userWords.map(\.word))
             input.engine = CorrectionEngine(
                 lexicon: Dictionaries.bundled(),
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords),
+                excludedWords: excludedWords
             )
             input.shortcuts = store.shortcutMap()
         }
@@ -230,6 +279,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, word == self.input.currentWord else { return }
             self.input.acceptComputedSuggestions(list, for: word)
             self.keyboardView.showSuggestions(self.input.suggestions)
+            self.appendWordDebug(word: word, suggestions: self.input.suggestions)
         }
     }
 

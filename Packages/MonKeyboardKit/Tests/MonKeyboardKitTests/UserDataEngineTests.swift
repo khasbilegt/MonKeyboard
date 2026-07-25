@@ -11,6 +11,34 @@ import Testing
         )
     }
 
+    /// Excluding a dictionary word (long-press on the suggestion) must remove
+    /// it from every candidate channel AND stop it counting as known, so
+    /// typing it autocorrects to a real word instead of standing as-is.
+    @Test func excludedWordIsNeitherSuggestedNorKnown() {
+        let excluding = CorrectionEngine(
+            lexicon: MemoryLexicon.bundledSeed(),
+            excludedWords: ["байх"]
+        )
+        #expect(!excluding.contains("байх"))
+        #expect(!excluding.contains("Байх"), "case-insensitive")
+        // Not offered as a completion of a shared prefix…
+        #expect(!excluding.suggestions(forCurrentWord: "бай").map(\.text).contains("байх"))
+        // …nor as a correction of a near miss.
+        #expect(!excluding.suggestions(forCurrentWord: "байг").map(\.text).contains("байх"))
+        // Still reachable for everyone who has not excluded it.
+        let plain = CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        #expect(plain.contains("байх"))
+    }
+
+    @Test func excludingOneWordLeavesOthersRankable() {
+        let excluding = CorrectionEngine(
+            lexicon: MemoryLexicon.bundledSeed(),
+            excludedWords: ["байх"]
+        )
+        let texts = excluding.suggestions(forCurrentWord: "бай").map(\.text)
+        #expect(texts.contains("байна"), "got \(texts)")
+    }
+
     @Test func userWordIsKnownAndNeverAutocorrected() {
         #expect(engine.contains("оюутэлмэн"))
         #expect(engine.contains("Оюутэлмэн"))

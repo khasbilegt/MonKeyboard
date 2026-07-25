@@ -8,6 +8,10 @@ final class AppModel: ObservableObject {
 
     @Published var words: [String] = []
     @Published var shortcuts: [(trigger: String, expansion: String)] = []
+    /// Dictionary words banished from suggestions by holding them in the
+    /// keyboard's suggestion bar. Surfaced here purely so an accidental
+    /// removal can be undone.
+    @Published var excludedWords: [String] = []
 
     init() {
         // UI-test hook: deterministic fixtures instead of typing into fields
@@ -22,6 +26,13 @@ final class AppModel: ObservableObject {
     func refresh() {
         words = store?.words() ?? []
         shortcuts = store?.shortcuts() ?? []
+        excludedWords = (store?.excludedWords()).map { $0.sorted() } ?? []
+    }
+
+    /// Put a banished word back into circulation.
+    func restoreExcludedWord(_ word: String) {
+        store?.unexcludeWord(word)
+        refresh()
     }
 
     func addWord(_ word: String) {

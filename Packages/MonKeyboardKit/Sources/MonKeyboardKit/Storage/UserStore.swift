@@ -43,6 +43,10 @@ public final class UserStore {
             expansion TEXT NOT NULL,
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS excluded_words (
+            word TEXT PRIMARY KEY,
+            created_at REAL NOT NULL
+        );
         """)
     }
 
@@ -80,6 +84,38 @@ public final class UserStore {
 
     public func containsWord(_ word: String) -> Bool {
         !query("SELECT 1 FROM user_words WHERE word = ?", bind: { statement in
+            sqlite3_bind_text(statement, 1, word.lowercased(), -1, Self.transient)
+        }, row: { _ in true }).isEmpty
+    }
+
+    // MARK: - Excluded words
+
+    /// Words the user has banished from suggestions (dictionary typos they got
+    /// tired of seeing). Excluding a word also makes it *unknown*, so typing
+    /// it autocorrects to a real word instead of standing as-is.
+    public func excludedWords() -> Set<String> {
+        Set(query("SELECT word FROM excluded_words") { statement in
+            String(cString: sqlite3_column_text(statement, 0))
+        })
+    }
+
+    public func excludeWord(_ word: String) {
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return }
+        run("INSERT OR REPLACE INTO excluded_words (word, created_at) VALUES (?, ?)") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+            sqlite3_bind_double(statement, 2, Date().timeIntervalSince1970)
+        }
+    }
+
+    public func unexcludeWord(_ word: String) {
+        run("DELETE FROM excluded_words WHERE word = ?") { statement in
+            sqlite3_bind_text(statement, 1, word.lowercased(), -1, Self.transient)
+        }
+    }
+
+    public func isExcluded(_ word: String) -> Bool {
+        !query("SELECT 1 FROM excluded_words WHERE word = ?", bind: { statement in
             sqlite3_bind_text(statement, 1, word.lowercased(), -1, Self.transient)
         }, row: { _ in true }).isEmpty
     }

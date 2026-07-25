@@ -10,3 +10,8 @@ docs/screenshots/*.tmp.png
 tools/corpus/
 tools/words.tsv
 tools/counts.tsv
+# Dictionary-audit intermediates (regenerate with tools/audit_dictionary.py
+# then tools/filter_suspicious.py; ~13 min). The reviewable shortlist
+# tools/review-words.tsv IS checked in — it's the artifact we annotate.
+tools/suspicious-words.tsv
+tools/suspicious-words-checked.tsv

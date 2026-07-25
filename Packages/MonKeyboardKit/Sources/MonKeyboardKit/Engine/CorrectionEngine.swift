@@ -18,6 +18,10 @@ public struct CorrectionEngine: SuggestionEngine {
     /// in any other case autocorrects to the canonical form; typing the
     /// canonical form counts as known.
     private let abbreviations: [String: String]
+    /// Words the user banished from the suggestion bar (dictionary typos).
+    /// They are filtered out of every candidate channel and stop counting as
+    /// known words, so typing one autocorrects instead of standing as-is.
+    private let excludedWords: Set<String>
     /// Cost weight: how many powers of e of frequency one edit is worth.
     private let alpha = 2.4
     /// Corrections above this cost aren't shown at all — and therefore never
@@ -40,15 +44,18 @@ public struct CorrectionEngine: SuggestionEngine {
     public init(lexicon: any Lexicon,
                 userLexicon: (any Lexicon)? = nil,
                 abbreviations: [String: String] = Abbreviations.bundled,
-                contextModel: ContextModel? = ContextModel.bundled) {
+                contextModel: ContextModel? = ContextModel.bundled,
+                excludedWords: Set<String> = []) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.abbreviations = abbreviations
         self.contextModel = contextModel
+        self.excludedWords = excludedWords
     }
 
     public func contains(_ word: String) -> Bool {
-        lexicon.contains(word) || userLexicon?.contains(word) == true
+        guard !excludedWords.contains(word.lowercased()) else { return false }
+        return lexicon.contains(word) || userLexicon?.contains(word) == true
     }
 
     /// Natural sentence starters, ranked by corpus frequency at query time.
@@ -133,7 +140,8 @@ public struct CorrectionEngine: SuggestionEngine {
         // words enter the scan early (buckets are frequency-sorted), so in
         // practice this only trims candidates that would rank low anyway.
         func add(_ candidate: String, cost: Double, frequency: Int) {
-            guard candidate != typed, seen.insert(candidate).inserted else { return }
+            guard candidate != typed, !excludedWords.contains(candidate),
+                  seen.insert(candidate).inserted else { return }
             var base = log(Double(max(frequency, 1)))
             if !context.isEmpty, let model = contextModel,
                let logProbability = model.score(word: candidate, context: context) {
