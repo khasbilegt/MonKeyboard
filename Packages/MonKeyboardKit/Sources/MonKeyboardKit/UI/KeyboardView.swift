@@ -262,7 +262,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// until the finger pulls back — how long text is crossed without
     /// re-dragging. A fraction (not a fixed point count) so the zone scales
     /// with keyboard width — iPad and landscape included.
-    private static let cursorSeekFraction: CGFloat = 0.10
+    private static let cursorSeekFraction: CGFloat = 0.20
+    /// Seek speed ramps continuously the longer the finger is held past the
+    /// threshold, rather than jumping between fixed tiers: starts at
+    /// `cursorSeekBaseSpeed` chars/tick and gains `cursorSeekAcceleration`
+    /// chars/tick for every second held, up to `cursorSeekMaxSpeed`.
+    private static let cursorSeekBaseSpeed: CGFloat = 3
+    private static let cursorSeekAcceleration: CGFloat = 3
+    private static let cursorSeekMaxSpeed: CGFloat = 18
     /// Last seen point plus the fractional step remainder (movement between
     /// emitted steps must accumulate or slow drags lose sub-step motion).
     private var cursorLast = CGPoint.zero
@@ -283,12 +290,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         stopCursorSeek()
         cursorSeekDirection = direction
         onCursorMove?(direction) // first step lands with the finger
-        var ticks = 0
+        let engagedAt = CACurrentMediaTime()
         cursorSeekTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }
-            ticks += 1
-            let chars = ticks > 20 ? 6 : 3 // 3× base speed, accelerating after ~2s
-            self.onCursorMove?(direction * chars)
+            let held = CACurrentMediaTime() - engagedAt
+            let speed = min(
+                Self.cursorSeekBaseSpeed + Self.cursorSeekAcceleration * CGFloat(held),
+                Self.cursorSeekMaxSpeed
+            )
+            self.onCursorMove?(direction * Int(speed.rounded()))
         }
     }
 
