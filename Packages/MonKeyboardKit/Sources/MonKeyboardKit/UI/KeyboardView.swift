@@ -257,10 +257,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Points of finger travel per character step, 1:1 — no amplification,
     /// so movement always tracks the finger predictably.
     private static let cursorCharStride: CGFloat = 9
-    /// Within this distance of either keyboard edge the drag becomes a
-    /// seeker: the cursor keeps stepping in that direction until the finger
-    /// pulls back — how long text is crossed without re-dragging.
-    private static let cursorSeekZone: CGFloat = 20
+    /// Within this fraction of the keyboard's width from either edge the
+    /// drag becomes a seeker: the cursor keeps stepping in that direction
+    /// until the finger pulls back — how long text is crossed without
+    /// re-dragging. A fraction (not a fixed point count) so the zone scales
+    /// with keyboard width — iPad and landscape included.
+    private static let cursorSeekFraction: CGFloat = 0.10
     /// Last seen point plus the fractional step remainder (movement between
     /// emitted steps must accumulate or slow drags lose sub-step motion).
     private var cursorLast = CGPoint.zero
@@ -270,8 +272,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// ±1 inside an edge seek zone, nil in the middle of the keyboard.
     private func cursorSeekDirection(at point: CGPoint) -> Int? {
-        if point.x <= Self.cursorSeekZone { return -1 }
-        if point.x >= bounds.width - Self.cursorSeekZone { return 1 }
+        let zone = bounds.width * Self.cursorSeekFraction
+        if point.x <= zone { return -1 }
+        if point.x >= bounds.width - zone { return 1 }
         return nil
     }
 
@@ -284,7 +287,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         cursorSeekTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }
             ticks += 1
-            let chars = ticks > 20 ? 2 : 1 // accelerate after ~2s, like backspace
+            let chars = ticks > 20 ? 6 : 3 // 3× base speed, accelerating after ~2s
             self.onCursorMove?(direction * chars)
         }
     }
