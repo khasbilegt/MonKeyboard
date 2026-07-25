@@ -315,6 +315,25 @@ def main(paths):
                   f"{removed} lowercase corpus forms excluded")
 
     out_dir = Path(__file__).parent
+
+    # Owner-reviewed typo denylist. Corpus noise that no automatic filter can
+    # safely remove: a rare misspelling and a rare real word are statistically
+    # indistinguishable (real pairs one edit apart sit under ~450x, and
+    # болхоор/болохоор is only 68x), so the last call is a native speaker's.
+    # Candidates come from tools/audit_dictionary.py + tools/filter_suspicious.py
+    # into tools/review-words.tsv; confirmed entries land here.
+    denylist_path = out_dir / "denylist.txt"
+    if denylist_path.exists():
+        denied = set()
+        with open(denylist_path, encoding="utf-8") as f:
+            for line in f:
+                word = line.split("#", 1)[0].strip().lower()
+                if word:
+                    denied.add(word)
+        dropped = sum(1 for w in denied if top.pop(w, None) is not None)
+        print(f"denylist: dropped {dropped:,} of {len(denied):,} listed words "
+              f"({len(denied) - dropped:,} already absent)")
+
     with open(out_dir / "words.tsv", "w", encoding="utf-8") as f:
         for w, c in sorted(top.items(), key=lambda kv: -kv[1]):
             f.write(f"{w}\t{c}\n")
