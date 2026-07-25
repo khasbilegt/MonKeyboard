@@ -135,6 +135,52 @@ def ideal_trace(word: str) -> np.ndarray | None:
     return np.column_stack([xs, ys])
 
 
+def normalize_shape(pts: np.ndarray) -> np.ndarray:
+    """SHARK2's shape channel: translate the centroid to the origin and scale
+    the longer bounding-box side to 1, discarding position and size so only the
+    path's form is compared. Degenerate gestures (every letter on one key)
+    scale to a point.
+    """
+    p = pts - pts.mean(axis=0)
+    span = float((p.max(axis=0) - p.min(axis=0)).max())
+    return p / span if span > 0 else p
+
+
+def identical_grid(words: list[str], traces: np.ndarray) -> dict[str, int]:
+    """Reproduce Kristensson's Table 4.1: how many words share an identical
+    gesture with some other word, under progressively tighter channels.
+
+    Exact identity only, so this is a bucket-and-count rather than the O(n^2)
+    nearest-neighbour scan — traces are rounded to 1e-4 of the normalised span
+    before hashing, which is far below any real key separation.
+    """
+    shape = [normalize_shape(t).round(4).tobytes() for t in traces]
+    location = [t.round(3).tobytes() for t in traces]
+
+    def collisions(keys) -> tuple[int, int]:
+        """(words in a colliding set, number of colliding sets).
+
+        Both are reported because the published figures are quoted
+        inconsistently as "words" in one place and "pairs" in another, and the
+        two differ by roughly 2x. Without the original lexicon this comparison
+        cannot be pinned down, so state which convention is in use.
+        """
+        counts: dict[object, int] = defaultdict(int)
+        for k in keys:
+            counts[k] += 1
+        colliding = [c for c in counts.values() if c >= 2]
+        return sum(colliding), len(colliding)
+
+    return {
+        "shape": collisions(shape),
+        "shape+start": collisions(list(zip(shape, (w[0] for w in words)))),
+        "shape+end": collisions(list(zip(shape, (w[-1] for w in words)))),
+        "shape+both": collisions(
+            [(s, w[0], w[-1]) for s, w in zip(shape, words)]),
+        "location": collisions(location),
+    }
+
+
 def collapse(word: str) -> str:
     """Key sequence with consecutive duplicate keys removed."""
     out = [word[0]]
@@ -216,7 +262,11 @@ def analyse(words: list[str], weights: np.ndarray) -> dict:
         best = int(np.argmin(d))
         nn_dist[i], nn_index[i] = d[best], cand_arr[best]
 
-    identical = nn_dist == 0.0
+    # Tolerance, not exact equality: two mathematically identical traces can
+    # differ in the last bits, because a repeated letter adds a zero-length
+    # segment that shifts the arc-length interpolation. Exact `== 0.0` silently
+    # undercounted the long-vowel collisions this metric exists to find.
+    identical = nn_dist < 1e-9
     repetition = np.zeros(len(words), dtype=bool)
     for i in np.flatnonzero(identical):
         repetition[i] = collapsed[i] == collapsed[nn_index[i]]
@@ -259,6 +309,10 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=40_000,
                     help="lexicon size (40000 matches the paper's baseline)")
     ap.add_argument("--examples", type=int, default=25)
+    ap.add_argument("--table", action="store_true",
+                    help="print only Kristensson's Table 4.1 identical-gesture "
+                         "grid (shape / +start / +end / +both) and exit — "
+                         "cheap, skips the nearest-neighbour scan")
     ap.add_argument("--validate-qwerty", metavar="WORDLIST",
                     help="validation mode: run the paper's English Qwerty "
                          "configuration over a plain (unweighted) word list "
@@ -280,6 +334,28 @@ def main() -> int:
           f"key diagonal {KEY_DIAGONAL:.2f} pt "
           f"({KEY_DIAGONAL / KEY_W:.2f} key widths)")
     print()
+
+    if args.table:
+        traces = np.stack([ideal_trace(w) for w in words])
+        grid = identical_grid(words, traces)
+        n = len(words)
+        lengths = np.array([len(w) for w in words])
+        print("=== Identical-gesture grid (Kristensson Table 4.1) ===")
+        print(f"  lexicon: {n:,} words, mean length {lengths.mean():.2f}")
+        print(f"  {'channel':<12} {'words':>8} {'(pct)':>8} {'sets':>8}")
+        for key in ("shape", "shape+start", "shape+end", "shape+both", "location"):
+            w_count, sets = grid[key]
+            print(f"  {key:<12} {w_count:>8,} {100 * w_count / n:>7.2f}% {sets:>8,}")
+        print()
+        print("  paper, Qwerty over a 20K English lexicon: shape 1,461 /")
+        print("  +start 609 / +end 589 / +both 537 — but those are quoted as")
+        print("  'words' in one place and 'pairs' in another, and the lexicon")
+        print("  is not published, so treat cross-paper comparison as loose.")
+        print()
+        print("  'location' is the unnormalised channel (absolute key positions)")
+        print("  and is what the clarity metric above scores; 'shape' discards")
+        print("  position and size, so it necessarily collides more.")
+        return 0
 
     r = analyse(words, weights)
     n = len(words)

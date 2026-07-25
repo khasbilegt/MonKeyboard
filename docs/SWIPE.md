@@ -13,11 +13,21 @@ made ourselves are in `tools/gesture_clarity.py` (currently untracked).
   2.343 mm, versus 2.390 mm for English QWERTY in the CHI 2015 paper — parity.
   At 100K it degrades 18% to 1.914 mm, which is why the vocabulary is capped.
 * **Long vowels are not the blocker we feared.** Repeated-letter collisions
-  (бол/боол, байна/байнаа) are 4.85 of our 5.91% identical-gesture rate and
-  carry 14.9% of typing frequency mass, but 94% of that mass belongs to the
+  (бол/боол, байна/байнаа) are 4.83 of our 6.89% identical-gesture rate and
+  carry 13.8% of typing frequency mass, but 94% of that mass belongs to the
   more frequent member, so frequency alone decodes it. Irreducible residual is
   ~1% of typed words. Geometry *provably* cannot do better — shape plus both
   endpoints still leaves repetition variants confusable (Kristensson Table 4.1).
+* **The shape channel costs us less than it costs English.** Measured on our
+  layout at a 40K lexicon: shape-only collisions 7.84%, shape plus both
+  endpoints 6.92%, location-only 6.86%. On a length-matched English Qwerty
+  lexicon the shape channel collides 1.37x as often as location; on Mongolian
+  only 1.14x, because our words are much longer (mean 7.8 letters vs 5.7) and
+  long paths keep their shape distinctive under scale normalisation. Practical
+  consequence: constraining shape matches by both endpoints — which is what
+  SHARK2's pruning does anyway — lands at essentially the same ambiguity as the
+  location channel, so the two-channel scorer adds no ambiguity of its own.
+  Reproduce with `tools/gesture_clarity.py --table`.
 * **A neural decoder eventually beats template matching**, by a lot, and more
   so on Cyrillic (FUTO 2026: 85.90% vs 59.31% top-1 on held-out JCUKEN). It
   also fits: 635K params, 2.5 MB fp16, 2.78 ms end-to-end. So SHARK2 is the
@@ -29,11 +39,18 @@ made ourselves are in `tools/gesture_clarity.py` (currently untracked).
 
 No UI work. Both items are tooling and answer questions that change later phases.
 
-1. **Extend `tools/gesture_clarity.py` to the shape channel.** It currently
-   measures only the unnormalized *location* channel. Add the scale- and
-   translation-normalized shape distance so we complete Kristensson's Table 4.1
-   for Mongolian: how many pairs collide under (a) shape only, (b) shape plus
-   both endpoints. Sizes exactly how much work KenLM has to absorb.
+1. ~~**Extend `tools/gesture_clarity.py` to the shape channel.**~~ **DONE** —
+   see the shape-channel bullet above. `--table` prints the Kristensson Table
+   4.1 grid for either layout. Validated against the paper on a length-matched
+   English lexicon: 1,352 words on shape vs its published 1,461, and 458
+   colliding sets on shape+both vs its 537 "pairs" — the two published figures
+   use different conventions (words vs pairs), which the tool now reports
+   separately. Fixed a real bug while doing it: the collision test used exact
+   float equality, which undercounted because a repeated letter adds a
+   zero-length segment that perturbs arc-length interpolation in the last bits.
+   Identical-gesture rate at 40K was 5.91%, corrected to 6.89% (the extra
+   collisions were mostly the geometry class, 1.05% → 2.05%). No conclusion
+   changed.
 2. **Build a trace-replay harness.** Acquire Yandex Cup 2023 NeuroSwipe
    (Cyrillic JCUKEN) and How We Swipe (MIT, `osf.io/sj67f`). Caveats: How We
    Swipe logs carry **no key-center coordinates**, so geometry must be
