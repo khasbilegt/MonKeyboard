@@ -22,6 +22,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onKey: ((Key) -> Void)?
     public var onNextKeyboard: ((UIView) -> Void)?
     public var onCapsLock: (() -> Void)?
+    /// Space-bar cursor mode just engaged — a fresh drag session.
+    public var onCursorModeBegan: (() -> Void)?
     /// Space-bar cursor mode: called with ±character steps.
     public var onCursorMove: ((Int) -> Void)?
     /// Space-bar cursor mode: called with ±line steps (vertical drag).
@@ -339,6 +341,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     self.cursorLineRemainder = 0
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
+                    self.onCursorModeBegan?()
                 }
             case .input where !view.key.alternates.isEmpty:
                 state.timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak state] _ in

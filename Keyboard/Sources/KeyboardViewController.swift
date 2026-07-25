@@ -141,6 +141,9 @@ final class KeyboardViewController: UIInputViewController {
             self.appendDebug("EXCLUDED \(word)")
             self.refresh()
         }
+        keyboardView.onCursorModeBegan = { [weak self] in
+            self?.input.beginCursorSession()
+        }
         keyboardView.onCursorMove = { [weak self] steps in
             self?.input.moveCursor(by: steps)
         }

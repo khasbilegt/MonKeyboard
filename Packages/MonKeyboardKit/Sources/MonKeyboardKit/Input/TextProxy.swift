@@ -10,6 +10,14 @@ public protocol TextProxy: AnyObject {
     func deleteBackward()
     /// Move the insertion point by ±offset characters (space-bar cursor mode).
     func adjustPosition(by offset: Int)
+    /// Runs `block` once preceding moves are reflected in the text context.
+    /// `UITextDocumentProxy` republishes its context asynchronously after
+    /// `adjustTextPosition`; in-memory proxies are always current (default).
+    func whenContextSettles(_ block: @escaping () -> Void)
+}
+
+public extension TextProxy {
+    func whenContextSettles(_ block: @escaping () -> Void) { block() }
 }
 
 /// In-memory proxy with a movable cursor, for unit tests and the Keyboard Lab.

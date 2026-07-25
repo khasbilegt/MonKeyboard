@@ -28,4 +28,11 @@ final class TextDocumentProxyAdapter: TextProxy {
     func adjustPosition(by offset: Int) {
         controller.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
+
+    /// The proxy republishes documentContextBefore/AfterInput asynchronously
+    /// after adjustTextPosition, with no notification tied to it — a short
+    /// main-run-loop delay is the standard read-after-write barrier.
+    func whenContextSettles(_ block: @escaping () -> Void) {
+        Timer.scheduledTimer(withTimeInterval: 0.04, repeats: false) { _ in block() }
+    }
 }
