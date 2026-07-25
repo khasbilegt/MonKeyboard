@@ -10,6 +10,7 @@
 		06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899570808C057071099F70C7 /* SettingsView.swift */; };
 		1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE677672867EC7205A25C3D /* KeyboardViewController.swift */; };
 		1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */; };
+		1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */; };
 		27B8B7EEA3C5497B5B4D6367 /* MyWordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E795A39D54967F42E7392907 /* MyWordsView.swift */; };
 		3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E384226E4087FD9FB55F006B /* TipJarView.swift */; };
 		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
@@ -62,6 +63,7 @@
 /* Begin PBXFileReference section */
 		081F11EAA22681622C7DE97C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		0DE677672867EC7205A25C3D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTrailSettingsView.swift; sourceTree = "<group>"; };
 		2654A9795435565176FD5E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		269C71772EDB4A4A3F249FAC /* MonKeyboardKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MonKeyboardKit; path = Packages/MonKeyboardKit; sourceTree = SOURCE_ROOT; };
 		26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				F28AAF36E4ED5195F4567F04 /* RootView.swift */,
 				899570808C057071099F70C7 /* SettingsView.swift */,
 				F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */,
+				17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */,
 				E384226E4087FD9FB55F006B /* TipJarView.swift */,
 			);
 			path = Sources;
@@ -346,6 +349,7 @@
 				67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */,
 				06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */,
 				D9A0F77D5CDA9CF17D7FB928 /* ShortcutsView.swift in Sources */,
+				1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */,
 				3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

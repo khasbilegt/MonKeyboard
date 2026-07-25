@@ -10,6 +10,9 @@ public struct InputSettings: Equatable, Sendable {
     public var keyHaptics: Bool = true
     /// On-keyboard touch diagnostics overlay (debugging device-only issues).
     public var debugOverlay: Bool = false
+    /// Swipe (word-gesture) typing. Opt-in while the decoder is new: it changes
+    /// what gliding between keys means.
+    public var swipeTyping: Bool = false
 
     public init() {}
 
@@ -20,6 +23,7 @@ public struct InputSettings: Equatable, Sendable {
         public static let keySounds = "settings.keySounds"
         public static let keyHaptics = "settings.keyHaptics"
         public static let debugOverlay = "settings.debugOverlay"
+        public static let swipeTyping = "settings.swipeTyping"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -35,6 +39,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.keySounds, &settings.keySounds)
         flag(Keys.keyHaptics, &settings.keyHaptics)
         flag(Keys.debugOverlay, &settings.debugOverlay)
+        flag(Keys.swipeTyping, &settings.swipeTyping)
         return settings
     }
 }
@@ -88,6 +93,15 @@ public final class InputController {
     public func synchronize() {
         let before = proxy.textBeforeCursor ?? ""
         currentWord = Self.trailingWord(of: before)
+        // The cursor moved or the selection changed under us, so nothing we were
+        // holding about the last word survives: an owed space, a written one, and
+        // a swiped word queued for whole-word deletion all belong to a position
+        // the caret has left. Keeping them let a selection + backspace fire the
+        // gesture's multi-character delete and eat text either side.
+        endGestureAlternatives()
+        pendingSpace = false
+        autoSpaceTrailing = false
+        lastKeyWasSpace = false
         applyAutoShiftIfNeeded(context: before)
         onStateChange?()
     }
@@ -123,7 +137,7 @@ public final class InputController {
 
     /// Store an asynchronously computed list; ignored if composition moved on.
     public func acceptComputedSuggestions(_ list: [Suggestion], for word: String) {
-        guard word == currentWord else { return }
+        guard word == currentWord, !showingGestureAlternatives else { return }
         cachedSuggestions = (word, list)
     }
 
@@ -131,8 +145,14 @@ public final class InputController {
     /// sentence starts capitalizes them, as the system keyboard does).
     private func styledForShift(_ list: [Suggestion]) -> [Suggestion] {
         guard currentWord.isEmpty, shiftState.isUppercased else { return list }
+        // Rebuild the text but carry the flags across: dropping them cost the
+        // gesture preview its middle-column pill at every sentence start, since
+        // that is exactly when auto-shift is engaged.
         return list.map {
-            Suggestion(text: $0.text.prefix(1).uppercased() + $0.text.dropFirst())
+            Suggestion(text: $0.text.prefix(1).uppercased() + $0.text.dropFirst(),
+                       isAutocorrect: $0.isAutocorrect,
+                       isLiteral: $0.isLiteral,
+                       isQuoted: $0.isQuoted)
         }
     }
 
@@ -142,11 +162,39 @@ public final class InputController {
         if action != .backspace {
             lastAutocorrect = nil // handleSpace re-sets it when it corrects
         }
+        // Any key but backspace ends the gesture window: the bar returns to
+        // ordinary suggestions and a later tap must not rewrite an old word.
+        // Backspace is exempt because it *consumes* that state — see
+        // handleBackspace, where it deletes the swiped word whole. Literal input
+        // is exempt too, because resolveAutoSpace needs the state first.
+        if action != .space { lastKeyWasSpace = false }
+        switch action {
+        case .return:
+            // A new line ends the sentence and everything owed with it.
+            endGestureAlternatives()
+            pendingSpace = false
+            autoSpaceTrailing = false
+        case .shift, .switchLayer, .nextKeyboard:
+            // Navigation, not text. Reaching a digit means switching layers
+            // first, and clearing the owed space there is why a digit after a
+            // swipe arrived unspaced while a letter did not.
+            break
+        case .backspace, .input, .space:
+            break // these settle the gesture/space state themselves, below
+        }
         switch action {
         case .input(let text):
+            resolveAutoSpace(before: text)
             insertLetter(text)
         case .space:
-            handleSpace()
+            // A space is already there from accepting a suggestion; don't add a
+            // second one. An owed space is simply paid by this keypress.
+            if autoSpaceTrailing {
+                autoSpaceTrailing = false // the space is already written
+            } else {
+                pendingSpace = false // owed, and this keypress pays it
+                handleSpace()
+            }
         case .backspace:
             handleBackspace()
         case .return:
@@ -180,6 +228,22 @@ public final class InputController {
     /// exactly like tapping a candidate on the system keyboard. Tapping the
     /// literal additionally learns the typed word.
     public func applySuggestion(_ suggestion: Suggestion) {
+        // Correcting a swipe: the word is already committed with its space, so
+        // remove it wholesale rather than deleting the (empty) composition.
+        if showingGestureAlternatives, committedGesture != nil {
+            for _ in 0..<committedGestureLength { proxy.deleteBackward() }
+            let separator = Self.needsLeadingSpace(before: proxy.textBeforeCursor ?? "") ? " " : ""
+            // Accepting a suggestion COMPLETES the word, so unlike a raw swipe
+            // it gets a real trailing space — which is what lets the next
+            // suggestion tap add a second word instead of replacing this one.
+            proxy.insertText(separator + suggestion.text + " ")
+            endGestureAlternatives()
+            currentWord = ""
+            pendingSpace = false
+            autoSpaceTrailing = true
+            onStateChange?()
+            return
+        }
         lastAutocorrect = nil
         if suggestion.isLiteral, suggestion.text.count >= 2,
            !engine.contains(suggestion.text) {
@@ -187,10 +251,155 @@ public final class InputController {
         }
         for _ in 0..<currentWord.count { proxy.deleteBackward() }
         proxy.insertText(suggestion.text + " ")
+        // A fresh word replaced whatever was here, so an older gesture is no
+        // longer the thing backspace should remove.
+        endGestureAlternatives()
+        pendingSpace = false
+        autoSpaceTrailing = true
         currentWord = ""
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
         onStateChange?()
     }
+
+    /// Commit a swiped word: replace whatever is composed, insert the word plus
+    /// its own space (a gesture is a whole word, so the space comes free — one
+    /// of gesture typing's real wins), and hand the runners-up to the bar so a
+    /// wrong first guess is one tap from fixed.
+    ///
+    /// Capitalisation follows the same auto-shift state as typing, so a gesture
+    /// at the start of a sentence is capitalised like a typed word.
+    public func applyGesture(_ candidates: [GestureCandidate]) {
+        guard let best = candidates.first else { return }
+        let cased = shiftState.isUppercased ? best.word.capitalized : best.word
+        // A word the LAST gesture committed is finished text, not a composition
+        // to overwrite. `currentWord` deliberately stays on it so typing can
+        // extend it — but that made every new swipe delete the previous word
+        // before writing its own. Only a *typed* composition gets replaced.
+        if committedGesture != nil {
+            endGestureAlternatives()
+            currentWord = ""
+        }
+        for _ in 0..<currentWord.count { proxy.deleteBackward() }
+        // Space goes IN FRONT, not behind — the system keyboard's convention.
+        // A trailing space would have to be deleted again before a comma or a
+        // full stop, and it makes backspace ambiguous (is it removing the space
+        // or the word?). Leading it means the text always ends on the word.
+        let separator = Self.needsLeadingSpace(before: proxy.textBeforeCursor ?? "") ? " " : ""
+        let inserted = separator + cased
+        proxy.insertText(inserted)
+        // Composition stays on the word, so typing on extends it and the
+        // suggestion cache keys correctly.
+        currentWord = cased
+        lastAutocorrect = nil
+        committedGesture = cased
+        committedGestureLength = inserted.count
+        // No pill on any of these: the word is already written, so a capsule
+        // would read as a pending action waiting to be confirmed. The pill
+        // belongs to the live preview, where it does mean "this is what you get".
+        cachedSuggestions = (cased, candidates.dropFirst().map {
+            Suggestion(text: shiftState.isUppercased ? $0.word.capitalized : $0.word)
+        })
+        showingGestureAlternatives = true
+        // The space is owed, not written: what comes next decides whether it
+        // appears at all (see resolveAutoSpace).
+        pendingSpace = true
+        autoSpaceTrailing = false
+        if shiftState == .shifted { shiftState = .lowercase }
+        onStateChange?()
+    }
+
+    /// Whether a word inserted here needs a space in front: yes unless we are
+    /// at the very start, already after whitespace, or after an opening
+    /// delimiter that hugs the word it introduces.
+    static func needsLeadingSpace(before text: String) -> Bool {
+        guard let last = text.last else { return false }
+        if last.isWhitespace || last.isNewline { return false }
+        return !"([{«“'\"-–—/".contains(last)
+    }
+
+    /// Show what the stroke resolves to *while the finger is still moving*,
+    /// without touching the text. The best guess sits in the middle column so
+    /// the eye has one fixed place to watch.
+    public func previewGesture(_ candidates: [GestureCandidate]) {
+        guard let best = candidates.first else { return }
+        let rest = candidates.dropFirst().map { Suggestion(text: $0.word) }
+        var slots: [Suggestion] = []
+        slots.append(rest.first ?? Suggestion(text: "")) // spacer keeps it centred
+        slots.append(Suggestion(text: best.word, isAutocorrect: true))
+        if rest.count > 1 { slots.append(rest[1]) }
+        // Keyed by the live composition, not "": a swipe can start after some
+        // letters were typed, and a mismatched key makes the getter fall
+        // straight through to the engine and the preview never shows.
+        cachedSuggestions = (currentWord, slots)
+        showingGestureAlternatives = true
+        // Deliberately no onStateChange: that re-renders the whole key grid,
+        // and this fires ~25 times a second with the finger still moving. The
+        // caller pushes `suggestions` straight to the bar instead.
+    }
+
+    /// Drop a live preview when its gesture is abandoned.
+    public func clearGesturePreview() {
+        guard showingGestureAlternatives, committedGesture == nil else { return }
+        endGestureAlternatives()
+        onStateChange?()
+    }
+
+    private func endGestureAlternatives() {
+        showingGestureAlternatives = false
+        committedGesture = nil
+        committedGestureLength = 0
+        cachedSuggestions = nil
+    }
+
+    /// The word the last gesture committed, so tapping an alternative replaces
+    /// it instead of appending after it.
+    private var committedGesture: String?
+    /// Characters the gesture inserted, word plus any leading space, so undoing
+    /// it restores exactly the previous text.
+    private var committedGestureLength = 0
+
+    /// A space is OWED but not yet written. Set when a gesture commits a word:
+    /// the text ends on the word, and what comes next decides. A letter or digit
+    /// gets the space; a comma, full stop or quote attaches directly. This is
+    /// what the system keyboard does, and it is why punctuation after a swipe
+    /// needs no cleanup.
+    private var pendingSpace = false
+
+    /// A space we inserted IS in the text — after accepting a suggestion, which
+    /// completes the word outright. Punctuation typed next removes it again, so
+    /// "байх " + "," reads "байх,".
+    private var autoSpaceTrailing = false
+
+    /// Whether the previous key was the space bar. The double-space-period rule
+    /// needs two space *presses*, which the text alone cannot tell us.
+    private var lastKeyWasSpace = false
+
+    /// Whether `text` should have a space in front of it when one is owed.
+    /// Letters and digits start a new word; punctuation belongs to the last one.
+    static func wantsSpaceBefore(_ text: String) -> Bool {
+        guard let character = text.first else { return false }
+        return character.isLetter || character.isNumber
+    }
+
+    /// Settle a deferred or already-written space against the character about to
+    /// be inserted. Called for every literal input.
+    private func resolveAutoSpace(before text: String) {
+        let wantsSpace = Self.wantsSpaceBefore(text)
+        if pendingSpace {
+            pendingSpace = false
+            if wantsSpace { proxy.insertText(" ") }
+            // Either way the committed word is finished: what follows is either
+            // a new word or punctuation hanging off the old one.
+            currentWord = ""
+            endGestureAlternatives()
+        } else if autoSpaceTrailing {
+            autoSpaceTrailing = false
+            if !wantsSpace { proxy.deleteBackward() }
+        }
+    }
+    /// While set, the bar is showing gesture runners-up and the async engine
+    /// result for the empty composition must not overwrite them.
+    private var showingGestureAlternatives = false
 
     // MARK: - Behaviors
 
@@ -216,6 +425,7 @@ public final class InputController {
             for _ in 0..<typed.count { proxy.deleteBackward() }
             proxy.insertText(expansion + " ")
             lastAutocorrect = (typed: typed, corrected: expansion)
+            lastKeyWasSpace = true
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
             return
@@ -228,11 +438,17 @@ public final class InputController {
             for _ in 0..<typed.count { proxy.deleteBackward() }
             proxy.insertText(correction.text + " ")
             lastAutocorrect = (typed: typed, corrected: correction.text)
+            lastKeyWasSpace = true
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
             return
         }
+        // Two space PRESSES make a full stop — not "the text happens to end with
+        // a space". Testing the text alone meant a single press turned into a
+        // period whenever a space was already there for some other reason:
+        // after deleting a selected word, or after tapping the caret past one.
         if settings.doubleSpacePeriod,
+           lastKeyWasSpace,
            let before = proxy.textBeforeCursor,
            before.hasSuffix(" "),
            before.count >= 2,
@@ -240,14 +456,40 @@ public final class InputController {
            beforeSpace.isLetter || beforeSpace.isNumber {
             proxy.deleteBackward()
             proxy.insertText(". ")
+            lastKeyWasSpace = false // a third press must not cascade
         } else {
             proxy.insertText(" ")
+            lastKeyWasSpace = true
         }
         currentWord = ""
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
     }
 
     private func handleBackspace() {
+        // Deleting invalidates any space owed or auto-written.
+        defer { pendingSpace = false; autoSpaceTrailing = false }
+
+        // A selection is deleted whole by ONE call. Every multi-character path
+        // below would keep deleting past it and eat the surrounding words, which
+        // is exactly what happened when a double-tapped word was backspaced
+        // while a swiped word was still queued for whole-word deletion.
+        if let selected = proxy.selectedText, !selected.isEmpty {
+            endGestureAlternatives()
+            lastAutocorrect = nil
+            proxy.deleteBackward()
+            currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            return
+        }
+        // A swiped word was entered as one unit, so it deletes as one unit:
+        // backspace after a gesture removes the whole word and its space
+        // rather than nibbling a letter off the end.
+        if committedGesture != nil {
+            let length = committedGestureLength
+            endGestureAlternatives()
+            for _ in 0..<length { proxy.deleteBackward() }
+            currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            return
+        }
         // Backspace immediately after an autocorrect reverts to the typed
         // word (removes "corrected " and restores the original).
         if let revert = lastAutocorrect {

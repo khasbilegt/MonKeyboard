@@ -35,6 +35,21 @@ final class KeyboardViewController: UIInputViewController {
     /// Only touched when the overlay is on, so the mmap stays unopened for
     /// everyone else.
     private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
+    /// Built on the first swipe, not at launch: parsing the 40K word list costs
+    /// ~190 ms and users with swipe off must not pay for it. Dropped whenever
+    /// personal or removed words change, so a word taught to the keyboard is
+    /// swipeable immediately and a banished one cannot return via a gesture.
+    /// The parse itself is cached inside GestureDecoder, so rebuilding is cheap.
+    private var gestureDecoderCache: GestureDecoder?
+
+    private var gestureDecoder: GestureDecoder? {
+        if let cached = gestureDecoderCache { return cached }
+        let decoder = GestureDecoder.bundled(
+            extraWords: Array(userWordSet), excluding: excludedWords
+        )
+        gestureDecoderCache = decoder
+        return decoder
+    }
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
@@ -141,6 +156,36 @@ final class KeyboardViewController: UIInputViewController {
             self.appendDebug("EXCLUDED \(word)")
             self.refresh()
         }
+        keyboardView.onGesture = { [weak self] stroke in
+            guard let self else { return false }
+            guard let decoder = self.gestureDecoder else {
+                self.appendDebug("SWIPE: no decoder")
+                return false
+            }
+            let started = CACurrentMediaTime()
+            // Four, so three alternatives remain after the best one is
+            // committed — the bar has three columns to fill.
+            let candidates = decoder.decode(stroke, limit: 4)
+            let elapsed = (CACurrentMediaTime() - started) * 1000
+            guard !candidates.isEmpty else {
+                self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
+                return false
+            }
+            self.appendDebug(String(format: "SWIPE %.1fms → ", elapsed)
+                             + candidates.map(\.word).joined(separator: " "))
+            self.input.applyGesture(candidates)
+            return true
+        }
+        keyboardView.onGesturePreview = { [weak self] stroke in
+            guard let self, let decoder = self.gestureDecoder else { return }
+            self.input.previewGesture(decoder.decode(stroke, limit: 3))
+            // Bar only — see previewGesture: a full refresh would re-render
+            // every key mid-stroke.
+            self.keyboardView.showSuggestions(self.input.suggestions)
+        }
+        keyboardView.onGestureAborted = { [weak self] in
+            self?.input.clearGesturePreview()
+        }
         keyboardView.onCursorMove = { [weak self] steps in
             self?.input.moveCursor(by: steps)
         }
@@ -220,11 +265,24 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
+        keyboardView.swipeTypingEnabled = input.settings.swipeTyping
+        SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
+        keyboardView.swipeTrailStyle = SwipeTrailStyle.load(from: AppGroup.sharedDefaults)
         configureDebugOverlay(enabled: input.settings.debugOverlay)
         if let store = UserStore.shared() {
-            let userWords = store.words().map { (word: $0, frequency: 40_000) }
-            excludedWords = store.excludedWords()
-            userWordSet = Set(userWords.map(\.word))
+            let userWords = store.words().map {
+                (word: $0, frequency: GestureDecoder.userWordFrequency)
+            }
+            let newExcluded = store.excludedWords()
+            let newUserWords = Set(userWords.map(\.word))
+            // Only rebuild when the word lists actually moved: reloadSharedData
+            // runs on every appearance, and rebuilding the gesture index on each
+            // one would be pure waste.
+            if newExcluded != excludedWords || newUserWords != userWordSet {
+                gestureDecoderCache = nil
+            }
+            excludedWords = newExcluded
+            userWordSet = newUserWords
             input.engine = CorrectionEngine(
                 lexicon: Dictionaries.bundled(),
                 userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords),
@@ -237,6 +295,15 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         updateHeight(forWidth: size.width)
+    }
+
+    /// The caret moved or a selection changed (a tap elsewhere, a double-tap on
+    /// a word). Everything the controller held about the previous word — an owed
+    /// space, a swiped word queued for whole-word deletion — refers to a place
+    /// the caret has left, so re-derive from the document instead.
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        input.synchronize()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {

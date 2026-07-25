@@ -16,6 +16,8 @@ struct SettingsView: View {
     private var keyHaptics = true
     @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
     private var debugOverlay = false
+    @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
+    private var swipeTyping = false
 
     var body: some View {
         List {
@@ -31,6 +33,22 @@ struct SettingsView: View {
                 Text("Дуу ба чичиргээ")
             } footer: {
                 Text("Чичиргээ ажиллахад Full Access шаардлагатай.")
+            }
+            Section {
+                Toggle("Чирж бичих", isOn: $swipeTyping)
+                if swipeTyping {
+                    NavigationLink {
+                        SwipeTrailSettingsView()
+                    } label: {
+                        Label("Чирэлтийн зураас", systemImage: "scribble.variable")
+                    }
+                }
+            } header: {
+                Text("Туршилт")
+            } footer: {
+                Text("Товчлуурууд дээр хуруугаа чирээд үг бичнэ. Шинэ тул "
+                     + "анхдагчаар унтраалттай — асаавал товчлуур хооронд "
+                     + "чирэх нь үг болж хувирна.")
             }
             Section {
                 Toggle("Мэдрэгчийн оношилгоо", isOn: $debugOverlay)

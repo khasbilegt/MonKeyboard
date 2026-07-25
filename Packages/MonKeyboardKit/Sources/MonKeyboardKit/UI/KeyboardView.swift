@@ -26,6 +26,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onCursorMove: ((Int) -> Void)?
     /// Diagnostics: one line per touch event when the overlay is enabled.
     public var onTouchDebug: ((String) -> Void)?
+    /// A completed word gesture. Fires instead of `onKey` — an armed swipe
+    /// types nothing on its own. Returns whether a word was actually committed,
+    /// so the commit haptic only fires when something landed.
+    public var onGesture: ((GestureStroke) -> Bool)?
+    /// The stroke so far, while the finger is still down, so the bar can show
+    /// the word the gesture currently resolves to. Throttled.
+    public var onGesturePreview: ((GestureStroke) -> Void)?
+    /// An armed gesture was abandoned; drop any preview.
+    public var onGestureAborted: (() -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
         didSet {
             suggestionBar.onTap = { [weak self] suggestion in
@@ -244,6 +253,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         var timer: Timer?
         let startedAt = CACurrentMediaTime()
 
+        /// Recorded from the first letter-key touch onward, so a stroke that
+        /// only *becomes* a swipe still has its opening moves.
+        var path: [CGPoint] = []
+        /// Set once travel passes the arming threshold; from then on the touch
+        /// types nothing and resolves as a gesture on lift.
+        var inSwipeMode = false
+
         init(view: KeyView) {
             self.view = view
         }
@@ -308,6 +324,85 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         cursorSeekDirection = 0
     }
 
+    // MARK: Swipe (gesture) typing
+
+    /// Off unless the user opts in — the decoder is new and this changes what
+    /// gliding between keys means.
+    public var swipeTypingEnabled = false
+
+    /// Trail appearance, tunable from Settings while the look is being settled.
+    public var swipeTrailStyle = SwipeTrailStyle() {
+        didSet { swipeTrail.style = swipeTrailStyle }
+    }
+
+    /// Travel, in key widths, before a glide is treated as a word gesture.
+    /// Below this a drag stays an ordinary key press with a glide, which is how
+    /// the keyboard has always behaved (and how the system keyboard behaves).
+    private static let swipeArmDistance: CGFloat = 1.1
+
+    private let swipeTrail = SwipeTrailView()
+
+    /// Base-layer letter centres, keyed by character — the geometry the decoder
+    /// scores against. Taken from the laid-out key views so it always matches
+    /// what is on screen.
+    private func letterKeyCenters() -> [Character: CGPoint] {
+        var centers: [Character: CGPoint] = [:]
+        for row in keyViews {
+            for view in row {
+                guard case .input(let text) = view.key.action,
+                      let character = text.lowercased().first,
+                      text.count == 1 else { continue }
+                centers[character] = CGPoint(x: view.frame.midX, y: view.frame.midY)
+            }
+        }
+        return centers
+    }
+
+    /// Attach the trail over the keys and match it to the current appearance.
+    private func prepareSwipeTrail() {
+        if swipeTrail.superview == nil {
+            addSubview(swipeTrail)
+        }
+        bringSubviewToFront(swipeTrail)
+        swipeTrail.frame = bounds
+        swipeTrail.color = appearance == .dark ? .white : .black
+    }
+
+    private func extendSwipeTrail(to point: CGPoint) {
+        prepareSwipeTrail()
+        swipeTrail.append(point)
+    }
+
+    private func fadeSwipeTrail() {
+        swipeTrail.finish()
+    }
+
+    /// Live preview cadence. Decoding costs ~1 ms, but rebuilding the stroke
+    /// every touch event is pointless work at 120 Hz.
+    private static let swipePreviewInterval: CFTimeInterval = 0.04
+    private var lastSwipePreview: CFTimeInterval = 0
+
+    /// Package the stroke so far for the decoder, in this view's coordinates.
+    private func gestureStroke(_ path: [CGPoint]) -> GestureStroke {
+        let metrics = KeyboardMetrics.forWidth(bounds.width)
+        return GestureStroke(
+            points: path,
+            keyCenters: letterKeyCenters(),
+            keyWidth: (bounds.width - 2 * metrics.horizontalInset) / 12,
+            keyHeight: metrics.rowHeight
+        )
+    }
+
+    /// True once the touch has travelled far enough to be a word gesture.
+    private func shouldArmSwipe(_ state: ActiveTouch) -> Bool {
+        guard swipeTypingEnabled, !state.inSwipeMode, !state.inCursorMode,
+              !state.alternateEngaged, state.path.count >= 2,
+              activeTouches.count == 1 else { return false }
+        let metrics = KeyboardMetrics.forWidth(bounds.width)
+        let unit = (bounds.width - 2 * metrics.horizontalInset) / 12
+        return GestureDecoder.pathLength(state.path) > unit * Self.swipeArmDistance
+    }
+
     /// Tiles are contiguous, so containment decides ownership — critical
     /// for wide keys: a point at the space bar's edge is *inside* the space
     /// tile even though the narrow neighbor's center is closer. Nearest-key
@@ -352,6 +447,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             guard let view = resolved else { continue }
 
             let state = ActiveTouch(view: view)
+            // Only letter keys on the LETTER layer can open a word gesture: the
+            // number and symbol layers have no words to decode, and dragging
+            // across them must stay an ordinary glide. Space owns the cursor
+            // drag, and the modifiers have their own meanings.
+            if swipeTypingEnabled, currentLayer == .letters,
+               case .input = view.key.action {
+                state.path = [point]
+            }
             activeTouches[touch] = state
             press(view)
 
@@ -406,6 +509,36 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Long-press alternate locks onto its key.
             if state.alternateEngaged { continue }
 
+            if !state.path.isEmpty {
+                state.path.append(point)
+                if shouldArmSwipe(state) {
+                    state.inSwipeMode = true
+                    // The pending long-press alternate must not fire mid-swipe.
+                    state.timer?.invalidate()
+                    state.timer = nil
+                    state.view?.setPressed(false)
+                    if playsHaptics { haptics.impactOccurred(intensity: 0.5) }
+                    onTouchDebug?("KB swipe armed")
+                    // Start clean (a previous trail may still be fading) and
+                    // lay down the travel that armed this one, so the trail
+                    // does not appear to begin mid-stroke.
+                    prepareSwipeTrail()
+                    swipeTrail.prime(state.path, since: state.startedAt)
+                }
+                if state.inSwipeMode {
+                    extendSwipeTrail(to: point)
+                    // Keys must not light up under a travelling swipe.
+                    state.view?.setPressed(false)
+                    state.view = keyView(at: point)
+                    let now = CACurrentMediaTime()
+                    if now - lastSwipePreview >= Self.swipePreviewInterval {
+                        lastSwipePreview = now
+                        onGesturePreview?(gestureStroke(state.path))
+                    }
+                    continue
+                }
+            }
+
             let newView = keyView(at: point)
             guard newView !== state.view else { continue }
 
@@ -435,6 +568,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.inCursorMode {
                 stopCursorSeek()
                 setCursorMode(false)
+            }
+            // An armed swipe resolves as a word and types no key.
+            if state.inSwipeMode {
+                fadeSwipeTrail()
+                let committed = onGesture?(gestureStroke(state.path)) ?? false
+                // Confirm the word landed. Stronger than the arming tap, since
+                // this is the event that actually changed the text — and with a
+                // gesture there is no key-press click to stand in for it.
+                if committed, playsHaptics {
+                    haptics.impactOccurred(intensity: 1.0)
+                    haptics.prepare()
+                }
+                continue
             }
             guard let view = state.view, !state.inCursorMode else { continue }
 
@@ -476,6 +622,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.inCursorMode {
                 stopCursorSeek()
                 setCursorMode(false)
+                continue
+            }
+            // A cancelled swipe is discarded, never committed as a key: the
+            // tap-recovery below would otherwise type the letter the finger
+            // happened to stop on.
+            if state.inSwipeMode {
+                fadeSwipeTrail()
+                onGestureAborted?()
                 continue
             }
             // System recognizers sometimes cancel (rather than end) genuine
@@ -705,7 +859,10 @@ final class SuggestionBarView: UIView {
                 pills[index].isHidden = suggestion?.isAutocorrect != true
                 pills[index].backgroundColor = pillColor
             }
-            buttons[index].isEnabled = suggestion != nil
+            // A blank slot is a spacer, not a target: gesture previews put the
+            // live word in the middle column and pad the sides when there are
+            // fewer than three candidates.
+            buttons[index].isEnabled = !(suggestion?.text.isEmpty ?? true)
             buttons[index].accessibilityLabel = suggestion?.text
         }
         for (index, separator) in separators.enumerated() {

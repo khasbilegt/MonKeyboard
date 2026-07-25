@@ -13,6 +13,10 @@ final class TextDocumentProxyAdapter: TextProxy {
         controller.textDocumentProxy.documentContextBeforeInput
     }
 
+    var selectedText: String? {
+        controller.textDocumentProxy.selectedText
+    }
+
     func insertText(_ text: String) {
         controller.textDocumentProxy.insertText(text)
     }

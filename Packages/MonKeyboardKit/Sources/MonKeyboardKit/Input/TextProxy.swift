@@ -4,6 +4,11 @@ import Foundation
 /// and the keyboard view can run inside the app's Keyboard Lab screen.
 public protocol TextProxy: AnyObject {
     var textBeforeCursor: String? { get }
+    /// The current selection, if any. Nil or empty means a plain caret.
+    /// Anything that deletes more than one character must check this first: with
+    /// a selection, a single `deleteBackward` already removes the whole thing, so
+    /// a second call starts eating the surrounding text.
+    var selectedText: String? { get }
     func insertText(_ text: String)
     func deleteBackward()
     /// Move the insertion point by ±offset characters (space-bar cursor mode).
@@ -21,12 +26,38 @@ public final class BufferTextProxy: TextProxy {
 
     public var textBeforeCursor: String? { String(characters.prefix(cursor)) }
 
+    /// Selected range, for exercising selection-sensitive paths in tests. A
+    /// non-empty selection is deleted whole by one `deleteBackward`, matching
+    /// `UITextDocumentProxy`.
+    public var selection: Range<Int>?
+
+    public var selectedText: String? {
+        guard let selection, !selection.isEmpty,
+              selection.upperBound <= characters.count else { return nil }
+        return String(characters[selection])
+    }
+
+    /// Select `word`'s last occurrence, as a double-tap would.
+    public func select(_ word: String) {
+        guard let range = buffer.range(of: word, options: .backwards) else { return }
+        let start = buffer.distance(from: buffer.startIndex, to: range.lowerBound)
+        selection = start..<(start + word.count)
+        cursor = start + word.count
+    }
+
     public func insertText(_ text: String) {
         characters.insert(contentsOf: text, at: cursor)
         cursor += text.count
     }
 
     public func deleteBackward() {
+        // A selection is removed whole by a single call, as UIKit does.
+        if let selection, !selection.isEmpty, selection.upperBound <= characters.count {
+            characters.removeSubrange(selection)
+            cursor = selection.lowerBound
+            self.selection = nil
+            return
+        }
         guard cursor > 0 else { return }
         characters.remove(at: cursor - 1)
         cursor -= 1

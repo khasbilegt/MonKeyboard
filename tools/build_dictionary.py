@@ -33,6 +33,8 @@ MIN_FREQ = 3
 MIN_LEN = 2
 MAX_LEN = 24
 MAX_WORDS = 500_000
+# Vocabulary size for gesture (swipe) decoding — see the note at the write site.
+SWIPE_WORDS = 40_000
 
 # Pairs users habitually mistype; corpus text contains these typos too, and a
 # typo present in the dictionary can never be autocorrected.
@@ -337,6 +339,21 @@ def main(paths):
     with open(out_dir / "words.tsv", "w", encoding="utf-8") as f:
         for w, c in sorted(top.items(), key=lambda kv: -kv[1]):
             f.write(f"{w}\t{c}\n")
+
+    # Swipe vocabulary: the most frequent slice only, shipped separately
+    # because gesture decoding must NOT see the agglutinative tail. Measured on
+    # this layout (docs/SWIPE.md): going 40K → 100K costs 18% of gesture
+    # clarity and more than doubles the candidates scored per stroke, while the
+    # tail forms swipe badly anyway. Coverage for the tail comes from offering
+    # inflected siblings of the matched stem, not from swiping them directly.
+    ranked = sorted(top.items(), key=lambda kv: -kv[1])[:SWIPE_WORDS]
+    swipe_path = (out_dir.parent / "Packages/MonKeyboardKit/Sources"
+                  "/MonKeyboardKit/Resources/swipe-words.tsv")
+    with open(swipe_path, "w", encoding="utf-8") as f:
+        for w, c in ranked:
+            f.write(f"{w}\t{c}\n")
+    print(f"wrote swipe-words.tsv: {len(ranked):,} words "
+          f"({swipe_path.stat().st_size / 1e6:.1f} MB)")
 
     # Encode MKD1 (sort by UTF-8 bytes to match Swift's binary search).
     entries = sorted(top.items(), key=lambda kv: kv[0].encode("utf-8"))

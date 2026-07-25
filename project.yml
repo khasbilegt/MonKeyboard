@@ -76,6 +76,11 @@ targets:
       path: Keyboard/Info.plist
       properties:
         CFBundleDisplayName: MonKeyboard
+        # Declared here on purpose: without them `xcodegen generate` rewrites
+        # Keyboard/Info.plist with hardcoded "1.0"/"1", shipping the extension
+        # version-mismatched against the app — an automatic App Store reject.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
