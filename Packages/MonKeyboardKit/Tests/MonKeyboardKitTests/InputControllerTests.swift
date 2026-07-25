@@ -174,62 +174,34 @@ import Testing
     }
 }
 
-@Suite struct VerticalCursorTests {
+@Suite struct CursorMoveTests {
 
-    /// Offset for moving `lines` from a cursor placed at `|` in the text.
-    private func offset(_ text: String, lines: Int) -> Int {
-        let parts = text.split(separator: "|", omittingEmptySubsequences: false)
-        return InputController.verticalMoveOffset(
-            before: String(parts[0]), after: String(parts[1]), lines: lines
-        )
-    }
-
-    @Test func upPreservesColumn() {
-        #expect(offset("абвг\nдеж|з", lines: -1) == -5) // col 3 → col 3
-    }
-
-    @Test func upClampsToShorterLine() {
-        #expect(offset("аб\nвгде|ж", lines: -1) == -5) // col 4 → col 2 (line end)
-    }
-
-    @Test func downPreservesColumn() {
-        #expect(offset("аб|вг\nдежзий", lines: 1) == 5) // col 2 → col 2
-    }
-
-    @Test func downClampsToShorterLine() {
-        #expect(offset("абвгд|е\nжз", lines: 1) == 4) // col 5 → col 2 (line end)
-    }
-
-    @Test func multipleLinesInOneStep() {
-        #expect(offset("аб\nвг\nде|ж", lines: -2) == -6) // two lines up, col 2
-        #expect(offset("а|б\nвг\nдеж", lines: 2) == 6)   // two lines down, col 1
-    }
-
-    @Test func firstLineClampsToStart() {
-        #expect(offset("абв|г", lines: -1) == -3)
-        #expect(offset("абв\nде|ж", lines: -5) == -6) // overshoot → doc start
-    }
-
-    @Test func lastLineClampsToEnd() {
-        #expect(offset("аб|вг", lines: 1) == 2)
-        #expect(offset("а|б\nвгд", lines: 5) == 5) // overshoot → context end
-    }
-
-    @Test func emptyTargetLine() {
-        #expect(offset("абв\n\nде|ж", lines: -1) == -3) // up into empty line
-        #expect(offset("аб|в\n\nгд", lines: 1) == 2)    // down into empty line
-    }
-
-    @Test func zeroLinesIsNoop() {
-        #expect(offset("аб|в", lines: 0) == 0)
-    }
-
-    @Test func moveCursorLinesDrivesProxy() {
+    @Test func moveAdjustsInsertionPoint() {
         let proxy = BufferTextProxy()
-        proxy.insertText("абв\nгде")
+        proxy.insertText("абвг")
         let c = InputController(proxy: proxy)
-        c.moveCursor(lines: -1) // from end of line 2 (col 3) to end of line 1
-        proxy.insertText("х")
-        #expect(proxy.buffer == "абвх\nгде")
+        c.moveCursor(by: -2)
+        proxy.insertText("|")
+        #expect(proxy.buffer == "аб|вг")
+    }
+
+    @Test func moveClampsAtDocumentEdges() {
+        let proxy = BufferTextProxy()
+        proxy.insertText("аб")
+        let c = InputController(proxy: proxy)
+        c.moveCursor(by: -10)
+        proxy.insertText("|")
+        c.moveCursor(by: 10)
+        proxy.insertText("|")
+        #expect(proxy.buffer == "|аб|")
+    }
+
+    /// Moving re-derives composition state at the new position.
+    @Test func moveResynchronizesCurrentWord() {
+        let proxy = BufferTextProxy()
+        proxy.insertText("сайн уу")
+        let c = InputController(proxy: proxy)
+        c.moveCursor(by: -3)
+        #expect(c.currentWord == "сайн")
     }
 }

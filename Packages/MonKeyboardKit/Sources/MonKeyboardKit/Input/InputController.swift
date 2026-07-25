@@ -176,21 +176,6 @@ public final class InputController {
         synchronize()
     }
 
-    /// Space-bar cursor mode, vertical: move the insertion point by whole
-    /// lines, keeping the column where the target line allows (system
-    /// trackpad behavior). Works on the newlines visible in the document
-    /// context — soft-wrapped visual lines are invisible to extensions.
-    public func moveCursor(lines: Int) {
-        lastAutocorrect = nil
-        let offset = Self.verticalMoveOffset(
-            before: proxy.textBeforeCursor ?? "",
-            after: proxy.textAfterCursor ?? "",
-            lines: lines
-        )
-        if offset != 0 { proxy.adjustPosition(by: offset) }
-        synchronize()
-    }
-
     /// Suggestion-bar tap: replace the current word and append a space,
     /// exactly like tapping a candidate on the system keyboard. Tapping the
     /// literal additionally learns the typed word.
@@ -305,53 +290,6 @@ public final class InputController {
         if last == "\n" { return true }
         // Terminator must be followed by at least one space to count.
         return sentenceTerminators.contains(last) && context.hasSuffix(" ")
-    }
-
-    /// Character offset that moves the cursor `lines` lines up (negative) or
-    /// down (positive), preserving the starting column where the target line
-    /// is long enough. Hitting the first/last visible line clamps to its
-    /// start/end (the system's behavior at document edges). Pure so the
-    /// whole gesture step computes from one context snapshot — the real
-    /// proxy's context updates lag adjustPosition, so per-line re-reads
-    /// would act on stale text.
-    static func verticalMoveOffset(before: String, after: String, lines: Int) -> Int {
-        guard lines != 0 else { return 0 }
-        let chars = Array(before + after)
-        let start = before.count
-        var index = start
-
-        var lineStart = index
-        while lineStart > 0, chars[lineStart - 1] != "\n" { lineStart -= 1 }
-        let column = index - lineStart
-
-        func lineEnd(from position: Int) -> Int {
-            var end = position
-            while end < chars.count, chars[end] != "\n" { end += 1 }
-            return end
-        }
-
-        for _ in 0..<abs(lines) {
-            if lines < 0 {
-                if lineStart == 0 { // first visible line: clamp to its start
-                    index = 0
-                    break
-                }
-                var previousStart = lineStart - 1
-                while previousStart > 0, chars[previousStart - 1] != "\n" { previousStart -= 1 }
-                index = min(previousStart + column, lineStart - 1)
-                lineStart = previousStart
-            } else {
-                let end = lineEnd(from: index)
-                if end == chars.count { // last visible line: clamp to its end
-                    index = end
-                    break
-                }
-                let nextStart = end + 1
-                index = min(nextStart + column, lineEnd(from: nextStart))
-                lineStart = nextStart
-            }
-        }
-        return index - start
     }
 
     static func trailingWord(of context: String) -> String {

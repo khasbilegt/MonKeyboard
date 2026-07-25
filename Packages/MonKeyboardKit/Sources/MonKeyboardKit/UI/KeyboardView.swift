@@ -24,8 +24,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     public var onCapsLock: (() -> Void)?
     /// Space-bar cursor mode: called with ±character steps.
     public var onCursorMove: ((Int) -> Void)?
-    /// Space-bar cursor mode: called with ±line steps (vertical drag).
-    public var onCursorMoveLines: ((Int) -> Void)?
     /// Diagnostics: one line per touch event when the overlay is enabled.
     public var onTouchDebug: ((String) -> Void)?
     public var onSuggestion: ((Suggestion) -> Void)? {
@@ -254,25 +252,47 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var activeTouches: [UITouch: ActiveTouch] = [:]
     private var backspaceTimer: Timer?
 
-    // MARK: Space-bar cursor mode
+    // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
 
-    /// Points of finger travel per character / per line at 1× gain.
+    /// Points of finger travel per character step, 1:1 — no amplification,
+    /// so movement always tracks the finger predictably.
     private static let cursorCharStride: CGFloat = 9
-    private static let cursorLineStride: CGFloat = 26
-    /// Where the finger engaged cursor mode — amplification is measured
-    /// from here — plus the last seen point and fractional step remainders
-    /// (movement between emitted steps must accumulate, or amplified drags
-    /// lose their sub-step motion).
-    private var cursorOrigin = CGPoint.zero
+    /// Within this distance of either keyboard edge the drag becomes a
+    /// seeker: the cursor keeps stepping in that direction until the finger
+    /// pulls back — how long text is crossed without re-dragging.
+    private static let cursorSeekZone: CGFloat = 20
+    /// Last seen point plus the fractional step remainder (movement between
+    /// emitted steps must accumulate or slow drags lose sub-step motion).
     private var cursorLast = CGPoint.zero
     private var cursorCharRemainder: CGFloat = 0
-    private var cursorLineRemainder: CGFloat = 0
+    private var cursorSeekTimer: Timer?
+    private var cursorSeekDirection = 0
 
-    /// Distance-from-origin amplification: 1× near the engage point, 2× a
-    /// key-row's-height-ish 70pt out, capped at 4× — so small adjustments
-    /// stay precise while a full-width sweep crosses a long paragraph.
-    private static func cursorGain(_ distance: CGFloat) -> CGFloat {
-        1 + min(distance / 70, 3)
+    /// ±1 inside an edge seek zone, nil in the middle of the keyboard.
+    private func cursorSeekDirection(at point: CGPoint) -> Int? {
+        if point.x <= Self.cursorSeekZone { return -1 }
+        if point.x >= bounds.width - Self.cursorSeekZone { return 1 }
+        return nil
+    }
+
+    private func startCursorSeek(_ direction: Int) {
+        guard cursorSeekDirection != direction else { return }
+        stopCursorSeek()
+        cursorSeekDirection = direction
+        onCursorMove?(direction) // first step lands with the finger
+        var ticks = 0
+        cursorSeekTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            ticks += 1
+            let chars = ticks > 20 ? 2 : 1 // accelerate after ~2s, like backspace
+            self.onCursorMove?(direction * chars)
+        }
+    }
+
+    private func stopCursorSeek() {
+        cursorSeekTimer?.invalidate()
+        cursorSeekTimer = nil
+        cursorSeekDirection = 0
     }
 
     /// Tiles are contiguous, so containment decides ownership — critical
@@ -332,11 +352,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     guard let self, let state else { return }
                     state.inCursorMode = true
                     state.view?.setPressed(false)
-                    let start = touch.location(in: self)
-                    self.cursorOrigin = start
-                    self.cursorLast = start
+                    self.cursorLast = touch.location(in: self)
                     self.cursorCharRemainder = 0
-                    self.cursorLineRemainder = 0
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -358,20 +375,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let point = touch.location(in: self)
 
             if state.inCursorMode {
-                cursorCharRemainder += (point.x - cursorLast.x)
-                    * Self.cursorGain(abs(point.x - cursorOrigin.x)) / Self.cursorCharStride
-                cursorLineRemainder += (point.y - cursorLast.y)
-                    * Self.cursorGain(abs(point.y - cursorOrigin.y)) / Self.cursorLineStride
+                let delta = point.x - cursorLast.x
                 cursorLast = point
-                let chars = Int(cursorCharRemainder.rounded(.towardZero))
-                if chars != 0 {
-                    cursorCharRemainder -= CGFloat(chars)
-                    onCursorMove?(chars)
-                }
-                let lines = Int(cursorLineRemainder.rounded(.towardZero))
-                if lines != 0 {
-                    cursorLineRemainder -= CGFloat(lines)
-                    onCursorMoveLines?(lines)
+                if let direction = cursorSeekDirection(at: point) {
+                    startCursorSeek(direction)
+                } else {
+                    stopCursorSeek()
+                    cursorCharRemainder += delta / Self.cursorCharStride
+                    let chars = Int(cursorCharRemainder.rounded(.towardZero))
+                    if chars != 0 {
+                        cursorCharRemainder -= CGFloat(chars)
+                        onCursorMove?(chars)
+                    }
                 }
                 continue
             }
@@ -404,7 +419,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.view?.key.action == .backspace {
                 stopBackspaceRepeat()
             }
-            if state.inCursorMode { setCursorMode(false) }
+            if state.inCursorMode {
+                stopCursorSeek()
+                setCursorMode(false)
+            }
             guard let view = state.view, !state.inCursorMode else { continue }
 
             switch view.key.action {
@@ -443,6 +461,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 stopBackspaceRepeat()
             }
             if state.inCursorMode {
+                stopCursorSeek()
                 setCursorMode(false)
                 continue
             }
@@ -479,6 +498,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
         activeTouches.removeAll()
         stopBackspaceRepeat()
+        stopCursorSeek()
     }
 
     private func press(_ view: KeyView) {

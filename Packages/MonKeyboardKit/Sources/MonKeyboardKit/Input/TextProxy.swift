@@ -4,8 +4,6 @@ import Foundation
 /// and the keyboard view can run inside the app's Keyboard Lab screen.
 public protocol TextProxy: AnyObject {
     var textBeforeCursor: String? { get }
-    /// Context after the insertion point (needed to move the cursor down).
-    var textAfterCursor: String? { get }
     func insertText(_ text: String)
     func deleteBackward()
     /// Move the insertion point by ±offset characters (space-bar cursor mode).
@@ -22,8 +20,6 @@ public final class BufferTextProxy: TextProxy {
     public var buffer: String { String(characters) }
 
     public var textBeforeCursor: String? { String(characters.prefix(cursor)) }
-
-    public var textAfterCursor: String? { String(characters.suffix(characters.count - cursor)) }
 
     public func insertText(_ text: String) {
         characters.insert(contentsOf: text, at: cursor)

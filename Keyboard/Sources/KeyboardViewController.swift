@@ -144,9 +144,6 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.onCursorMove = { [weak self] steps in
             self?.input.moveCursor(by: steps)
         }
-        keyboardView.onCursorMoveLines = { [weak self] lines in
-            self?.input.moveCursor(lines: lines)
-        }
         input.onStateChange = { [weak self] in
             self?.refresh()
         }

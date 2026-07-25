@@ -100,9 +100,6 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)
         }
-        view.onCursorMoveLines = { [weak model] lines in
-            model?.input.moveCursor(lines: lines)
-        }
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }
             model.text = model.proxy.buffer
