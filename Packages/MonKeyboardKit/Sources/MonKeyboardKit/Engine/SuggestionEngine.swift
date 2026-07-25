@@ -12,6 +12,15 @@ public struct Suggestion: Equatable, Sendable {
     /// shows unquoted, since it needs no such reassurance.
     public let isQuoted: Bool
 
+    /// Whether holding this suggestion may offer to remove the word from the
+    /// dictionary. The test is "is this a dictionary word", not "is this a
+    /// candidate slot": the literal is quoted exactly when the typed word is
+    /// UNKNOWN, so an *unquoted* literal is itself a dictionary entry — and
+    /// that is how a dictionary typo gets noticed in the first place. Typing
+    /// бөйна shows it unquoted in the literal slot, which is the tell that it
+    /// should not be in the dictionary at all.
+    public var isRemovable: Bool { !text.isEmpty && !isQuoted }
+
     public init(
         text: String,
         isAutocorrect: Bool = false,

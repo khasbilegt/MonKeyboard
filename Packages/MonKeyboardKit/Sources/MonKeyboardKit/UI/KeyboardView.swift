@@ -577,14 +577,15 @@ final class SuggestionBarView: UIView {
         }
     }
 
-    /// Holding a dictionary candidate offers to remove it. The literal typed
-    /// slot is exempt: it isn't a dictionary entry, and tapping it already
-    /// means "keep my spelling".
+    /// Holding any slot showing a *dictionary* word offers to remove it —
+    /// including the literal slot, which is where a bad dictionary entry
+    /// actually shows up (see `Suggestion.isRemovable`). Only an unknown typed
+    /// word is exempt: there is nothing to remove.
     @objc private func longPressed(_ sender: UILongPressGestureRecognizer) {
         guard sender.state == .began, pendingExclusion == nil,
               let index = sender.view?.tag, index < suggestions.count else { return }
         let suggestion = suggestions[index]
-        guard !suggestion.isLiteral, !suggestion.text.isEmpty else { return }
+        guard suggestion.isRemovable else { return }
         pendingExclusion = suggestion
         promptTimeout?.invalidate()
         promptTimeout = Timer.scheduledTimer(

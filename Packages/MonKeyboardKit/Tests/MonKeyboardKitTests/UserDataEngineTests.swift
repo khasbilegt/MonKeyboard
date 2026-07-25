@@ -11,6 +11,36 @@ import Testing
         )
     }
 
+    /// REGRESSION: the literal slot used to be exempt from long-press removal
+    /// on the theory that it is "the user's own text, not a dictionary entry".
+    /// That was backwards. When a dictionary typo is typed it lands in exactly
+    /// that slot, unquoted (= known) and with nothing armed to autocorrect it —
+    /// so the entries you actually notice were the ones you could not remove.
+    /// The test is quoted-ness (known or not), never which slot it is.
+    @Test func knownTypedWordIsRemovableFromTheLiteralSlot() {
+        let engine = CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        let literal = engine.suggestions(forCurrentWord: "байна")[0]
+        #expect(literal.isLiteral)
+        #expect(!literal.isQuoted, "a known word shows unquoted")
+        #expect(literal.isRemovable)
+    }
+
+    @Test func unknownTypedWordIsNotRemovable() {
+        let engine = CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        let literal = engine.suggestions(forCurrentWord: "зжщыв")[0]
+        #expect(literal.isLiteral)
+        #expect(literal.isQuoted, "an unknown word shows quoted")
+        #expect(!literal.isRemovable, "nothing in the dictionary to remove")
+    }
+
+    @Test func dictionaryCandidatesStayRemovable() {
+        let engine = CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        let candidates = engine.suggestions(forCurrentWord: "бай").dropFirst()
+        #expect(!candidates.isEmpty)
+        #expect(candidates.allSatisfy { $0.isRemovable })
+        #expect(!Suggestion(text: "").isRemovable, "empty slots are inert")
+    }
+
     /// Excluding a dictionary word (long-press on the suggestion) must remove
     /// it from every candidate channel AND stop it counting as known, so
     /// typing it autocorrects to a real word instead of standing as-is.
