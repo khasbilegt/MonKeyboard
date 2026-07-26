@@ -325,6 +325,30 @@ import Testing
         #expect(proxy.buffer == "сайн байна ")
     }
 
+    /// A space finishes the swiped word, so it is no longer the unit backspace
+    /// removes — the space is. Leaving the unit armed made backspace delete as
+    /// many characters as the word was long, from text that had grown since.
+    @Test func aSpaceAfterASwipeEndsTheWholeWordWindow() {
+        let (controller, proxy) = make()
+        controller.applyGesture(one("байна"))
+        controller.handle(.space)
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "сайн байна", "only the space it just wrote")
+    }
+
+    /// Owner report: swipe, double-space for the full stop, then one backspace.
+    /// The stale whole-word unit deleted five characters from "сайн байна. ",
+    /// eating back into the word instead of lifting the trailing space.
+    @Test func backspaceAfterADoubleSpaceFullStopRemovesOnlyTheSpace() {
+        let (controller, proxy) = make()
+        controller.applyGesture(one("байна"))
+        controller.handle(.space)
+        controller.handle(.space)
+        #expect(proxy.buffer == "сайн байна. ", "two presses make the full stop")
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "сайн байна.", "the word keeps its full stop")
+    }
+
     @Test func classificationOfWhatEarnsASpace() {
         #expect(InputController.wantsSpaceBefore("х"))
         #expect(InputController.wantsSpaceBefore("7"))
@@ -368,6 +392,20 @@ import Testing
         controller.applySuggestion(Suggestion(text: "байх"))
         controller.handle(.space)
         #expect(proxy.buffer == "сайн байх ")
+    }
+
+    /// The press that an accepted suggestion's own space swallows is still a
+    /// press, so the next one ends the sentence. It used to write a second
+    /// space instead, which left a full stop unreachable after any suggestion
+    /// tap — every following press then sat on a space, never on a letter.
+    @Test func doubleSpaceAfterAnAcceptedSuggestionMakesAFullStop() {
+        let (controller, proxy) = make()
+        controller.applyGesture(one("байна"))
+        controller.applySuggestion(Suggestion(text: "байх"))
+        #expect(proxy.buffer == "сайн байх ")
+        controller.handle(.space)
+        controller.handle(.space)
+        #expect(proxy.buffer == "сайн байх. ", "got \(proxy.buffer)")
     }
 }
 
@@ -484,6 +522,22 @@ import Testing
         controller.handle(.space)
         controller.handle(.space)
         #expect(proxy.buffer == "сайн.  ", "got \(proxy.buffer)")
+    }
+
+    /// The two states the second press can arrive in: on the letter, when the
+    /// space it pays for was only owed, and on that letter's single trailing
+    /// space. Anything else keeps its plain space.
+    @Test func theTwoAnchorsAFullStopCanReplace() {
+        #expect(InputController.fullStopReplacement(in: "сайн") == 0,
+                "on the letter: append, delete nothing")
+        #expect(InputController.fullStopReplacement(in: "сайн ") == 1,
+                "on its trailing space: replace that space")
+        #expect(InputController.fullStopReplacement(in: "7") == 0, "digits end sentences too")
+        #expect(InputController.fullStopReplacement(in: "сайн  ") == nil, "a second space")
+        #expect(InputController.fullStopReplacement(in: "сайн. ") == nil, "already ended")
+        #expect(InputController.fullStopReplacement(in: "сайн,") == nil, "punctuation is not a word")
+        #expect(InputController.fullStopReplacement(in: " ") == nil, "nothing to end")
+        #expect(InputController.fullStopReplacement(in: "") == nil, "empty field")
     }
 
     @Test func aCaretMoveBreaksTheSpaceRun() {

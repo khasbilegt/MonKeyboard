@@ -191,10 +191,21 @@ public final class InputController {
             // second one. An owed space is simply paid by this keypress.
             if autoSpaceTrailing {
                 autoSpaceTrailing = false // the space is already written
+                // Writing nothing still counts as a space PRESS, so the next one
+                // completes the full stop. Without this an accepted suggestion
+                // could never be ended with a double space.
+                lastKeyWasSpace = true
             } else {
                 pendingSpace = false // owed, and this keypress pays it
                 handleSpace()
             }
+            // The space finished the word, so the swiped unit is no longer what
+            // backspace removes — the space is. Left armed, backspace deleted as
+            // many characters as the word was long, out of text that had grown
+            // since: a swipe, a double-space full stop, then one backspace ate
+            // back into the word. Cleared after handleSpace, which still needs
+            // the gesture's alternatives to see that no autocorrect is pending.
+            endGestureAlternatives()
         case .backspace:
             handleBackspace()
         case .return:
@@ -374,6 +385,22 @@ public final class InputController {
     /// needs two space *presses*, which the text alone cannot tell us.
     private var lastKeyWasSpace = false
 
+    /// Where a double-space full stop can land, as the number of characters to
+    /// remove before writing ". ", or nil if this is not the end of a sentence.
+    ///
+    /// The second press arrives in one of two states. On the letter itself,
+    /// when the space it pays for was only owed and never written — the full
+    /// stop simply appends. Or on that letter's single trailing space, which
+    /// the full stop replaces. A second space, an existing full stop or an
+    /// empty field is neither, and a plain space is written instead.
+    static func fullStopReplacement(in text: String) -> Int? {
+        guard let last = text.last else { return nil }
+        if last.isLetter || last.isNumber { return 0 }
+        guard last == " ", let anchor = text.dropLast().last,
+              anchor.isLetter || anchor.isNumber else { return nil }
+        return 1
+    }
+
     /// Whether `text` should have a space in front of it when one is owed.
     /// Letters and digits start a new word; punctuation belongs to the last one.
     static func wantsSpaceBefore(_ text: String) -> Bool {
@@ -449,12 +476,8 @@ public final class InputController {
         // after deleting a selected word, or after tapping the caret past one.
         if settings.doubleSpacePeriod,
            lastKeyWasSpace,
-           let before = proxy.textBeforeCursor,
-           before.hasSuffix(" "),
-           before.count >= 2,
-           let beforeSpace = before.dropLast().last,
-           beforeSpace.isLetter || beforeSpace.isNumber {
-            proxy.deleteBackward()
+           let drop = Self.fullStopReplacement(in: proxy.textBeforeCursor ?? "") {
+            for _ in 0..<drop { proxy.deleteBackward() }
             proxy.insertText(". ")
             lastKeyWasSpace = false // a third press must not cascade
         } else {
