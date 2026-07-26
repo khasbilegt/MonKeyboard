@@ -260,6 +260,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         /// types nothing and resolves as a gesture on lift.
         var inSwipeMode = false
 
+        /// Layer to fall back to when this touch raised a new one by pressing a
+        /// switcher key. Set means the layer is only being held: a character
+        /// picked off it springs back, a lift in place latches.
+        var momentaryReturn: Layer?
+
         init(view: KeyView) {
             self.view = view
         }
@@ -267,6 +272,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private var activeTouches: [UITouch: ActiveTouch] = [:]
     private var backspaceTimer: Timer?
+
+    /// The finger holding a switcher key down, while the layer it asked for is
+    /// being built. It is the one touch a rebuild must not drop — see
+    /// `endAllTouches`.
+    private var momentaryTouch: UITouch?
 
     // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
 
@@ -479,6 +489,22 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.alternateEngaged = true
                     state.view?.showAlternateInCallout()
                 }
+            case .switchLayer:
+                // Raise the layer on the PRESS, not the lift, so the finger can
+                // carry straight on to a key of the layer it just brought up and
+                // lift there — the system keyboard's one-off digit. Lifting
+                // without travelling latches the layer, which is all a tap ever
+                // did, so the old behavior is the no-travel case of this one.
+                state.firedOnDown = true
+                state.momentaryReturn = currentLayer
+                momentaryTouch = touch
+                onKey?(view.key) // rebuilds the grid under the finger
+                momentaryTouch = nil
+                // The rebuild only marked itself for layout. The new keys need
+                // real frames before the finger can be hit-tested against them.
+                layoutIfNeeded()
+                state.view = keyView(at: point)
+                state.view?.setPressed(true)
             default:
                 break
             }
@@ -602,10 +628,24 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     onKey?(view.key)
                 }
                 lastShiftTap = now
+            case .switchLayer:
+                // Already raised on the press; lifting here is what latches it.
+                // Still fires when the finger only *arrived* by gliding, which
+                // is a deliberate choice of that layer rather than a one-off.
+                if !state.firedOnDown { onKey?(view.key) }
             case .nextKeyboard:
                 onNextKeyboard?(view)
             default:
                 onKey?(view.key)
+            }
+
+            // A character picked off a momentarily-raised layer is a one-off:
+            // the layer springs back, so the next letter costs no second tap.
+            // Only for characters — travelling to another switcher key means
+            // the finger went looking for that layer and should keep it.
+            if let back = state.momentaryReturn, state.glided,
+               case .input = view.key.action {
+                onKey?(Key(.switchLayer(back)))
             }
         }
     }
@@ -630,6 +670,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if state.inSwipeMode {
                 fadeSwipeTrail()
                 onGestureAborted?()
+                continue
+            }
+            // A one-off that never landed types nothing, so put the layer back
+            // rather than stranding the keyboard on one the finger was only
+            // passing across. An un-travelled cancel stays latched: that is a
+            // tap on the switcher, and the recovery below treats it as one.
+            if let back = state.momentaryReturn, state.glided {
+                onKey?(Key(.switchLayer(back)))
                 continue
             }
             // System recognizers sometimes cancel (rather than end) genuine
@@ -659,11 +707,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func endAllTouches() {
-        for state in activeTouches.values {
+        // A momentary switch rebuilds the grid from inside touchesBegan, and
+        // that finger is the one thing that must outlive the rebuild: it is
+        // still down, and the layer it just raised exists for it to travel
+        // across. Every other touch belonged to the layer being torn down.
+        let carried = momentaryTouch.flatMap { touch in
+            activeTouches[touch].map { (touch: touch, state: $0) }
+        }
+        for (touch, state) in activeTouches where touch !== carried?.touch {
             state.timer?.invalidate()
             state.view?.setPressed(false)
         }
         activeTouches.removeAll()
+        if let carried { activeTouches[carried.touch] = carried.state }
         stopBackspaceRepeat()
         stopCursorSeek()
     }

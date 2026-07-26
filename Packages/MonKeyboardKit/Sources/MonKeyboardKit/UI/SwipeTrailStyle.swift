@@ -14,10 +14,11 @@ public struct SwipeTrailStyle: Equatable, Sendable {
     public var headAlpha: CGFloat = 0.3
     public var tailAlpha: CGFloat = 0.04
     /// How long a point stays part of the trail. Longer leaves a ribbon behind
-    /// slow drags; shorter reads as a quick flick.
-    public var lifetime: CFTimeInterval = 0.7
+    /// slow drags; shorter reads as a quick flick. Kept short, system-keyboard
+    /// style — a long-lived trail read as a smear rather than a comet tail.
+    public var lifetime: CFTimeInterval = 0.35
     /// How long the trail takes to retract into the finger once it lifts.
-    public var fadeDuration: CFTimeInterval = 0.3
+    public var fadeDuration: CFTimeInterval = 0.18
     /// Shape of that retraction, as an exponent on its progress. 1 closes the
     /// trail at a constant rate; below 1 the tail leaves at once and eases into
     /// the finger, which is what stops the lift reading as a lag before
@@ -53,7 +54,7 @@ public struct SwipeTrailStyle: Equatable, Sendable {
     }
 
     /// Bumped whenever the defaults above change.
-    private static let revision = 1
+    private static let revision = 2
 
     /// Drop tuning saved before the current defaults, so a new shipping value
     /// actually reaches a device that has been through the sliders — a stored

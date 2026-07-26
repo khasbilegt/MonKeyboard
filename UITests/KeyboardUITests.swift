@@ -134,6 +134,41 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "14-shortcut-expanded")
     }
 
+    /// Hold 123, slide onto a digit, lift there: the digit is typed as a one-off
+    /// and the letters come straight back, without the layer ever being latched.
+    /// The same press released in place must still latch, which is all tapping
+    /// the switcher ever did.
+    @MainActor
+    func testHoldingTheLayerSwitcherTypesOneDigitAndSpringsBack() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Keyboard Lab"].firstMatch.tap()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
+
+        // Tapping still latches — and while it is up, learn where "5" sits, so
+        // the drag below has somewhere to aim before the layer exists.
+        key(in: app, "123").tap()
+        let five = key(in: app, "5")
+        XCTAssertTrue(five.waitForExistence(timeout: 3), "number layer missing 5")
+        let fiveCentre = five.frame
+        key(in: app, "АБВ").tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters did not return")
+
+        // Type a letter first: an empty Lab shows a placeholder rather than "".
+        key(in: app, "б").tap()
+        let before = output.label
+        key(in: app, "123").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.15, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: fiveCentre.midX, dy: fiveCentre.midY)))
+
+        XCTAssertEqual(output.label, before + "5", "the digit under the finger was not typed")
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3),
+                      "letters should spring back after a one-off digit")
+        attach(app, name: "15-momentary-layer-digit")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication()

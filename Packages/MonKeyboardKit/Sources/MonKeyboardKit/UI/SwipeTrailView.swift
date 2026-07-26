@@ -175,14 +175,21 @@ final class SwipeTrailView: UIView {
         guard let head = points.last else { return }
         let last = points.count - 1
 
-        // Retracting alone would leave a short but still fully opaque stub to
-        // blink out at the end, so the whole trail dims over the same run.
+        // Opacity stays put — it's ramp-only, same as while the finger is
+        // down. Retraction is expressed as size instead: `shrink` scales the
+        // whole taper toward zero at the same rate `window` scales the reach
+        // toward zero, so the ribbon's length and its thickness hit zero on
+        // the same frame. That's what makes the tip visibly shrink and the
+        // short remaining tail read as catching up with it, rather than the
+        // still-long ribbon just dimming out in place.
         func opacity(_ ramp: CGFloat) -> CGFloat {
-            (style.tailAlpha + (style.headAlpha - style.tailAlpha) * ramp)
-                * (1 - retracted)
+            style.tailAlpha + (style.headAlpha - style.tailAlpha) * ramp
         }
+        let shrink = 1 - retracted
         func width(_ ramp: CGFloat) -> CGFloat {
-            style.tailWidth + (style.headWidth - style.tailWidth) * ramp
+            let tailW = style.tailWidth * shrink
+            let headW = style.headWidth * shrink
+            return tailW + (headW - tailW) * ramp
         }
 
         if last > 0 {
@@ -237,6 +244,21 @@ final class SwipeTrailView: UIView {
                 )
             }
             context.restoreGState()
+
+            // A round cap at the tail too, mirroring the finger end below —
+            // otherwise the trailing edge is a flat cut across the ribbon's
+            // width, which reads as a squared-off stub instead of a brush
+            // tapering to nothing. Skipped in the coincident-points branch
+            // above: there the tail cap would land on the same spot as the
+            // head circle drawn below and double-composite into a dark seam.
+            let tailDiameter = width(points[0].ramp)
+            if tailDiameter > 0, hypot(head.point.x - tailEnd.x, head.point.y - tailEnd.y) >= 1 {
+                context.setFillColor(color.withAlphaComponent(opacity(points[0].ramp)).cgColor)
+                context.fillEllipse(in: CGRect(
+                    x: tailEnd.x - tailDiameter / 2, y: tailEnd.y - tailDiameter / 2,
+                    width: tailDiameter, height: tailDiameter
+                ))
+            }
         }
 
         // A round tip at the finger, so the brush ends in a point rather than a
