@@ -65,11 +65,6 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    TipJarView()
-                } label: {
-                    Label("Талархал илгээх", systemImage: "heart")
-                }
                 Button {
                     showingIntroduction = true
                 } label: {
@@ -81,6 +76,11 @@ struct SettingsView: View {
                 }
                 // Text like the rows around it, not like a button.
                 .tint(.primary)
+                NavigationLink {
+                    TipJarView()
+                } label: {
+                    Label("Талархал илгээх", systemImage: "heart")
+                }
                 NavigationLink {
                     AboutView()
                 } label: {
