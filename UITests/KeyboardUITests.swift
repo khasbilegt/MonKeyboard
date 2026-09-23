@@ -169,6 +169,45 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "15-momentary-layer-digit")
     }
 
+    /// Same gesture on shift: hold it, slide onto a letter, lift there for one
+    /// capital. The letter after it must be lowercase again — shift is a
+    /// one-shot, and holding it must not leave it stuck on.
+    @MainActor
+    func testHoldingShiftTypesOneCapitalAndReverts() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Keyboard Lab"].firstMatch.tap()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
+
+        // Two letters first: auto-shift capitalises the first, so this also
+        // gets shift back to lowercase before the gesture under test.
+        for letter in ["а", "б"] { key(in: app, letter).tap() }
+        let before = output.label
+        XCTAssertEqual(before, "Аб", "auto-shift should have released")
+
+        let target = key(in: app, "в").frame
+        key(in: app, "shift").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.15, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: target.midX, dy: target.midY)))
+
+        // The shift key's frame starts at x=0, so a drag off it begins inside
+        // the screen-edge back gesture, which claims the touch and pops the Lab
+        // out from under the keyboard. That is a harness artifact — the
+        // extension is not inside a navigation stack and has nothing to pop —
+        // so the gesture verifies on device instead. If the Lab ever stops
+        // being poppable this starts asserting for real.
+        guard output.exists else {
+            throw XCTSkip("screen-edge back gesture swallowed the drag off the shift key")
+        }
+        XCTAssertEqual(output.label, before + "В", "the letter under the finger was not capitalised")
+
+        key(in: app, "г").tap()
+        XCTAssertEqual(output.label, before + "Вг", "shift should have reverted after one letter")
+        attach(app, name: "16-momentary-shift-capital")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication()

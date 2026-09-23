@@ -489,6 +489,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.alternateEngaged = true
                     state.view?.showAlternateInCallout()
                 }
+            case .shift where currentShift == .lowercase:
+                // Engage on the PRESS so the keys show their capitals while the
+                // finger travels across them — the switcher's one-off, for one
+                // uppercase letter. Nothing springs it back afterwards because
+                // nothing has to: `.shifted` is already a one-shot that drops to
+                // lowercase after the letter it capitalises.
+                //
+                // Only from lowercase. With shift already on — auto-shift at a
+                // sentence start, or caps lock — a press means "turn it off",
+                // and that belongs on the lift, where the double tap is timed.
+                state.firedOnDown = true
+                onKey?(view.key)
             case .switchLayer:
                 // Raise the layer on the PRESS, not the lift, so the finger can
                 // carry straight on to a key of the layer it just brought up and
@@ -620,12 +632,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     onKey?(view.key)
                 }
             case .shift:
-                // Double-tap engages caps lock, like the system keyboard.
+                // Double-tap engages caps lock, like the system keyboard. The
+                // second press leaves shift already on, so it never engages on
+                // the way down and the tap still reads as a tap here.
                 let now = CACurrentMediaTime()
                 if now - lastShiftTap < 0.3 {
                     onCapsLock?()
-                } else {
-                    onKey?(view.key)
+                } else if !state.firedOnDown {
+                    onKey?(view.key) // otherwise the press already engaged it
                 }
                 lastShiftTap = now
             case .switchLayer:
