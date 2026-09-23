@@ -221,16 +221,25 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "try-it card missing")
         attach(app, name: "20-home")
 
-        // Type in place; the checkmark ends editing, the clear button empties it.
+        // Type in place; the checkmark ends editing, the clear button empties
+        // it and only exists while there is something to clear.
+        XCTAssertFalse(app.buttons["Арилгах"].exists, "clear shown with nothing to clear")
+        let title = app.staticTexts["Туршиж үзэх"]
+        let gapBefore = field.frame.minY - title.frame.maxY
         field.tap()
         field.typeText("sain")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Болсон"].waitForExistence(timeout: 3))
+        // The checkmark is taller than the title; it must not push the field down.
+        XCTAssertEqual(field.frame.minY - title.frame.maxY, gapBefore, accuracy: 0.5,
+                       "card header changed height when the checkmark appeared")
         attach(app, name: "20-home-typing")
         app.buttons["Болсон"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "keyboard stayed up")
         XCTAssertEqual(field.value as? String, "sain")
         app.buttons["Арилгах"].tap()
         XCTAssertNotEqual(field.value as? String, "sain", "clear did nothing")
+        XCTAssertTrue(app.buttons["Арилгах"].waitForNonExistence(timeout: 3), "clear stayed after clearing")
 
         app.tabBars.buttons["Толь бичиг"].tap()
         XCTAssertTrue(app.staticTexts["монкейборд"].waitForExistence(timeout: 5))

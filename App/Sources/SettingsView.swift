@@ -87,6 +87,7 @@ struct SettingsView: View {
                     .padding(.top, 12)
             }
         }
+        .scrollIndicators(.hidden)
         .navigationTitle("Тохиргоо")
     }
 }

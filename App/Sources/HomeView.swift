@@ -44,6 +44,7 @@ struct HomeView: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .navigationTitle("MonKeyboard")
         .onAppear { model.refresh() }
     }
@@ -84,20 +85,23 @@ private struct TryItCard: View {
             HStack {
                 Text("Туршиж үзэх").font(.headline)
                 Spacer()
-                Button("Арилгах", systemImage: "xmark.circle.fill") { text = "" }
-                    .labelStyle(.iconOnly)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .disabled(text.isEmpty)
-                if focused {
-                    Button("Болсон", systemImage: "checkmark") { focused = false }
+                if !text.isEmpty {
+                    Button("Арилгах", systemImage: "trash") { text = "" }
                         .labelStyle(.iconOnly)
-                        .buttonStyle(.glassProminent)
-                        .buttonBorderShape(.circle)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                if focused {
+                    doneButton
+                } else {
+                    // Holds the row at the checkmark's height, so the header
+                    // doesn't grow when it appears.
+                    doneButton.hidden().frame(width: 0)
                 }
             }
             .buttonStyle(.borderless)
             .animation(.snappy, value: focused)
+            .animation(.snappy, value: text.isEmpty)
 
             TextField("Энд бичээд гараа туршаарай…", text: $text, axis: .vertical)
                 .lineLimit(3...8)
@@ -106,6 +110,13 @@ private struct TryItCard: View {
                 .background(.fill.quaternary, in: .rect(cornerRadius: 14))
         }
         .padding(.vertical, 6)
+    }
+
+    private var doneButton: some View {
+        Button("Болсон", systemImage: "checkmark") { focused = false }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.circle)
     }
 }
 
