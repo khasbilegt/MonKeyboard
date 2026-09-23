@@ -19,6 +19,7 @@
 		67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28AAF36E4ED5195F4567F04 /* RootView.swift */; };
 		7677213FA4E5ACFF3C48B180 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081F11EAA22681622C7DE97C /* OnboardingView.swift */; };
 		878592FB944E7E61F73ED393 /* TextDocumentProxyAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */; };
+		8EFA8A7346B3E9BB4F48C416 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E430E9558D35021F7F47A587 /* AppIcon.icon */; };
 		A215A863378AD8C94ABBF619 /* MonKeyboardKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B111C7C20B3BB4AD81FC6C3C /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */; };
 		C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */; };
@@ -79,6 +80,7 @@
 		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
 		DB18F7DC499CE1456791B090 /* GapPressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GapPressUITests.swift; sourceTree = "<group>"; };
 		E384226E4087FD9FB55F006B /* TipJarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipJarView.swift; sourceTree = "<group>"; };
+		E430E9558D35021F7F47A587 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		E795A39D54967F42E7392907 /* MyWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWordsView.swift; sourceTree = "<group>"; };
 		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		F9F4CD3BDEF87688BA830974 /* ShortcutsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsView.swift; sourceTree = "<group>"; };
@@ -190,6 +192,7 @@
 		F5A9991FC37ABF39CAE027C0 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				E430E9558D35021F7F47A587 /* AppIcon.icon */,
 				2654A9795435565176FD5E6E /* Assets.xcassets */,
 			);
 			path = Resources;
@@ -310,6 +313,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8EFA8A7346B3E9BB4F48C416 /* AppIcon.icon in Resources */,
 				4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
