@@ -245,6 +245,35 @@ import Testing
         #expect(proxy.buffer == "Сайн")
     }
 
+    /// Owner report: swipe three words, backspace the third, swipe again — the
+    /// new word must land third. The whole-word delete leaves the caret on the
+    /// second word, and the next swipe used to take that finished word for a
+    /// composition and overwrite it.
+    @Test func swipeAfterDeletingASwipedWordAppendsInsteadOfReplacing() {
+        let (controller, proxy) = make()
+        controller.applyGesture(one("сайн"))
+        controller.applyGesture(one("байна"))
+        controller.applyGesture(one("юу"))
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "Сайн байна")
+        controller.applyGesture(one("уу"))
+        #expect(proxy.buffer == "Сайн байна уу", "the second word must survive")
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "Сайн байна", "and the new word deletes as a unit")
+    }
+
+    /// Same, with shift pressed in between for a capital: navigation keys must
+    /// not make the second word replaceable again.
+    @Test func shiftBetweenTheDeleteAndTheSwipeStillAppends() {
+        let (controller, proxy) = make()
+        controller.applyGesture(one("сайн"))
+        controller.applyGesture(one("байна"))
+        controller.handle(.backspace)
+        controller.handle(.shift)
+        controller.applyGesture(one("бат"))
+        #expect(proxy.buffer == "Сайн Бат")
+    }
+
     /// Typing between gestures starts a NEW word (the owed space lands first),
     /// and those letters are a composition the next gesture replaces.
     @Test func gestureReplacesLettersTypedAfterAGesture() {

@@ -99,6 +99,7 @@ public final class InputController {
         // the caret has left. Keeping them let a selection + backspace fire the
         // gesture's multi-character delete and eat text either side.
         endGestureAlternatives()
+        finishedWord = nil
         pendingSpace = false
         autoSpaceTrailing = false
         lastKeyWasSpace = false
@@ -168,6 +169,12 @@ public final class InputController {
         // handleBackspace, where it deletes the swiped word whole. Literal input
         // is exempt too, because resolveAutoSpace needs the state first.
         if action != .space { lastKeyWasSpace = false }
+        switch action {
+        case .input, .space, .return, .backspace:
+            finishedWord = nil // the text changes; backspace re-marks it below
+        case .shift, .switchLayer, .nextKeyboard:
+            break // the next swipe may still need to know
+        }
         switch action {
         case .return:
             // A new line ends the sentence and everything owed with it.
@@ -286,10 +293,14 @@ public final class InputController {
         // to overwrite. `currentWord` deliberately stays on it so typing can
         // extend it — but that made every new swipe delete the previous word
         // before writing its own. Only a *typed* composition gets replaced.
-        if committedGesture != nil {
+        // Same for the word a whole-word delete leaves the caret on: it was
+        // finished before the deleted swipe was written, so a swipe here adds
+        // the next word rather than overwriting that one.
+        if committedGesture != nil || (finishedWord != nil && finishedWord == currentWord) {
             endGestureAlternatives()
             currentWord = ""
         }
+        finishedWord = nil
         for _ in 0..<currentWord.count { proxy.deleteBackward() }
         // Space goes IN FRONT, not behind — the system keyboard's convention.
         // A trailing space would have to be deleted again before a comma or a
@@ -368,6 +379,10 @@ public final class InputController {
     /// Characters the gesture inserted, word plus any leading space, so undoing
     /// it restores exactly the previous text.
     private var committedGestureLength = 0
+    /// The word left under the caret by backspacing a swiped word whole.
+    /// `currentWord` goes back onto it so typing can still extend it, but it is
+    /// finished text: a swipe that follows must not treat it as a composition.
+    private var finishedWord: String?
 
     /// A space is OWED but not yet written. Set when a gesture commits a word:
     /// the text ends on the word, and what comes next decides. A letter or digit
@@ -511,6 +526,7 @@ public final class InputController {
             endGestureAlternatives()
             for _ in 0..<length { proxy.deleteBackward() }
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            finishedWord = currentWord.isEmpty ? nil : currentWord
             return
         }
         // Backspace immediately after an autocorrect reverts to the typed
