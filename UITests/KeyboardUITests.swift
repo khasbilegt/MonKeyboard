@@ -236,6 +236,7 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "20-home-typing")
         app.buttons["Болсон"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "keyboard stayed up")
+        attach(app, name: "20-home-typed")
         XCTAssertEqual(field.value as? String, "sain")
         app.buttons["Арилгах"].tap()
         XCTAssertNotEqual(field.value as? String, "sain", "clear did nothing")

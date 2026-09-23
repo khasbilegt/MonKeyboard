@@ -85,21 +85,11 @@ private struct TryItCard: View {
             HStack {
                 Text("Туршиж үзэх").font(.headline)
                 Spacer()
-                if !text.isEmpty {
-                    Button("Арилгах", systemImage: "trash") { text = "" }
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                if focused {
-                    doneButton
-                } else {
-                    // Holds the row at the checkmark's height, so the header
-                    // doesn't grow when it appears.
-                    doneButton.hidden().frame(width: 0)
-                }
+                actions
             }
-            .buttonStyle(.borderless)
+            // Fixed at the buttons' height, so the header never changes size
+            // as they come and go.
+            .frame(height: 36)
             .animation(.snappy, value: focused)
             .animation(.snappy, value: text.isEmpty)
 
@@ -112,11 +102,29 @@ private struct TryItCard: View {
         .padding(.vertical, 6)
     }
 
-    private var doneButton: some View {
-        Button("Болсон", systemImage: "checkmark") { focused = false }
+    /// Clear and done as one Liquid Glass group: a circle with one button,
+    /// a capsule with both.
+    @ViewBuilder private var actions: some View {
+        if !text.isEmpty || focused {
+            HStack(spacing: 0) {
+                if !text.isEmpty {
+                    Button("Арилгах", systemImage: "eraser") { text = "" }
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, height: 36)
+                }
+                if focused {
+                    Button("Болсон", systemImage: "checkmark") { focused = false }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.tint)
+                        .frame(width: 40, height: 36)
+                }
+            }
             .labelStyle(.iconOnly)
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.circle)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 2)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .transition(.scale.combined(with: .opacity))
+        }
     }
 }
 
