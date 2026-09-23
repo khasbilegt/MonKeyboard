@@ -15,7 +15,7 @@ final class KeyboardUITests: XCTestCase {
 
     @MainActor
     func testMongolianTypingBehaviors() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
 
         app.buttons["Keyboard Lab"].firstMatch.tap()
@@ -63,7 +63,7 @@ final class KeyboardUITests: XCTestCase {
 
     @MainActor
     func testAutocorrectAndSuggestions() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
         app.buttons["Keyboard Lab"].firstMatch.tap()
         let output = app.staticTexts["labOutput"]
@@ -96,20 +96,19 @@ final class KeyboardUITests: XCTestCase {
 
     @MainActor
     func testUserWordsAndShortcutsEndToEnd() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launchArguments += ["-uiTestSeedUserData"] // word "монкейборд", shortcut бб→Баярлалаа
         app.launch()
 
-        // Seeded data visible in the management screens.
-        app.buttons["Миний үгс"].firstMatch.tap()
+        // Seeded data visible on the dictionary tab.
+        app.tabBars.buttons["Толь бичиг"].tap()
         XCTAssertTrue(app.staticTexts["монкейборд"].waitForExistence(timeout: 5), "seeded word missing")
         attach(app, name: "11-my-words")
-        app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["Товчлолууд"].firstMatch.tap()
+        app.buttons["Товчлол"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["бб"].waitForExistence(timeout: 5), "seeded shortcut missing")
         attach(app, name: "12-shortcuts")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Гар"].tap()
 
         // The keyboard picks both up: user word completes, shortcut expands.
         app.buttons["Keyboard Lab"].firstMatch.tap()
@@ -140,7 +139,7 @@ final class KeyboardUITests: XCTestCase {
     /// the switcher ever did.
     @MainActor
     func testHoldingTheLayerSwitcherTypesOneDigitAndSpringsBack() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
         app.buttons["Keyboard Lab"].firstMatch.tap()
         let output = app.staticTexts["labOutput"]
@@ -174,7 +173,7 @@ final class KeyboardUITests: XCTestCase {
     /// one-shot, and holding it must not leave it stuck on.
     @MainActor
     func testHoldingShiftTypesOneCapitalAndReverts() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
         app.buttons["Keyboard Lab"].firstMatch.tap()
         let output = app.staticTexts["labOutput"]
@@ -208,9 +207,32 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "16-momentary-shift-capital")
     }
 
+    /// The three tabs and the add-shortcut sheet, reachable and populated.
+    @MainActor
+    func testAppTabs() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-uiTestSeedUserData"]
+        app.launch()
+
+        XCTAssertTrue(app.buttons["Keyboard Lab"].waitForExistence(timeout: 5), "try-it card missing")
+        attach(app, name: "20-home")
+
+        app.tabBars.buttons["Толь бичиг"].tap()
+        XCTAssertTrue(app.staticTexts["монкейборд"].waitForExistence(timeout: 5))
+        app.buttons["Товчлол"].firstMatch.tap()
+        app.navigationBars.buttons["Нэмэх"].tap()
+        XCTAssertTrue(app.navigationBars["Шинэ товчлол"].waitForExistence(timeout: 5), "add sheet missing")
+        attach(app, name: "21-add-shortcut")
+        app.navigationBars["Шинэ товчлол"].buttons["Цуцлах"].tap()
+
+        app.tabBars.buttons["Тохиргоо"].tap()
+        XCTAssertTrue(app.staticTexts["Автозасвар"].waitForExistence(timeout: 5))
+        attach(app, name: "22-settings")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
         app.buttons["Keyboard Lab"].firstMatch.tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 10))
@@ -223,7 +245,7 @@ final class KeyboardUITests: XCTestCase {
 
     @MainActor
     func testLandscapeLayout() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
 
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -258,5 +280,14 @@ final class KeyboardUITests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+}
+
+extension XCUIApplication {
+    /// The app, launched past the first-run welcome screen.
+    static func monKeyboard() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTesting"]
+        return app
     }
 }

@@ -43,6 +43,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: MonKeyboard
+        # Brand blue for buttons, links and selection (Assets.xcassets).
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # Standard crypto only (HTTPS/system) — skips TestFlight's manual
         # export-compliance question on every upload.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

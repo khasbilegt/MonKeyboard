@@ -256,6 +256,8 @@ final class KeyboardViewController: UIInputViewController {
         syncAppearance()
         reloadSharedData()
         input.synchronize()
+        // Lets the app's home screen show "enabled, with Full Access".
+        KeyboardStatus.recordAppearance(hasFullAccess: hasFullAccess, in: AppGroup.sharedDefaults)
     }
 
     /// Pull settings, personal words, and shortcuts from the App Group.

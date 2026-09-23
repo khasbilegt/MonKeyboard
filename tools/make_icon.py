@@ -15,6 +15,7 @@ Open App/Resources/AppIcon.icon in Icon Composer to preview or tweak.
 import json
 import math
 import re
+import subprocess
 from pathlib import Path
 
 from shapely import affinity
@@ -39,7 +40,11 @@ ICE_BLUE = "#9FC2FF"   # the glass on red: 2.8:1 at the top, 4.2:1 at the bottom
                        # (#B4D0FF) reads white once rendered as glass.
 SKY_BLUE = "#5BA2FF"   # the glass in dark mode, on the system dark background
 
-OUT = Path(__file__).resolve().parent.parent / "App/Resources/AppIcon.icon"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "App/Resources/AppIcon.icon"
+# The same icon as a picture, for the welcome screen and the setup card.
+BRAND_IMAGE = ROOT / "App/Resources/Assets.xcassets/BrandIcon.imageset/brand-icon.png"
+ICTOOL = Path("/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool")
 
 
 def cubic(p0, p1, p2, p3, t):
@@ -137,8 +142,15 @@ def main():
     }
     (OUT / "icon.json").write_text(json.dumps(icon, indent=2) + "\n")
     minx, miny, maxx, maxy = shape.bounds
-    print(f"wrote {OUT.relative_to(OUT.parent.parent.parent)} "
+    print(f"wrote {OUT.relative_to(ROOT)} "
           f"(mark {maxx - minx:.0f}×{maxy - miny:.0f} of 1024, {len(svg_path(shape))} path chars)")
+    # Rendered by Icon Composer's own renderer, so the in-app picture is the
+    # real glass icon, not an approximation.
+    subprocess.run([str(ICTOOL), str(OUT), "--export-image", "--output-file", str(BRAND_IMAGE),
+                    "--platform", "iOS", "--rendition", "Default",
+                    "--width", "348", "--height", "348", "--scale", "1"],
+                   check=True, capture_output=True)
+    print(f"wrote {BRAND_IMAGE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

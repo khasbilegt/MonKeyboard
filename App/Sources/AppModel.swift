@@ -1,10 +1,42 @@
 import SwiftUI
 import MonKeyboardKit
 
-/// App-wide access to the shared user store.
+enum AppTab: Hashable {
+    case home, dictionary, settings
+}
+
+/// The three lists on the Толь бичиг tab.
+enum DictionarySection: String, CaseIterable, Identifiable {
+    case words, shortcuts, removed
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .words: "Үгс"
+        case .shortcuts: "Товчлол"
+        case .removed: "Хассан"
+        }
+    }
+}
+
+/// App-wide access to the shared user store, plus the navigation state that
+/// lets one tab send the user to another (the home screen's counts open the
+/// matching list on the dictionary tab).
 @MainActor
 final class AppModel: ObservableObject {
     let store = UserStore.shared()
+
+    @Published var selectedTab: AppTab = .home
+    @Published var dictionarySection: DictionarySection = .words
+    @Published var keyboardStatus = KeyboardStatus.current()
+
+    func refreshKeyboardStatus() {
+        keyboardStatus = KeyboardStatus.current()
+    }
+
+    func show(_ section: DictionarySection) {
+        dictionarySection = section
+        selectedTab = .dictionary
+    }
 
     @Published var words: [String] = []
     @Published var shortcuts: [(trigger: String, expansion: String)] = []

@@ -2,69 +2,35 @@ import SwiftUI
 
 struct RootView: View {
     @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
+    /// UI tests launch straight into the tabs.
+    @AppStorage("welcome.seen") private var welcomeSeen =
+        ProcessInfo.processInfo.arguments.contains("-uiTesting")
 
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
     static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    NavigationLink {
-                        OnboardingView()
-                    } label: {
-                        Label("Идэвхжүүлэх заавар", systemImage: "keyboard")
-                    }
-                }
-                Section {
-                    NavigationLink {
-                        MyWordsView()
-                    } label: {
-                        Label("Миний үгс", systemImage: "text.book.closed")
-                    }
-                    NavigationLink {
-                        ShortcutsView()
-                    } label: {
-                        Label("Товчлолууд", systemImage: "arrow.right.circle")
-                    }
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Label("Тохиргоо", systemImage: "gearshape")
-                    }
-                } footer: {
-                    Text("MonKeyboard — монгол кирилл гар: автозасвар, санал, толь бичиг.")
-                }
-                Section {
-                    NavigationLink {
-                        TipJarView()
-                    } label: {
-                        Label("Талархал илгээх", systemImage: "heart")
-                    }
-                    NavigationLink {
-                        AboutView()
-                    } label: {
-                        Label("Тухай", systemImage: "info.circle")
-                    }
-                }
-                Section {
-                    NavigationLink {
-                        KeyboardLabView()
-                    } label: {
-                        Label("Keyboard Lab", systemImage: "keyboard.badge.eye")
-                    }
-                } footer: {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Гараа апп дотор шууд туршиж үзнэ.")
-                        Text("v\(Self.version) (\(Self.build))")
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
+        TabView(selection: $model.selectedTab) {
+            Tab("Гар", systemImage: "keyboard", value: AppTab.home) {
+                NavigationStack { HomeView() }
             }
-            .navigationTitle("MonKeyboard")
+            Tab("Толь бичиг", systemImage: "character.book.closed", value: AppTab.dictionary) {
+                NavigationStack { DictionaryView() }
+            }
+            Tab("Тохиргоо", systemImage: "gearshape", value: AppTab.settings) {
+                NavigationStack { SettingsView() }
+            }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .environmentObject(model)
+        // Coming back from Settings is when the keyboard has just been enabled.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refreshKeyboardStatus() }
+        }
+        .fullScreenCover(isPresented: .init(get: { !welcomeSeen }, set: { welcomeSeen = !$0 })) {
+            WelcomeView { welcomeSeen = true }
+        }
     }
 }
 

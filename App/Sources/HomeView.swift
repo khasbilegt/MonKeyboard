@@ -1,0 +1,198 @@
+import SwiftUI
+import MonKeyboardKit
+
+/// The Гар tab: setup until the keyboard is enabled, then a place to try it,
+/// the two switches people change most, and the way into their words.
+struct HomeView: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
+    private var swipeTyping = false
+    @AppStorage(InputSettings.Keys.autocorrect, store: AppGroup.sharedDefaults)
+    private var autocorrect = true
+
+    var body: some View {
+        List {
+            if model.keyboardStatus.isEnabled {
+                statusRow
+            } else {
+                Section { SetupCard() }
+            }
+
+            Section {
+                NavigationLink {
+                    KeyboardLabView()
+                } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Туршиж үзэх")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        Text("Энд бичээд гараа туршаарай…")
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
+                            .padding(12)
+                            .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+                    }
+                    .padding(.vertical, 6)
+                }
+                // UI tests open the in-app keyboard by this name.
+                .accessibilityIdentifier("Keyboard Lab")
+            }
+
+            Section("Шуурхай тохиргоо") {
+                Toggle(isOn: $swipeTyping) {
+                    SettingLabel("Чирж бичих", symbol: "hand.draw", color: .blue)
+                }
+                Toggle(isOn: $autocorrect) {
+                    SettingLabel("Автозасвар", symbol: "wand.and.sparkles", color: .orange)
+                }
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    CountTile(count: model.words.count, title: "Миний үгс") { model.show(.words) }
+                    CountTile(count: model.shortcuts.count, title: "Товчлол") { model.show(.shortcuts) }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                NavigationLink {
+                    TipJarView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "heart.fill")
+                            .font(.title2)
+                            .foregroundStyle(.pink)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Таалагдаж байна уу?").font(.headline)
+                            Text("Талархал илгээх")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+        .navigationTitle("MonKeyboard")
+        .onAppear { model.refresh() }
+    }
+
+    private var statusRow: some View {
+        Section {
+            Label {
+                Text(model.keyboardStatus.hasFullAccess ? "Гар идэвхтэй · Бүрэн эрхтэй" : "Гар идэвхтэй")
+            } icon: {
+                Image(systemName: "checkmark.circle.fill")
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.green)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+
+            if !model.keyboardStatus.hasFullAccess {
+                Button {
+                    SetupCard.openSettings()
+                } label: {
+                    SettingLabel("Бүрэн эрх олгох", symbol: "lock.open", color: .gray)
+                }
+            }
+        } footer: {
+            if !model.keyboardStatus.hasFullAccess {
+                Text("Заавал биш. Таны үгс, товчлол, чичиргээ ажиллахад хэрэгтэй.")
+            }
+        }
+    }
+}
+
+/// Shown until the keyboard is enabled. MonKeyboard's own page in Settings
+/// carries both the Keyboards switch and Full Access, so it is two steps.
+private struct SetupCard: View {
+    static func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image("BrandIcon")
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Гараа идэвхжүүлээрэй").font(.title3.bold())
+                    Text("Хоёрхон алхам үлдлээ")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            step(1, "Тохиргоо → Keyboards", "MonKeyboard-г асаана")
+            step(2, "Allow Full Access", "Заавал биш: таны үгс, чичиргээнд хэрэгтэй")
+            Button(action: Self.openSettings) {
+                Text("Тохиргоо нээх")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            Text("Бүрэн эрх нь зөвхөн таны үгс, товчлолыг гартай хуваалцахад ашиглагдана. Юу ч интернэтээр илгээгдэхгүй.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .font(.subheadline.bold())
+                .foregroundStyle(.tint)
+                .frame(width: 26, height: 26)
+                .background(.tint.opacity(0.12), in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct CountTile: View {
+    var count: Int
+    var title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(count)")
+                    .font(.title.bold())
+                    .foregroundStyle(.primary)
+                HStack {
+                    Text(title)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+#Preview {
+    NavigationStack { HomeView() }
+        .environmentObject(AppModel())
+}

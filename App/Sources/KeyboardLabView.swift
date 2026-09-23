@@ -66,15 +66,19 @@ struct KeyboardLabView: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
-        .navigationTitle("Keyboard Lab")
+        .navigationTitle("Туршиж үзэх")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Харагдац") { model.manualDark = !isDark }
-                Button("Цэвэрлэх") {
+                Button("Харагдац", systemImage: "circle.lefthalf.filled") { model.manualDark = !isDark }
+                    .accessibilityIdentifier("Харагдац")
+                Button("Цэвэрлэх", systemImage: "eraser") {
                     while !model.proxy.buffer.isEmpty { model.proxy.deleteBackward() }
                     model.input.synchronize()
                     model.text = ""
                 }
+                .accessibilityIdentifier("Цэвэрлэх")
             }
         }
         .onAppear { model.reloadSharedData() }

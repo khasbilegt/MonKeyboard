@@ -14,7 +14,7 @@ final class ExtensionRegistrationUITests: XCTestCase {
     @MainActor
     func testKeyboardListedInSettings() throws {
         // Ensure the containing app is installed and has run once.
-        let app = XCUIApplication()
+        let app = XCUIApplication.monKeyboard()
         app.launch()
         app.terminate()
 
