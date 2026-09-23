@@ -1,14 +1,10 @@
 import SwiftUI
 import MonKeyboardKit
 
-/// The Гар tab: setup until the keyboard is enabled, then a place to try it,
-/// the two switches people change most, and the way into their words.
+/// The Нүүр tab: setup until the keyboard is enabled, then a place to try it
+/// and the way into the user's words.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
-    private var swipeTyping = false
-    @AppStorage(InputSettings.Keys.autocorrect, store: AppGroup.sharedDefaults)
-    private var autocorrect = true
 
     var body: some View {
         List {
@@ -18,35 +14,7 @@ struct HomeView: View {
                 Section { SetupCard() }
             }
 
-            Section {
-                NavigationLink {
-                    KeyboardLabView()
-                } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Туршиж үзэх")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(.uppercase)
-                        Text("Энд бичээд гараа туршаарай…")
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-                            .padding(12)
-                            .background(.fill.quaternary, in: .rect(cornerRadius: 14))
-                    }
-                    .padding(.vertical, 6)
-                }
-                // UI tests open the in-app keyboard by this name.
-                .accessibilityIdentifier("Keyboard Lab")
-            }
-
-            Section("Шуурхай тохиргоо") {
-                Toggle(isOn: $swipeTyping) {
-                    SettingLabel("Чирж бичих", symbol: "hand.draw", color: .blue)
-                }
-                Toggle(isOn: $autocorrect) {
-                    SettingLabel("Автозасвар", symbol: "wand.and.sparkles", color: .orange)
-                }
-            }
+            Section { TryItCard() }
 
             Section {
                 HStack(spacing: 12) {
@@ -93,10 +61,8 @@ struct HomeView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
 
             if !model.keyboardStatus.hasFullAccess {
-                Button {
+                Button("Бүрэн эрх олгох", systemImage: "lock.open") {
                     SetupCard.openSettings()
-                } label: {
-                    SettingLabel("Бүрэн эрх олгох", symbol: "lock.open", color: .gray)
                 }
             }
         } footer: {
@@ -104,6 +70,42 @@ struct HomeView: View {
                 Text("Заавал биш. Таны үгс, товчлол, чичиргээ ажиллахад хэрэгтэй.")
             }
         }
+    }
+}
+
+/// Type here to try the keyboard. A plain text field, so it uses whichever
+/// keyboard is active; the globe key switches to MonKeyboard.
+private struct TryItCard: View {
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Туршиж үзэх").font(.headline)
+                Spacer()
+                Button("Арилгах", systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .disabled(text.isEmpty)
+                if focused {
+                    Button("Болсон", systemImage: "checkmark") { focused = false }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.circle)
+                }
+            }
+            .buttonStyle(.borderless)
+            .animation(.snappy, value: focused)
+
+            TextField("Энд бичээд гараа туршаарай…", text: $text, axis: .vertical)
+                .lineLimit(3...8)
+                .focused($focused)
+                .padding(12)
+                .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        }
+        .padding(.vertical, 6)
     }
 }
 

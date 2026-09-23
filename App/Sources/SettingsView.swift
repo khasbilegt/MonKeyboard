@@ -21,25 +21,25 @@ struct SettingsView: View {
         List {
             Section("Бичвэр") {
                 Toggle(isOn: $autocorrect) {
-                    SettingLabel("Автозасвар", symbol: "wand.and.sparkles", color: .orange)
+                    Label("Автозасвар", systemImage: "wand.and.sparkles")
                 }
                 Toggle(isOn: $autoCapitalize) {
-                    SettingLabel("Автоматаар томоор эхлэх", symbol: "textformat", color: .indigo)
+                    Label("Автоматаар томоор эхлэх", systemImage: "textformat")
                 }
                 Toggle(isOn: $doubleSpacePeriod) {
-                    SettingLabel("Давхар зай → цэг", symbol: "space", color: .gray)
+                    Label("Давхар зай → цэг", systemImage: "space")
                 }
             }
 
             Section {
                 Toggle(isOn: $swipeTyping) {
-                    SettingLabel("Чирж бичих", symbol: "hand.draw", color: .blue)
+                    Label("Чирж бичих", systemImage: "hand.draw")
                 }
                 if swipeTyping {
                     NavigationLink {
                         SwipeTrailSettingsView()
                     } label: {
-                        SettingLabel("Чирэлтийн зураас", symbol: "scribble.variable", color: .cyan)
+                        Label("Чирэлтийн зураас", systemImage: "scribble.variable")
                     }
                 }
             } header: {
@@ -52,10 +52,10 @@ struct SettingsView: View {
 
             Section {
                 Toggle(isOn: $keySounds) {
-                    SettingLabel("Товчлуурын дуу", symbol: "speaker.wave.2", color: .pink)
+                    Label("Товчлуурын дуу", systemImage: "speaker.wave.2")
                 }
                 Toggle(isOn: $keyHaptics) {
-                    SettingLabel("Чичиргээ", symbol: "iphone.radiowaves.left.and.right", color: .purple)
+                    Label("Чичиргээ", systemImage: "iphone.radiowaves.left.and.right")
                 }
             } header: {
                 Text("Дуу ба чичиргээ")
@@ -67,17 +67,17 @@ struct SettingsView: View {
                 NavigationLink {
                     TipJarView()
                 } label: {
-                    SettingLabel("Талархал илгээх", symbol: "heart.fill", color: .pink)
+                    Label("Талархал илгээх", systemImage: "heart")
                 }
                 NavigationLink {
                     AboutView()
                 } label: {
-                    SettingLabel("Тухай ба нууцлал", symbol: "info.circle", color: .gray)
+                    Label("Тухай ба нууцлал", systemImage: "info.circle")
                 }
                 NavigationLink {
                     DeveloperView()
                 } label: {
-                    SettingLabel("Хөгжүүлэгч", symbol: "hammer", color: Color(.systemGray2))
+                    Label("Хөгжүүлэгч", systemImage: "hammer")
                 }
             } header: {
                 Text("MonKeyboard")
@@ -103,46 +103,20 @@ struct DeveloperView: View {
                 NavigationLink {
                     KeyboardLabView()
                 } label: {
-                    SettingLabel("Keyboard Lab", symbol: "keyboard.badge.eye", color: .blue)
+                    Label("Keyboard Lab", systemImage: "keyboard.badge.eye")
                 }
             } footer: {
                 Text("Гараа апп дотор шууд туршиж үзнэ.")
             }
             Section {
                 Toggle(isOn: $debugOverlay) {
-                    SettingLabel("Мэдрэгчийн оношилгоо", symbol: "hand.tap", color: .gray)
+                    Label("Мэдрэгчийн оношилгоо", systemImage: "hand.tap")
                 }
             } footer: {
                 Text("Гар дээр товчлуурын мэдрэгчийн үйл явдлыг шууд харуулна. Түр зуурын хөгжүүлэлтийн хэрэгсэл.")
             }
         }
         .navigationTitle("Хөгжүүлэгч")
-    }
-}
-
-/// A settings row label in the iOS Settings style: a white SF Symbol on a
-/// coloured rounded square, then the title.
-struct SettingLabel: View {
-    var title: String
-    var symbol: String
-    var color: Color
-
-    init(_ title: String, symbol: String, color: Color) {
-        self.title = title
-        self.symbol = symbol
-        self.color = color
-    }
-
-    var body: some View {
-        Label {
-            Text(title)
-        } icon: {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(color.gradient, in: .rect(cornerRadius: 8))
-        }
     }
 }
 

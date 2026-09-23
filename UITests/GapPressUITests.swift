@@ -8,7 +8,7 @@ final class GapPressUITests: XCTestCase {
     func testGapPressesRegister() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10))
 
@@ -42,7 +42,7 @@ final class GapPressUITests: XCTestCase {
     func testSpaceBarEdgesTypeSpace() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10))
 

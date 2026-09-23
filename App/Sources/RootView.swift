@@ -12,7 +12,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
-            Tab("Гар", systemImage: "keyboard", value: AppTab.home) {
+            Tab("Нүүр", systemImage: "house", value: AppTab.home) {
                 NavigationStack { HomeView() }
             }
             Tab("Толь бичиг", systemImage: "character.book.closed", value: AppTab.dictionary) {
@@ -22,7 +22,6 @@ struct RootView: View {
                 NavigationStack { SettingsView() }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
         .environmentObject(model)
         // Coming back from Settings is when the keyboard has just been enabled.
         .onChange(of: scenePhase) { _, phase in

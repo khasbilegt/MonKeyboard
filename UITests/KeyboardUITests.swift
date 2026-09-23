@@ -11,6 +11,10 @@ final class KeyboardUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        // A failed landscape test cannot rotate back; don't let it leak. Going
+        // via landscape forces a real rotation even if portrait is "current".
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor
@@ -18,7 +22,7 @@ final class KeyboardUITests: XCTestCase {
         let app = XCUIApplication.monKeyboard()
         app.launch()
 
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
@@ -65,7 +69,7 @@ final class KeyboardUITests: XCTestCase {
     func testAutocorrectAndSuggestions() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10))
 
@@ -108,10 +112,9 @@ final class KeyboardUITests: XCTestCase {
         app.buttons["Товчлол"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["бб"].waitForExistence(timeout: 5), "seeded shortcut missing")
         attach(app, name: "12-shortcuts")
-        app.tabBars.buttons["Гар"].tap()
 
         // The keyboard picks both up: user word completes, shortcut expands.
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10))
 
@@ -141,7 +144,7 @@ final class KeyboardUITests: XCTestCase {
     func testHoldingTheLayerSwitcherTypesOneDigitAndSpringsBack() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
@@ -175,7 +178,7 @@ final class KeyboardUITests: XCTestCase {
     func testHoldingShiftTypesOneCapitalAndReverts() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         let output = app.staticTexts["labOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
@@ -214,8 +217,20 @@ final class KeyboardUITests: XCTestCase {
         app.launchArguments += ["-uiTestSeedUserData"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["Keyboard Lab"].waitForExistence(timeout: 5), "try-it card missing")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "try-it card missing")
         attach(app, name: "20-home")
+
+        // Type in place; the checkmark ends editing, the clear button empties it.
+        field.tap()
+        field.typeText("sain")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        attach(app, name: "20-home-typing")
+        app.buttons["Болсон"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "keyboard stayed up")
+        XCTAssertEqual(field.value as? String, "sain")
+        app.buttons["Арилгах"].tap()
+        XCTAssertNotEqual(field.value as? String, "sain", "clear did nothing")
 
         app.tabBars.buttons["Толь бичиг"].tap()
         XCTAssertTrue(app.staticTexts["монкейборд"].waitForExistence(timeout: 5))
@@ -234,7 +249,7 @@ final class KeyboardUITests: XCTestCase {
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
-        app.buttons["Keyboard Lab"].firstMatch.tap()
+        app.openKeyboardLab()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 10))
 
         app.buttons["Харагдац"].tap()
@@ -247,11 +262,13 @@ final class KeyboardUITests: XCTestCase {
     func testLandscapeLayout() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
+        // Navigate first: scrolling to the Lab's row is unreliable in landscape.
+        app.openKeyboardLab()
 
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        // Give the rotation animation a beat before navigating.
-        _ = app.buttons["Keyboard Lab"].waitForExistence(timeout: 5)
+        // Give the rotation animation a beat.
+        _ = key(in: app, "ө").waitForExistence(timeout: 5)
 
         let frame = app.windows.firstMatch.frame
         guard frame.width > frame.height else {
@@ -259,7 +276,6 @@ final class KeyboardUITests: XCTestCase {
             // landscape metrics are covered by width-driven layout + device QA.
             throw XCTSkip("simulator did not rotate — skipping landscape check")
         }
-        app.buttons["Keyboard Lab"].firstMatch.tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 10), "keyboard missing in landscape")
 
         for letter in ["з", "а"] { key(in: app, letter).tap() }
@@ -289,5 +305,17 @@ extension XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTesting"]
         return app
+    }
+
+    /// The in-app keyboard (the simulator cannot run the real extension).
+    func openKeyboardLab() {
+        tabBars.buttons["Тохиргоо"].tap()
+        // Last row of the list, below the fold on smaller screens.
+        let developer = buttons["Хөгжүүлэгч"].firstMatch
+        for _ in 0..<5 where !(developer.exists && developer.isHittable) {
+            collectionViews.firstMatch.swipeUp()
+        }
+        developer.tap()
+        buttons["Keyboard Lab"].firstMatch.tap()
     }
 }
