@@ -4,7 +4,7 @@
 The mark is a Russian-cursive м (the "double peak" form: two pointed peaks
 like two joined л), written as one stroke that starts thin and thickens to
 the end, like a swipe trail catching up with the finger. It is one Liquid
-Glass layer, ice blue, on a Khan Red background. iOS renders the glass
+Glass layer, royal blue, on a bright red background. iOS renders the glass
 itself (edge highlights, refraction, dark / clear / tinted modes) from this
 bundle, so the layer is a plain filled outline and every look is set in
 icon.json.
@@ -33,12 +33,13 @@ WIDTH_START, WIDTH_END = 22, 112  # stroke width at the start and at the end
 WIDTH_CURVE = 1.35                # >1 keeps it thin longer, then swells
 SLANT_DEGREES = 12
 
-KHAN_RED_TOP = "#D62839"
-KHAN_RED_BOTTOM = "#A8152A"
-ICE_BLUE = "#9FC2FF"   # the glass on red: 2.8:1 at the top, 4.2:1 at the bottom;
-                       # the glass's rim light and shadow carry the edge. Paler
-                       # (#B4D0FF) reads white once rendered as glass.
-SKY_BLUE = "#5BA2FF"   # the glass in dark mode, on the system dark background
+RED_TOP = "#EE3B4C"
+RED_BOTTOM = "#CC2437"
+ROYAL_BLUE = "#1F45C8"  # the glass on red. Close in lightness to the red (2.0:1 at
+                        # the top, 1.4:1 at the bottom), so the glass's rim light
+                        # and shadow carry the edge; chosen for a truly dark blue.
+SKY_BLUE = "#5BA2FF"    # the glass in dark mode: royal blue would vanish on the
+                        # system dark background
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "App/Resources/AppIcon.icon"
@@ -122,7 +123,7 @@ def main():
         f'  <path fill="#000" fill-rule="evenodd" d="{svg_path(shape)}"/>\n</svg>\n')
     icon = {
         "fill-specializations": [
-            {"value": {"linear-gradient": [srgb(KHAN_RED_TOP), srgb(KHAN_RED_BOTTOM)]}},
+            {"value": {"linear-gradient": [srgb(RED_TOP), srgb(RED_BOTTOM)]}},
             {"appearance": "dark", "value": "system-dark"},
         ],
         "groups": [{
@@ -130,13 +131,16 @@ def main():
                 "name": "m",
                 "image-name": "m.svg",
                 "fill-specializations": [
-                    {"value": {"solid": srgb(ICE_BLUE)}},
+                    {"value": {"solid": srgb(ROYAL_BLUE)}},
                     {"appearance": "dark", "value": {"solid": srgb(SKY_BLUE)}},
+                    # Clear and tinted icons are built from the layer's colour;
+                    # royal blue comes out as a faint glyph, so give them white.
+                    {"appearance": "tinted", "value": {"solid": srgb("#FFFFFF")}},
                 ],
             }],
             "shadow": {"kind": "neutral", "opacity": 0.5},
-            # Low: more lets the red through and turns the blue lilac.
-            "translucency": {"enabled": True, "value": 0.2},
+            # Off: translucency lets the red through and washes the blue out.
+            "translucency": {"enabled": False, "value": 0.2},
         }],
         "supported-platforms": {"squares": "shared"},
     }
