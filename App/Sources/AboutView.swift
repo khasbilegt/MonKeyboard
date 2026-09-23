@@ -44,7 +44,7 @@ struct AboutView: View {
             }
 
             Section {
-                Button("Онцлогуудтай танилцах", systemImage: "sparkles") { showingFeatures = true }
+                Button("Танилцуулга", systemImage: "sparkles") { showingFeatures = true }
             }
         }
         .navigationTitle("Тухай")

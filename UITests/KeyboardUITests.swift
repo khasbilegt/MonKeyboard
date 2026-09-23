@@ -258,7 +258,7 @@ final class KeyboardUITests: XCTestCase {
         let about = app.buttons["Тухай ба нууцлал"].firstMatch
         for _ in 0..<5 where !(about.exists && about.isHittable) { app.collectionViews.firstMatch.swipeUp() }
         about.tap()
-        let features = app.buttons["Онцлогуудтай танилцах"].firstMatch
+        let features = app.buttons["Танилцуулга"].firstMatch
         for _ in 0..<6 where !(features.exists && features.isHittable) { app.collectionViews.firstMatch.swipeUp() }
         features.tap()
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForExistence(timeout: 5), "features sheet missing")
