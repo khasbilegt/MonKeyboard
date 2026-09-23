@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct AboutView: View {
-    @State private var showingFeatures = false
-
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
@@ -42,14 +40,7 @@ struct AboutView: View {
                 """)
                 .font(.callout)
             }
-
-            Section {
-                Button("Танилцуулга", systemImage: "sparkles") { showingFeatures = true }
-            }
         }
         .navigationTitle("Тухай")
-        .sheet(isPresented: $showingFeatures) {
-            WelcomeView(buttonTitle: "Хаах") { showingFeatures = false }
-        }
     }
 }

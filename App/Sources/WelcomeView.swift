@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The brand, what the keyboard does, one button. Shown on first launch, and
-/// again from Тухай as a sheet (where the button closes it).
+/// again from Тохиргоо as a sheet (where the button closes it).
 struct WelcomeView: View {
     var buttonTitle = "Эхлэх"
     var onContinue: () -> Void

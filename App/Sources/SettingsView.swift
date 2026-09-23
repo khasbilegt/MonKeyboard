@@ -16,6 +16,7 @@ struct SettingsView: View {
     private var keyHaptics = true
     @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
     private var swipeTyping = false
+    @State private var showingIntroduction = false
 
     var body: some View {
         List {
@@ -69,6 +70,17 @@ struct SettingsView: View {
                 } label: {
                     Label("Талархал илгээх", systemImage: "heart")
                 }
+                Button {
+                    showingIntroduction = true
+                } label: {
+                    Label {
+                        Text("Танилцуулга")
+                    } icon: {
+                        Image(systemName: "sparkles").foregroundStyle(Color.accentColor)
+                    }
+                }
+                // Text like the rows around it, not like a button.
+                .tint(.primary)
                 NavigationLink {
                     AboutView()
                 } label: {
@@ -89,6 +101,10 @@ struct SettingsView: View {
         }
         .scrollIndicators(.hidden)
         .navigationTitle("Тохиргоо")
+        // The first-launch welcome screen, on demand.
+        .sheet(isPresented: $showingIntroduction) {
+            WelcomeView(buttonTitle: "Хаах") { showingIntroduction = false }
+        }
     }
 }
 

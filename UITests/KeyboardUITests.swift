@@ -254,12 +254,10 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Автозасвар"].waitForExistence(timeout: 5))
         attach(app, name: "22-settings")
 
-        // The welcome screen, again, from the bottom of Тухай — as a sheet.
-        let about = app.buttons["Тухай ба нууцлал"].firstMatch
-        for _ in 0..<5 where !(about.exists && about.isHittable) { app.collectionViews.firstMatch.swipeUp() }
-        about.tap()
+        // The welcome screen, again, from Тохиргоо — as a sheet.
         let features = app.buttons["Танилцуулга"].firstMatch
-        for _ in 0..<6 where !(features.exists && features.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        for _ in 0..<5 where !(features.exists && features.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        attach(app, name: "22-settings-bottom")
         features.tap()
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForExistence(timeout: 5), "features sheet missing")
         attach(app, name: "23-features-sheet")
