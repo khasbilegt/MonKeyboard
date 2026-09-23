@@ -87,6 +87,25 @@ xcrun altool --upload-app --type ios -f /tmp/mkb-archive/export/MonKeyboard.ipa 
   --apiKey $KEY_ID --apiIssuer $ISSUER_ID
 ```
 
+**Then always set the tester notes** ("What to Test"). altool uploads the
+binary only; `tools/testflight-notes.mjs` writes the notes through the ASC API
+with the same key. Find the previous TestFlight build with `--list`, and write
+the notes from the commits in between. Each build number is a commit count,
+so the commits since build P are `git log --oneline $(git rev-list --reverse HEAD | sed -n Pp)..HEAD`.
+Keep them in plain language for testers: what's new, then what to test. The
+script waits for the build to show up in App Store Connect (a few minutes
+after upload), so run it right after altool.
+
+```sh
+node tools/testflight-notes.mjs --list        # e.g. previous build = 95
+node tools/testflight-notes.mjs 96 - <<'EOF'
+New since build 95:
+• …
+What to test:
+• …
+EOF
+```
+
 ### First-run gotchas (all hit and resolved 2026-07-23)
 
 - **App record**: bundle ID `com.oneline.mongolian`, ASC app "Oneline
