@@ -16,6 +16,8 @@ struct SettingsView: View {
     private var keyHaptics = true
     @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
     private var swipeTyping = false
+    @AppStorage(InputSettings.Keys.swipeRecordCorrections, store: AppGroup.sharedDefaults)
+    private var swipeRecordCorrections = false
     @State private var showingIntroduction = false
 
     var body: some View {
@@ -42,13 +44,29 @@ struct SettingsView: View {
                     } label: {
                         Label("Чирэлтийн зураас", systemImage: "scribble.variable")
                     }
+                    NavigationLink {
+                        SwipePlaygroundView()
+                    } label: {
+                        Label("Чирэлтийн тохируулга", systemImage: "record.circle")
+                    }
+                    Toggle(isOn: $swipeRecordCorrections) {
+                        Label("Засварыг бичиж авах", systemImage: "arrow.uturn.backward.circle")
+                    }
                 }
             } header: {
                 Text("Чирж бичих")
             } footer: {
-                Text("Товчлуурууд дээр хуруугаа чирээд үг бичнэ. Шинэ тул "
-                     + "анхдагчаар унтраалттай — асаавал товчлуур хооронд "
-                     + "чирэх нь үг болж хувирна.")
+                if swipeTyping {
+                    Text("Тохируулга: өгсөн догол мөрийг чирж бичээд гарын таамгийг "
+                         + "шалгана. Засвар бичиж авах: чирсэн үгээ засах бүрд "
+                         + "(санал сонгох, эсвэл устгаад дахин бичих) тэр чирэлт "
+                         + "болон зөв үг хадгалагдана. Бүгд зөвхөн энэ утсан дээр "
+                         + "үлдэнэ, хаашаа ч илгээгдэхгүй.")
+                } else {
+                    Text("Товчлуурууд дээр хуруугаа чирээд үг бичнэ. Шинэ тул "
+                         + "анхдагчаар унтраалттай — асаавал товчлуур хооронд "
+                         + "чирэх нь үг болж хувирна.")
+                }
             }
 
             Section {

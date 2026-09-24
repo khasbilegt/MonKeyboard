@@ -256,6 +256,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         /// Recorded from the first letter-key touch onward, so a stroke that
         /// only *becomes* a swipe still has its opening moves.
         var path: [CGPoint] = []
+        /// Seconds since touch-down, parallel to `path`. Timing is not used to
+        /// decode; it is kept so a recorded stroke carries the finger's speed.
+        var pathTimes: [TimeInterval] = []
         /// Set once travel passes the arming threshold; from then on the touch
         /// types nothing and resolves as a gesture on lift.
         var inSwipeMode = false
@@ -393,10 +396,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var lastSwipePreview: CFTimeInterval = 0
 
     /// Package the stroke so far for the decoder, in this view's coordinates.
-    private func gestureStroke(_ path: [CGPoint]) -> GestureStroke {
+    private func gestureStroke(_ state: ActiveTouch) -> GestureStroke {
         let metrics = KeyboardMetrics.forWidth(bounds.width)
         return GestureStroke(
-            points: path,
+            points: state.path,
+            timestamps: state.pathTimes,
             keyCenters: letterKeyCenters(),
             keyWidth: (bounds.width - 2 * metrics.horizontalInset) / 12,
             keyHeight: metrics.rowHeight
@@ -464,6 +468,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if swipeTypingEnabled, currentLayer == .letters,
                case .input = view.key.action {
                 state.path = [point]
+                state.pathTimes = [0]
             }
             activeTouches[touch] = state
             press(view)
@@ -549,6 +554,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
             if !state.path.isEmpty {
                 state.path.append(point)
+                state.pathTimes.append(CACurrentMediaTime() - state.startedAt)
                 if shouldArmSwipe(state) {
                     state.inSwipeMode = true
                     // The pending long-press alternate must not fire mid-swipe.
@@ -571,7 +577,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     let now = CACurrentMediaTime()
                     if now - lastSwipePreview >= Self.swipePreviewInterval {
                         lastSwipePreview = now
-                        onGesturePreview?(gestureStroke(state.path))
+                        onGesturePreview?(gestureStroke(state))
                     }
                     continue
                 }
@@ -610,7 +616,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // An armed swipe resolves as a word and types no key.
             if state.inSwipeMode {
                 fadeSwipeTrail()
-                let committed = onGesture?(gestureStroke(state.path)) ?? false
+                let committed = onGesture?(gestureStroke(state)) ?? false
                 // Confirm the word landed. Stronger than the arming tap, since
                 // this is the event that actually changed the text — and with a
                 // gesture there is no key-press click to stand in for it.

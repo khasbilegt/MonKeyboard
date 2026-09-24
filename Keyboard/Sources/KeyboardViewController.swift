@@ -41,6 +41,8 @@ final class KeyboardViewController: UIInputViewController {
     /// swipeable immediately and a banished one cannot return via a gesture.
     /// The parse itself is cached inside GestureDecoder, so rebuilding is cheap.
     private var gestureDecoderCache: GestureDecoder?
+    /// Labelled swipe capture for the playground and (opt-in) corrections.
+    private let swipeRecorder = SwipeRecorder()
 
     private var gestureDecoder: GestureDecoder? {
         if let cached = gestureDecoderCache { return cached }
@@ -174,7 +176,22 @@ final class KeyboardViewController: UIInputViewController {
             self.appendDebug(String(format: "SWIPE %.1fms → ", elapsed)
                              + candidates.map(\.word).joined(separator: " "))
             self.input.applyGesture(candidates)
+            // After the commit, so `committed` is what the text now says.
+            self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
+            self.swipeRecorder.gestureCommitted(
+                stroke: stroke, candidates: candidates,
+                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord
+            )
             return true
+        }
+        input.onGestureReplaced = { [weak self] replacement in
+            self?.swipeRecorder.gestureReplaced(with: replacement)
+        }
+        input.onGestureDeleted = { [weak self] _ in
+            self?.swipeRecorder.gestureDeleted()
+        }
+        input.onWordCommitted = { [weak self] word, source in
+            self?.swipeRecorder.wordCommitted(word, source: source)
         }
         keyboardView.onGesturePreview = { [weak self] stroke in
             guard let self, let decoder = self.gestureDecoder else { return }
@@ -268,6 +285,8 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
         keyboardView.swipeTypingEnabled = input.settings.swipeTyping
+        swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
+        swipeRecorder.store = SwipeRecordingStore.shared()
         SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
         keyboardView.swipeTrailStyle = SwipeTrailStyle.load(from: AppGroup.sharedDefaults)
         configureDebugOverlay(enabled: input.settings.debugOverlay)

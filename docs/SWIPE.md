@@ -1,7 +1,107 @@
 # Swipe (gesture) typing — implementation plan
 
-Status: **not started.** Research done 2026-07-25; nothing in the shipping code
-yet. Device and TestFlight are both on 0.1.0 (82).
+Status (2026-09-24): **Phase 1 shipped** (`GestureDecoder`, capture, commit
+semantics, opt-in toggle), **measurement pipeline shipped** (this section).
+Phase 2+ unstarted. Research done 2026-07-25.
+
+## Measuring the decoder (do this before tuning anything)
+
+The decoder is judged by **replaying recorded human strokes**, never by
+swiping on a phone and forming an impression. The pipeline:
+
+1. **Record on the phone.** Тохиргоо → Чирж бичих → *Чирэлтийн тохируулга*.
+   Press *Бичлэг эхлүүлэх*, swipe the highlighted paragraph word by word into
+   the field, stop (or let it finish). Each committed swipe is stored with the
+   word the paragraph asked for — ground truth, no alignment guesswork: the
+   app publishes the current target word through shared defaults
+   (`swipeRecording.sessionID` / `swipeRecording.targetWord`) on every text
+   change and the keyboard labels the next swipe with it. Getting a word wrong
+   is fine — keep going, the label is already right; deleting and re-swiping
+   just yields a second sample for the same word. Twenty paragraphs live in
+   `App/Sources/SwipePrompts.swift`, every word inside the 40K swipe vocabulary.
+
+   Also opt-in: *Засварыг бичиж авах* stores a swipe passively when the user
+   corrects it. Two label sources, kept apart because they are not equally
+   trustworthy: `picked` (tapped a bar alternative — strong, "right word,
+   wrong rank") and `retyped` (deleted the word whole and entered another —
+   weak, the user may have changed their mind; written only when the
+   replacement's first/last keys sit within 2 key widths of where the finger
+   landed and lifted, see `GestureStroke.plausiblyEncodes`). The bench excludes
+   `retyped` by default.
+
+2. **Files.** App Group container, `SwipeRecordings/`: `<session>.json`
+   (prompt + word list) beside `<session>.jsonl` (one `SwipeSample` per line:
+   `[x, y, t]` points, the key centres the stroke was drawn over, key size,
+   view width, decoder candidates with scores, committed word, label, source,
+   build). Passive samples go to `corrections.jsonl`. Export from the
+   playground's share button (AirDrop to the Mac), or headless:
+
+   ```sh
+   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+   xcrun devicectl device copy from --device 928364D0-CD8C-53E9-817D-75007C10C0C3 \
+     --domain-type appGroupDataContainer --domain-identifier group.com.oneline.mongolian \
+     --source SwipeRecordings --destination tools/corpus/swipes/
+   ```
+
+3. **Replay.** `swipe-bench` re-decodes every recorded stroke with the
+   current decoder and reports top-1 / top-3 / MRR, splits out labels the
+   vocabulary cannot produce (a vocabulary problem, not a scoring one), lists
+   misses, and grid-searches the score weights:
+
+   ```sh
+   cd Packages/MonKeyboardKit
+   swift run -c release swipe-bench ../../tools/corpus/swipes --misses --words
+   swift run -c release swipe-bench ../../tools/corpus/swipes --grid
+   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6
+   ```
+
+   Always `-c release`: debug is ~50x slower and the grid multiplies it. The
+   "as recorded on device" line is what the keyboard actually did at the time
+   (whatever build); the "replayed" line is the current code. A decoder change
+   is accepted when replayed top-1 goes up on the recorded set and the goldens
+   in `GestureDecoderTests` still pass. Recordings are personal data — keep
+   them in the gitignored `tools/corpus/`; commit only a small curated fixture
+   if one is ever needed.
+
+### The ахад → ахмад report (2026-09-24), and what the data must decide
+
+Reproduced synthetically before any recording existed. Facts:
+
+* ахад is in the swipe vocabulary (rank 24,590, corpus count 1,679); ахмад is
+  rank 1,227 (104,891) — a **62x** frequency gap, worth ln 62 × 0.40 ≈ **1.65**
+  score points to ахмад before geometry is consulted.
+* On a **perfect** ахад trace the decoder answers **ард** (641K) first, ахад
+  second, ахмад fourth. The reversal а→х→а lies along one row: after
+  arc-length resampling it is a flat line from а to д that passes over х and р
+  anyway, so ахад, ард and аад have near-identical location *and* shape
+  channels and frequency decides. Same-row reversals are close to invisible to
+  SHARK2 on this layout.
+* A human does not draw a reversal as a zero-area line: the finger loops. м
+  sits directly under the а/х boundary. Synthetically dipping the loop 20 pt
+  (half a row) already puts ахмад above ахад; at 40 pt ахмад wins outright.
+  That is almost certainly the owner's stroke.
+
+Candidate fixes, in the order to test against recordings (each is a
+`GestureDecoder.Weights` tweak or one more score term; the bench decides):
+
+1. **Frequency prior too strong for this vocabulary.** Case-inflected forms
+   are systematically 10–100x rarer than their stems and differ only at the
+   tail; a lower `frequency` weight, a clipped log-frequency, or a rank-based
+   prior would help every хүүг/хүн, ахад/ахмад, эхэд/эхэнд pair. The grid
+   search answers this directly.
+2. **Letter coverage.** Penalise a candidate for letters the finger never
+   came near (min distance from the stroke to each of the word's key centres).
+   Targets "it gave me a letter I never swiped over"; would not by itself fix
+   ахад vs ард.
+3. **Turn features.** A same-row reversal is a sharp direction change in the
+   stroke; ард has none. Counting or matching turning points (cusps > ~120°)
+   separates ахад from ард/аад where the channels cannot.
+4. **Loop-tolerant reversal templates.** Model the human loop: bulge the
+   template perpendicular to the row at a reversal by a fraction of a key so
+   the loop scores as the reversal it is, not as a visit to the row below.
+   Needs recordings to size the bulge.
+5. **Context LM rerank** (Phase 2). "миний ахад" vs "миний ахмад" is exactly a
+   trigram call, and it is already on device.
 
 Background reading and the evidence behind every number here: see the research
 notes in this file's *Sources* section. The two load-bearing measurements we
@@ -150,8 +250,8 @@ NeuroSwipe — Google's 2015 work trained on synthetic traces successfully.
   extension jetsam cap is ~66-70 MB and bundled resources are already ~41 MB.
 * **Tests.** Golden path→word cases in the style of the existing correction
   goldens; latency bench alongside the current release bench (load ~24 ms,
-  suggestions 0.2–3.9 ms/keystroke); the Lab app is the natural trace-recording
-  harness.
+  suggestions 0.2–3.9 ms/keystroke); real traces come from the playground and
+  are replayed with `swipe-bench` (see *Measuring the decoder* above).
 * **Device rounds.** Swipe feel cannot be judged in the simulator. Follow the
   owner-reporting protocol in `docs/RELEASING.md`.
 * **Concurrent sessions.** Multiple Claude sessions work this repo and a commit

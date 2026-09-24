@@ -1,0 +1,165 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import MonKeyboardKit
+
+/// The recording pipeline: a stroke becomes a sample, a sample survives the
+/// file, and a replay scores it the way the keyboard did. Real recordings
+/// are replayed by `swipe-bench`; these fix the format and the arithmetic.
+@Suite struct SwipeRecordingTests {
+
+    private static let unit: CGFloat = 32
+    private static let rowHeight: CGFloat = 54
+    private static let keyCenters: [Character: CGPoint] = {
+        var centers: [Character: CGPoint] = [:]
+        let rows = [Array("фцужэнгшүзке"), Array("йыбөахролдпю"), Array("ячёсмитьв")]
+        for (r, row) in rows.enumerated() {
+            let lead: CGFloat = r == 2 ? 1.5 : 0
+            for (i, character) in row.enumerated() {
+                centers[character] = CGPoint(x: (CGFloat(i) + lead) * unit + unit / 2,
+                                             y: rowHeight * (CGFloat(r) + 0.5))
+            }
+        }
+        return centers
+    }()
+
+    private func stroke(_ word: String) -> GestureStroke {
+        var points: [CGPoint] = []
+        let centers = word.compactMap { Self.keyCenters[$0] }
+        for (a, b) in zip(centers, centers.dropFirst()) {
+            let steps = max(Int(a.distance(to: b) / 3), 1)
+            for step in 0..<steps {
+                let t = CGFloat(step) / CGFloat(steps)
+                points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            }
+        }
+        if let last = centers.last { points.append(last) }
+        let times = points.indices.map { Double($0) * 0.008 }
+        return GestureStroke(points: points, timestamps: times, keyCenters: Self.keyCenters,
+                             keyWidth: Self.unit, keyHeight: Self.rowHeight)
+    }
+
+    private func temporaryStore() -> SwipeRecordingStore {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swipe-recording-tests-\(UUID().uuidString)")
+        return SwipeRecordingStore(directory: directory)
+    }
+
+    @Test func sampleRoundTripsThroughTheStore() throws {
+        let store = temporaryStore()
+        let session = SwipeSession(prompt: "Сайн байна уу. Би ахад залгасан.")
+        store.save(session)
+        #expect(session.words == ["сайн", "байна", "уу", "би", "ахад", "залгасан"])
+
+        let original = stroke("ахад")
+        let candidates = [GestureCandidate(word: "ахмад", score: 2.4),
+                          GestureCandidate(word: "ахад", score: 2.1)]
+        let sample = SwipeSample(sessionID: session.id, label: "Ахад", source: .prompt,
+                                 committed: "Ахмад", stroke: original, candidates: candidates,
+                                 layoutWidth: 393, build: "109")
+        store.append(sample)
+        store.append(sample) // a second line, to prove appending
+
+        let loaded = store.samples(in: session.id)
+        #expect(loaded.count == 2)
+        let back = try #require(loaded.first)
+        #expect(back.label == "ахад", "labels are stored lowercased")
+        #expect(back.committed == "Ахмад")
+        #expect(back.wasCorrect == false)
+        #expect(back.recordedRank == 2)
+        #expect(back.stroke.points.count == original.points.count)
+        #expect(back.stroke.timestamps.count == original.points.count)
+        #expect(back.stroke.keyCenters["д"] == Self.keyCenters["д"])
+        #expect(back.stroke.keyWidth == Self.unit)
+        #expect(back.duration > 0)
+
+        #expect(store.sessions().map(\.id) == [session.id])
+        #expect(store.exportURLs().count == 2, "the session file and its samples")
+        store.delete(sessionID: session.id)
+        #expect(store.sessions().isEmpty)
+        #expect(store.samples(in: session.id).isEmpty)
+    }
+
+    @Test func correctionsLiveInTheirOwnFile() {
+        let store = temporaryStore()
+        let sample = SwipeSample(sessionID: nil, label: "байна", source: .picked,
+                                 committed: "байгаа", stroke: stroke("байна"),
+                                 candidates: [], layoutWidth: 393, build: nil)
+        store.append(sample)
+        #expect(store.samples(in: nil).count == 1)
+        #expect(store.sessions().isEmpty)
+        store.deleteCorrections()
+        #expect(store.samples(in: nil).isEmpty)
+    }
+
+    @Test func tornLinesAreSkippedNotFatal() throws {
+        let store = temporaryStore()
+        let url = store.samplesURL(for: nil)
+        let sample = SwipeSample(sessionID: nil, label: "нар", source: .retyped,
+                                 committed: "нэр", stroke: stroke("нар"),
+                                 candidates: [], layoutWidth: 393, build: nil)
+        store.append(sample)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"id\":\"half".utf8))
+        try handle.close()
+        #expect(store.samples(in: nil).count == 1)
+    }
+
+    @Test func activePromptHandshake() {
+        let defaults = UserDefaults(suiteName: "swipe-recording-tests-\(UUID().uuidString)")!
+        #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
+        let id = UUID()
+        SwipeRecordingStore.setActivePrompt(.init(sessionID: id, target: "байна"), in: defaults)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults) == .init(sessionID: id, target: "байна"))
+        SwipeRecordingStore.setActivePrompt(nil, in: defaults)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
+    }
+
+    @Test func replayScoresSamplesAgainstTheirLabels() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        var samples: [SwipeSample] = []
+        for word in ["байна", "монгол", "улсын", "сайхан"] {
+            samples.append(SwipeSample(sessionID: nil, label: word, source: .prompt,
+                                       committed: word, stroke: stroke(word),
+                                       candidates: [], layoutWidth: 393, build: nil))
+        }
+        // A label the vocabulary cannot contain is reported apart, not as a miss.
+        samples.append(SwipeSample(sessionID: nil, label: "фцужэ", source: .prompt,
+                                   committed: "?", stroke: stroke("фцужэ"),
+                                   candidates: [], layoutWidth: 393, build: nil))
+        let report = GestureReplay.run(samples, decoder: decoder)
+        #expect(report.total == 5)
+        #expect(report.outOfVocabulary == 1)
+        #expect(report.scoreable == 4)
+        #expect(report.top1 == 4, "ideal traces of common words decode: \(report.misses.map(\.sample.label))")
+        #expect(report.top1Rate == 1)
+        #expect(report.meanReciprocalRank == 1)
+        #expect(report.summary.contains("top-1: 4/4"))
+    }
+
+    /// The weak-label filter: a swipe that started on а and ended on д can
+    /// plausibly have meant ахад; it cannot have meant монгол.
+    @Test func plausibilityChecksTheEndpoints() {
+        let s = stroke("ахад")
+        #expect(s.plausiblyEncodes("ахад"))
+        #expect(s.plausiblyEncodes("ахмад"), "same endpoints — the filter is not a decoder")
+        #expect(s.plausiblyEncodes("ард"))
+        #expect(!s.plausiblyEncodes("монгол"), "м is a row down and a key over from а")
+        #expect(!s.plausiblyEncodes("сайн"), "ends on н, nowhere near д")
+        #expect(!s.plausiblyEncodes("ах"), "ends on х, four keys short of д")
+        #expect(!s.plausiblyEncodes(""))
+    }
+
+    /// Injected weights must actually change the score, or the bench's grid
+    /// search is theatre.
+    @Test func weightsAreInjectable() throws {
+        let entries = try #require(GestureDecoder.bundledEntries())
+        let frequencyBlind = GestureDecoder(entries: entries, weights: .init(frequency: 0))
+        let words = frequencyBlind.decode(stroke("ахад"), limit: 3).map(\.word)
+        #expect(words.first == "ахад",
+                "with no frequency prior the exact trace must win, got \(words)")
+        #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(shape: 1.0, location: 2.99,
+                                                                          frequency: 0.40, endpoint: 1.6))
+    }
+}

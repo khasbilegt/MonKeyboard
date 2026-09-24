@@ -8,7 +8,10 @@ let package = Package(
         .macOS(.v14),
     ],
     products: [
-        .library(name: "MonKeyboardKit", targets: ["MonKeyboardKit"])
+        .library(name: "MonKeyboardKit", targets: ["MonKeyboardKit"]),
+        // Replays recorded swipes through the decoder and scores it:
+        //   swift run -c release swipe-bench <recordings-dir-or-files>
+        .executable(name: "swipe-bench", targets: ["swipe-bench"]),
     ],
     targets: [
         // KenLM query runtime (vendored subset: lm/ + util/, no builder or
@@ -27,6 +30,7 @@ let package = Package(
             dependencies: ["CKenLM"],
             resources: [.process("Resources")]
         ),
+        .executableTarget(name: "swipe-bench", dependencies: ["MonKeyboardKit"]),
         .testTarget(name: "MonKeyboardKitTests", dependencies: ["MonKeyboardKit"]),
     ],
     cxxLanguageStandard: .cxx14

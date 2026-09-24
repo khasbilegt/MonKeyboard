@@ -11,18 +11,39 @@ import CoreGraphics
 /// Split View all change the geometry).
 public struct GestureStroke: Sendable {
     public let points: [CGPoint]
+    /// Seconds since the touch began, one per point. Empty when the source
+    /// did not record timing (synthetic strokes). The decoder ignores it; it
+    /// is kept for recordings, where velocity is evidence a later decoder
+    /// can use and a replay cannot recover otherwise.
+    public let timestamps: [TimeInterval]
     public let keyCenters: [Character: CGPoint]
     public let keyWidth: CGFloat
     public let keyHeight: CGFloat
 
     public init(points: [CGPoint],
+                timestamps: [TimeInterval] = [],
                 keyCenters: [Character: CGPoint],
                 keyWidth: CGFloat,
                 keyHeight: CGFloat) {
         self.points = points
+        self.timestamps = timestamps.count == points.count ? timestamps : []
         self.keyCenters = keyCenters
         self.keyWidth = keyWidth
         self.keyHeight = keyHeight
+    }
+
+    /// Whether `word` could plausibly be what this stroke meant: its first and
+    /// last letters have keys within `tolerance` key widths of where the finger
+    /// landed and lifted. A weak-label sanity check, not a decoder — a user who
+    /// swipes one word, deletes it and types an unrelated one has changed their
+    /// mind, and that pair must not be recorded as a decoder miss.
+    public func plausiblyEncodes(_ word: String, tolerance: CGFloat = 2.0) -> Bool {
+        guard let first = points.first, let last = points.last, keyWidth > 0 else { return false }
+        let letters = GestureDecoder.collapse(word)
+        guard let head = letters.first, let tail = letters.last,
+              let headCentre = keyCenters[head], let tailCentre = keyCenters[tail] else { return false }
+        let limit = tolerance * keyWidth
+        return first.distance(to: headCentre) <= limit && last.distance(to: tailCentre) <= limit
     }
 
     /// Total path length in points.
@@ -88,22 +109,49 @@ public struct GestureDecoder: Sendable {
 
     struct Pair: Hashable { let first: Int; let last: Int }
 
-    private let shapeWeight = 1.0
-    private let locationWeight = 2.99
-    private let frequencyWeight = 0.40
-    /// How much the *endpoints* count, over and above their share of the
-    /// averaged location distance.
-    ///
-    /// Mongolian needs this. Case and possessive endings differ only at the
-    /// tail of the path, so the averaged channels barely separate them while
-    /// the frequency prior separates them decisively in the wrong direction:
-    /// хүүг (62K) traced precisely from х to г still lost to хүн (2.09M),
-    /// because ending one key away cost only ~0.37 while хүн's frequency edge
-    /// was ~1.41. Charging the first and last points directly restores the
-    /// evidence a deliberate start and finish carries. Kristensson's linear
-    /// formulation makes exactly this per-point emphasis explicit
-    /// (dissertation Eq. 4.21-4.22).
-    private let endpointWeight = 1.6
+    /// The linear score's coefficients. Injectable so the replay bench can
+    /// grid-search them over recorded strokes; the defaults are what ships.
+    public struct Weights: Sendable, Equatable {
+        public var shape: Double
+        public var location: Double
+        /// Multiplies ln(corpus frequency). Note the scale: a 60x frequency
+        /// gap (ахад 1.7K vs ахмад 105K) is ln 60 ≈ 4.1, i.e. 1.6 points of
+        /// score at 0.40 — more than a whole extra key's detour costs on the
+        /// location channel. Where that is wrong is exactly what recordings
+        /// are for.
+        public var frequency: Double
+        /// How much the *endpoints* count, over and above their share of the
+        /// averaged location distance.
+        ///
+        /// Mongolian needs this. Case and possessive endings differ only at
+        /// the tail of the path, so the averaged channels barely separate
+        /// them while the frequency prior separates them decisively in the
+        /// wrong direction: хүүг (62K) traced precisely from х to г still lost
+        /// to хүн (2.09M), because ending one key away cost only ~0.37 while
+        /// хүн's frequency edge was ~1.41. Charging the first and last points
+        /// directly restores the evidence a deliberate start and finish
+        /// carries. Kristensson's linear formulation makes exactly this
+        /// per-point emphasis explicit (dissertation Eq. 4.21-4.22).
+        public var endpoint: Double
+
+        public init(shape: Double = 1.0, location: Double = 2.99,
+                    frequency: Double = 0.40, endpoint: Double = 1.6) {
+            self.shape = shape
+            self.location = location
+            self.frequency = frequency
+            self.endpoint = endpoint
+        }
+
+        /// FUTO's Optuna-tuned SHARK2 baseline for shape/location/frequency,
+        /// plus the endpoint term tuned on owner reports.
+        public static let `default` = Weights()
+    }
+
+    public let weights: Weights
+    /// Every word in the vocabulary, for "could this label have been decoded
+    /// at all" — a miss on an out-of-vocabulary word is a vocabulary problem,
+    /// not a scoring one, and the replay report keeps them apart.
+    private let wordSet: Set<String>
 
     /// A candidate's endpoints must lie within this many key widths of the
     /// stroke's endpoints. Treated as a heuristic, not a lossless filter: the
@@ -112,7 +160,8 @@ public struct GestureDecoder: Sendable {
     private let endpointRadius: CGFloat = 1.9
     private let fallbackEndpointRadius: CGFloat = 3.2
 
-    public init(entries: [(word: String, frequency: Int)]) {
+    public init(entries: [(word: String, frequency: Int)], weights: Weights = .default) {
+        self.weights = weights
         var words: [String] = []
         var logs: [Double] = []
         var sequences: [[Int]] = []
@@ -135,10 +184,16 @@ public struct GestureDecoder: Sendable {
             sequences.append(ids)
         }
         self.words = words
+        self.wordSet = Set(words)
         self.logFrequency = logs
         self.keySequences = sequences
         self.letterIds = letterIds
         self.buckets = buckets
+    }
+
+    /// Whether the decoder could ever produce `word`.
+    public func contains(_ word: String) -> Bool {
+        wordSet.contains(word.lowercased())
     }
 
     /// Consecutive duplicates removed: a repeated letter cannot bend the path.
@@ -259,10 +314,10 @@ public struct GestureDecoder: Sendable {
                 / stroke.keyWidth
         }
 
-        let score = frequencyWeight * logFrequency[index]
-            - locationWeight * Double(location)
-            - shapeWeight * Double(shape)
-            - endpointWeight * Double(endpoints)
+        let score = weights.frequency * logFrequency[index]
+            - weights.location * Double(location)
+            - weights.shape * Double(shape)
+            - weights.endpoint * Double(endpoints)
         return GestureCandidate(word: words[index], score: score)
     }
 
@@ -385,7 +440,8 @@ public struct GestureDecoder: Sendable {
     /// just taught the keyboard is swipeable immediately; `excluding` drops
     /// words they banished, so a removed typo cannot come back via a gesture.
     public static func bundled(extraWords: [String] = [],
-                               excluding: Set<String> = []) -> GestureDecoder? {
+                               excluding: Set<String> = [],
+                               weights: Weights = .default) -> GestureDecoder? {
         guard let base = bundledEntries() else { return nil }
         var entries = excluding.isEmpty
             ? base
@@ -393,7 +449,7 @@ public struct GestureDecoder: Sendable {
         for word in extraWords where !excluding.contains(word) {
             entries.append((word, userWordFrequency))
         }
-        return GestureDecoder(entries: entries)
+        return GestureDecoder(entries: entries, weights: weights)
     }
 
     /// Shape channel: centroid to the origin, longer bounding-box side to 1.

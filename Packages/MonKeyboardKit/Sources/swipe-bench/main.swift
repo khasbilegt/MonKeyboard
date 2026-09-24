@@ -1,0 +1,161 @@
+import Foundation
+import MonKeyboardKit
+
+// swipe-bench — replay recorded swipes through the gesture decoder.
+//
+//   swift run -c release swipe-bench <dir-or-.jsonl files>... [options]
+//
+// Options:
+//   --sources prompt,picked      label sources to include (default: prompt,picked)
+//   --weights S,L,F,E            shape, location, frequency, endpoint (default: shipping)
+//   --grid                       coarse grid over location/frequency/endpoint, best top-1 first
+//   --misses [N]                 print the first N misses (default 40)
+//   --words                      per-label tally: how often each word was missed
+//
+// Always build with -c release: the decoder is ~50x slower in debug and the
+// grid multiplies that.
+
+struct Options {
+    var paths: [String] = []
+    var sources: Set<SwipeSample.LabelSource> = [.prompt, .picked]
+    var weights = GestureDecoder.Weights.default
+    var grid = false
+    var misses: Int? = nil
+    var words = false
+}
+
+func parse(_ arguments: [String]) -> Options {
+    var options = Options()
+    var iterator = arguments.dropFirst().makeIterator()
+    while let argument = iterator.next() {
+        switch argument {
+        case "--sources":
+            let raw = iterator.next() ?? ""
+            options.sources = Set(raw.split(separator: ",").compactMap {
+                SwipeSample.LabelSource(rawValue: String($0))
+            })
+        case "--weights":
+            let parts = (iterator.next() ?? "").split(separator: ",").compactMap { Double($0) }
+            if parts.count == 4 {
+                options.weights = .init(shape: parts[0], location: parts[1],
+                                        frequency: parts[2], endpoint: parts[3])
+            } else {
+                FileHandle.standardError.write("--weights needs S,L,F,E\n".data(using: .utf8)!)
+                exit(2)
+            }
+        case "--grid": options.grid = true
+        case "--misses":
+            options.misses = 40
+            // optional count
+            if let next = iterator.next() {
+                if let n = Int(next) { options.misses = n } else { options.paths.append(next) }
+            }
+        case "--words": options.words = true
+        default: options.paths.append(argument)
+        }
+    }
+    return options
+}
+
+func collectFiles(_ paths: [String]) -> [URL] {
+    var urls: [URL] = []
+    for path in paths {
+        let url = URL(fileURLWithPath: path)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            FileHandle.standardError.write("no such file: \(path)\n".data(using: .utf8)!)
+            continue
+        }
+        if isDirectory.boolValue {
+            let contents = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+            urls += contents.filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
+        } else {
+            urls.append(url)
+        }
+    }
+    return urls
+}
+
+func format(_ value: Double, _ digits: Int = 1) -> String {
+    String(format: "%.\(digits)f", value)
+}
+
+let options = parse(CommandLine.arguments)
+guard !options.paths.isEmpty else {
+    print("usage: swipe-bench <dir-or-.jsonl files>... [--sources a,b] [--weights S,L,F,E] [--grid] [--misses [N]] [--words]")
+    exit(2)
+}
+
+let files = collectFiles(options.paths)
+var samples = files.flatMap { SwipeRecordingStore.loadSamples(from: $0) }
+let before = samples.count
+samples = samples.filter { options.sources.contains($0.source) }
+print("files: \(files.count)   samples: \(before)   after source filter (\(options.sources.map(\.rawValue).sorted().joined(separator: ","))): \(samples.count)")
+guard !samples.isEmpty else { exit(0) }
+
+guard let entries = GestureDecoder.bundledEntries() else {
+    FileHandle.standardError.write("swipe-words.tsv not found in the resource bundle\n".data(using: .utf8)!)
+    exit(1)
+}
+
+// Recorded verdict: what the keyboard actually did at the time, whatever
+// decoder build it ran.
+let recordedTop1 = samples.filter(\.wasCorrect).count
+let recordedTop3 = samples.filter { ($0.recordedRank ?? 99) <= 3 }.count
+print("as recorded on device:  top-1 \(recordedTop1)/\(samples.count) = \(format(Double(recordedTop1) / Double(samples.count) * 100))%   top-3 \(recordedTop3)/\(samples.count)")
+
+let decoder = GestureDecoder(entries: entries, weights: options.weights)
+let report = GestureReplay.run(samples, decoder: decoder)
+print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint):")
+print(report.summary)
+
+if let limit = options.misses {
+    print("\nmisses (label ← what won; rank of label):")
+    for outcome in report.misses.prefix(limit) {
+        let winners = outcome.candidates.prefix(3).map(\.word).joined(separator: " ")
+        let rank = outcome.rank.map(String.init) ?? "—"
+        print("  \(outcome.sample.label.padding(toLength: 16, withPad: " ", startingAt: 0)) ← \(winners)   rank \(rank)   [\(outcome.sample.source.rawValue)]")
+    }
+    let oov = report.outcomes.filter(\.outOfVocabulary)
+    if !oov.isEmpty {
+        print("\nout of vocabulary (\(oov.count)): " + Set(oov.map(\.sample.label)).sorted().joined(separator: " "))
+    }
+}
+
+if options.words {
+    var tally: [String: (seen: Int, missed: Int)] = [:]
+    for outcome in report.outcomes where !outcome.outOfVocabulary {
+        var entry = tally[outcome.sample.label] ?? (0, 0)
+        entry.seen += 1
+        if outcome.rank != 1 { entry.missed += 1 }
+        tally[outcome.sample.label] = entry
+    }
+    print("\nper word (missed/seen), worst first:")
+    for (word, counts) in tally.sorted(by: { ($0.value.missed, $0.value.seen) > ($1.value.missed, $1.value.seen) }).prefix(40)
+    where counts.missed > 0 {
+        print("  \(word.padding(toLength: 16, withPad: " ", startingAt: 0)) \(counts.missed)/\(counts.seen)")
+    }
+}
+
+if options.grid {
+    print("\ngrid search (shape fixed at 1.0):")
+    var results: [(GestureDecoder.Weights, GestureReplay.Report)] = []
+    for location in [1.5, 2.0, 2.99, 4.0, 5.0] {
+        for frequency in [0.1, 0.2, 0.3, 0.4, 0.5] {
+            for endpoint in [0.8, 1.6, 2.4, 3.2] {
+                let weights = GestureDecoder.Weights(shape: 1.0, location: location,
+                                                     frequency: frequency, endpoint: endpoint)
+                let candidate = GestureDecoder(entries: entries, weights: weights)
+                results.append((weights, GestureReplay.run(samples, decoder: candidate, limit: 3)))
+            }
+        }
+    }
+    results.sort { ($0.1.top1, $0.1.meanReciprocalRank) > ($1.1.top1, $1.1.meanReciprocalRank) }
+    print("  L      F      E      top-1        top-3        MRR")
+    for (weights, result) in results.prefix(12) {
+        print("  \(format(weights.location, 2))   \(format(weights.frequency, 2))   \(format(weights.endpoint, 2))   "
+              + "\(result.top1)/\(result.scoreable) \(format(result.top1Rate * 100))%   "
+              + "\(result.top3)/\(result.scoreable) \(format(result.top3Rate * 100))%   \(format(result.meanReciprocalRank, 3))")
+    }
+    print("  (shipping: L=2.99 F=0.40 E=1.60 → top-1 \(report.top1)/\(report.scoreable))")
+}

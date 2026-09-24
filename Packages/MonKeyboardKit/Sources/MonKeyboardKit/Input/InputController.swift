@@ -13,6 +13,10 @@ public struct InputSettings: Equatable, Sendable {
     /// Swipe (word-gesture) typing. Opt-in while the decoder is new: it changes
     /// what gliding between keys means.
     public var swipeTyping: Bool = false
+    /// Keep a swipe on-device when the user corrects it (tapping an alternative
+    /// in the bar, or deleting the word whole and entering another). Training
+    /// data for the decoder; off by default, never leaves the phone.
+    public var swipeRecordCorrections: Bool = false
 
     public init() {}
 
@@ -24,6 +28,7 @@ public struct InputSettings: Equatable, Sendable {
         public static let keyHaptics = "settings.keyHaptics"
         public static let debugOverlay = "settings.debugOverlay"
         public static let swipeTyping = "settings.swipeTyping"
+        public static let swipeRecordCorrections = "settings.swipeRecordCorrections"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -40,6 +45,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.keyHaptics, &settings.keyHaptics)
         flag(Keys.debugOverlay, &settings.debugOverlay)
         flag(Keys.swipeTyping, &settings.swipeTyping)
+        flag(Keys.swipeRecordCorrections, &settings.swipeRecordCorrections)
         return settings
     }
 }
@@ -68,6 +74,29 @@ public final class InputController {
     /// the host saves it to the user dictionary so it's remembered.
     public var onLearnWord: ((String) -> Void)?
 
+    /// How a word came to be finished, for observers.
+    public enum WordCommitSource: Sendable {
+        /// Letters typed (or autocorrected) and ended with space or return.
+        case typed
+        /// A suggestion-bar tap.
+        case suggestion
+        /// A swipe.
+        case gesture
+    }
+    /// Observation only — fired when a word the user *composed* in this
+    /// keyboard session is finished. A space after a word that was merely under
+    /// the caret (re-derived from the document, e.g. the word a whole-word
+    /// delete leaves behind) does not count: nothing was composed.
+    public var onWordCommitted: ((String, WordCommitSource) -> Void)?
+    /// Observation only — a swiped word was removed whole by backspace.
+    public var onGestureDeleted: ((String) -> Void)?
+    /// Observation only — a swiped word was swapped for one of the bar's
+    /// alternatives. The argument is the replacement.
+    public var onGestureReplaced: ((String) -> Void)?
+    /// Letters inserted into the current composition by this controller, so
+    /// `onWordCommitted` can tell a composed word from one under the caret.
+    private var composedLetters = 0
+
     private let proxy: TextProxy
     /// Set when the last space applied an autocorrection; backspace right
     /// after reverts it (system behavior).
@@ -93,6 +122,7 @@ public final class InputController {
     public func synchronize() {
         let before = proxy.textBeforeCursor ?? ""
         currentWord = Self.trailingWord(of: before)
+        composedLetters = 0
         // The cursor moved or the selection changed under us, so nothing we were
         // holding about the last word survives: an owed space, a written one, and
         // a swiped word queued for whole-word deletion all belong to a position
@@ -216,6 +246,10 @@ public final class InputController {
         case .backspace:
             handleBackspace()
         case .return:
+            if composedLetters > 0, !currentWord.isEmpty {
+                onWordCommitted?(currentWord, .typed)
+            }
+            composedLetters = 0
             proxy.insertText("\n")
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
@@ -257,8 +291,10 @@ public final class InputController {
             proxy.insertText(separator + suggestion.text + " ")
             endGestureAlternatives()
             currentWord = ""
+            composedLetters = 0
             pendingSpace = false
             autoSpaceTrailing = true
+            onGestureReplaced?(suggestion.text)
             onStateChange?()
             return
         }
@@ -275,7 +311,9 @@ public final class InputController {
         pendingSpace = false
         autoSpaceTrailing = true
         currentWord = ""
+        composedLetters = 0
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+        onWordCommitted?(suggestion.text, .suggestion)
         onStateChange?()
     }
 
@@ -301,6 +339,7 @@ public final class InputController {
             currentWord = ""
         }
         finishedWord = nil
+        composedLetters = 0
         for _ in 0..<currentWord.count { proxy.deleteBackward() }
         // Space goes IN FRONT, not behind — the system keyboard's convention.
         // A trailing space would have to be deleted again before a comma or a
@@ -327,6 +366,7 @@ public final class InputController {
         pendingSpace = true
         autoSpaceTrailing = false
         if shiftState == .shifted { shiftState = .lowercase }
+        onWordCommitted?(cased, .gesture)
         onStateChange?()
     }
 
@@ -433,6 +473,7 @@ public final class InputController {
             // Either way the committed word is finished: what follows is either
             // a new word or punctuation hanging off the old one.
             currentWord = ""
+            composedLetters = 0
             endGestureAlternatives()
         } else if autoSpaceTrailing {
             autoSpaceTrailing = false
@@ -451,8 +492,10 @@ public final class InputController {
 
         if MongolianLayout.alphabet.contains(text.lowercased()) {
             currentWord += output
+            composedLetters += 1
         } else {
             currentWord = "" // punctuation and digits break composition
+            composedLetters = 0
         }
         if shiftState == .shifted {
             shiftState = .lowercase
@@ -460,6 +503,10 @@ public final class InputController {
     }
 
     private func handleSpace() {
+        // The word this space finishes, if the user composed it here. Read
+        // before the paths below reset the composition.
+        let composed = composedLetters > 0 && !currentWord.isEmpty
+        defer { composedLetters = 0 }
         // Shortcuts expand first and win over autocorrect (system behavior).
         if !currentWord.isEmpty,
            let expansion = shortcuts[currentWord.lowercased()] {
@@ -483,8 +530,10 @@ public final class InputController {
             lastKeyWasSpace = true
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+            if composed { onWordCommitted?(correction.text, .typed) }
             return
         }
+        if composed { onWordCommitted?(currentWord, .typed) }
         // Two space PRESSES make a full stop — not "the text happens to end with
         // a space". Testing the text alone meant a single press turned into a
         // period whenever a space was already there for some other reason:
@@ -516,17 +565,20 @@ public final class InputController {
             lastAutocorrect = nil
             proxy.deleteBackward()
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            composedLetters = 0
             return
         }
         // A swiped word was entered as one unit, so it deletes as one unit:
         // backspace after a gesture removes the whole word and its space
         // rather than nibbling a letter off the end.
-        if committedGesture != nil {
+        if let deleted = committedGesture {
             let length = committedGestureLength
             endGestureAlternatives()
             for _ in 0..<length { proxy.deleteBackward() }
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
             finishedWord = currentWord.isEmpty ? nil : currentWord
+            composedLetters = 0
+            onGestureDeleted?(deleted)
             return
         }
         // Backspace immediately after an autocorrect reverts to the typed
@@ -536,13 +588,16 @@ public final class InputController {
             for _ in 0..<(revert.corrected.count + 1) { proxy.deleteBackward() }
             proxy.insertText(revert.typed)
             currentWord = revert.typed
+            composedLetters = revert.typed.count
             return
         }
         proxy.deleteBackward()
         if !currentWord.isEmpty {
             currentWord.removeLast()
+            composedLetters = max(0, composedLetters - 1)
         } else {
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            composedLetters = 0
         }
     }
 

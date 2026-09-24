@@ -577,3 +577,96 @@ import Testing
         #expect(!proxy.buffer.contains("."), "got \(proxy.buffer)")
     }
 }
+
+/// The observation hooks the swipe recorder relies on. They must fire for
+/// words the user composed and stay silent for words merely under the caret.
+@Suite struct InputObservationTests {
+
+    private func make(_ initial: String = "сайн ") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        )
+        return (controller, proxy)
+    }
+
+    private func candidates(_ words: String...) -> [GestureCandidate] {
+        words.enumerated().map { GestureCandidate(word: $1, score: -Double($0)) }
+    }
+
+    @Test func gestureCommitAndAlternativePickAreReported() {
+        let (controller, _) = make()
+        var committed: [(String, InputController.WordCommitSource)] = []
+        var replaced: [String] = []
+        controller.onWordCommitted = { committed.append(($0, $1)) }
+        controller.onGestureReplaced = { replaced.append($0) }
+
+        controller.applyGesture(candidates("ахмад", "ахад", "ард"))
+        #expect(committed.map(\.0) == ["ахмад"])
+        #expect(committed.first?.1 == .gesture)
+
+        controller.applySuggestion(Suggestion(text: "ахад"))
+        #expect(replaced == ["ахад"])
+    }
+
+    @Test func wholeWordDeleteThenRetypeReportsBoth() {
+        let (controller, proxy) = make("сайн ")
+        var deleted: [String] = []
+        var committed: [(String, InputController.WordCommitSource)] = []
+        controller.onGestureDeleted = { deleted.append($0) }
+        controller.onWordCommitted = { committed.append(($0, $1)) }
+
+        // Two swipes, then delete the second: the caret lands on the end of
+        // the first swiped word, which is finished text, not a composition.
+        controller.applyGesture(candidates("байна"))
+        controller.applyGesture(candidates("ахмад", "ахад"))
+        #expect(proxy.buffer == "сайн байна ахмад")
+        controller.handle(.backspace)
+        #expect(deleted == ["ахмад"])
+        #expect(proxy.buffer == "сайн байна")
+
+        // The space after the leftover word finishes nothing the user composed
+        // here — it must NOT be reported as a commit.
+        controller.handle(.space)
+        #expect(proxy.buffer == "сайн байна ")
+        #expect(committed.map(\.0) == ["байна", "ахмад"], "only the gestures so far, got \(committed.map(\.0))")
+
+        for letter in "ахад" { controller.handle(.input(String(letter))) }
+        controller.handle(.space)
+        #expect(committed.map(\.0) == ["байна", "ахмад", "ахад"])
+        #expect(committed.last?.1 == .typed)
+        #expect(proxy.buffer == "сайн байна ахад ")
+    }
+
+    @Test func autocorrectedWordIsReportedAsCorrected() {
+        let (controller, proxy) = make()
+        var committed: [String] = []
+        controller.onWordCommitted = { word, _ in committed.append(word) }
+        for letter in "сайхн" { controller.handle(.input(String(letter))) }
+        controller.handle(.space)
+        #expect(proxy.buffer.hasSuffix("сайхан "), "got \(proxy.buffer)")
+        #expect(committed == ["сайхан"])
+    }
+
+    @Test func extendingTheWordUnderTheCaretCountsAsComposition() {
+        // A word re-derived from the document plus typed letters IS composed
+        // text once letters land: the hook reports the resulting word.
+        let (controller, _) = make("байн")
+        var committed: [String] = []
+        controller.onWordCommitted = { word, _ in committed.append(word) }
+        controller.handle(.input("а"))
+        controller.handle(.space)
+        #expect(committed == ["байна"])
+    }
+
+    @Test func returnFinishesATypedWord() {
+        let (controller, _) = make("сайн ")
+        var committed: [String] = []
+        controller.onWordCommitted = { word, _ in committed.append(word) }
+        for letter in "сайн" { controller.handle(.input(String(letter))) }
+        controller.handle(.return)
+        #expect(committed == ["сайн"])
+    }
+}
