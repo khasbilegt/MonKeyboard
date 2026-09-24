@@ -183,7 +183,8 @@ import Testing
         let words = frequencyBlind.decode(stroke("ахад"), limit: 3).map(\.word)
         #expect(words.first == "ахад",
                 "with no frequency prior the exact trace must win, got \(words)")
-        #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(shape: 1.0, location: 2.99,
-                                                                          frequency: 0.40, endpoint: 1.6))
+        #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(
+            shape: 1.0, location: 2.99, frequency: 0.15, endpoint: 1.6,
+            coverage: 1.0, turns: 0, loopBulge: 0.25))
     }
 }

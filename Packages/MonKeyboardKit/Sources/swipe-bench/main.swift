@@ -20,6 +20,7 @@ struct Options {
     var sources: Set<SwipeSample.LabelSource> = [.prompt, .picked]
     var weights = GestureDecoder.Weights.default
     var grid = false
+    var grid2 = false
     var misses: Int? = nil
     var words = false
     var explain = false
@@ -37,13 +38,17 @@ func parse(_ arguments: [String]) -> Options {
             })
         case "--weights":
             let parts = (iterator.next() ?? "").split(separator: ",").compactMap { Double($0) }
-            if parts.count == 4 {
+            if parts.count == 4 || parts.count == 7 {
                 options.weights = .init(shape: parts[0], location: parts[1],
-                                        frequency: parts[2], endpoint: parts[3])
+                                        frequency: parts[2], endpoint: parts[3],
+                                        coverage: parts.count > 4 ? parts[4] : 0,
+                                        turns: parts.count > 5 ? parts[5] : 0,
+                                        loopBulge: parts.count > 6 ? parts[6] : 0)
             } else {
-                FileHandle.standardError.write("--weights needs S,L,F,E\n".data(using: .utf8)!)
+                FileHandle.standardError.write("--weights needs S,L,F,E[,C,T,B]\n".data(using: .utf8)!)
                 exit(2)
             }
+        case "--grid2": options.grid2 = true
         case "--grid": options.grid = true
         case "--misses":
             options.misses = 40
@@ -82,6 +87,11 @@ func format(_ value: Double, _ digits: Int = 1) -> String {
     String(format: "%.\(digits)f", value)
 }
 
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "synth" {
+    runSynth(Array(CommandLine.arguments.dropFirst(2)))
+    exit(0)
+}
+
 let options = parse(CommandLine.arguments)
 guard !options.paths.isEmpty else {
     print("usage: swipe-bench <dir-or-.jsonl files>... [--sources a,b] [--weights S,L,F,E] [--grid] [--misses [N]] [--words]")
@@ -108,7 +118,7 @@ print("as recorded on device:  top-1 \(recordedTop1)/\(samples.count) = \(format
 
 let decoder = GestureDecoder(entries: entries, weights: options.weights)
 let report = GestureReplay.run(samples, decoder: decoder)
-print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint):")
+print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint) C=\(options.weights.coverage) T=\(options.weights.turns) B=\(options.weights.loopBulge):")
 print(report.summary)
 
 if let limit = options.misses {
@@ -175,8 +185,11 @@ if options.grid {
     for location in [1.5, 2.0, 2.99, 4.0, 5.0] {
         for frequency in [0.1, 0.2, 0.3, 0.4, 0.5] {
             for endpoint in [0.8, 1.6, 2.4, 3.2] {
-                let weights = GestureDecoder.Weights(shape: 1.0, location: location,
-                                                     frequency: frequency, endpoint: endpoint)
+                var weights = options.weights
+                weights.shape = 1.0
+                weights.location = location
+                weights.frequency = frequency
+                weights.endpoint = endpoint
                 let candidate = GestureDecoder(entries: entries, weights: weights)
                 results.append((weights, GestureReplay.run(samples, decoder: candidate, limit: 3)))
             }
@@ -189,5 +202,34 @@ if options.grid {
               + "\(result.top1)/\(result.scoreable) \(format(result.top1Rate * 100))%   "
               + "\(result.top3)/\(result.scoreable) \(format(result.top3Rate * 100))%   \(format(result.meanReciprocalRank, 3))")
     }
-    print("  (shipping: L=2.99 F=0.40 E=1.60 → top-1 \(report.top1)/\(report.scoreable))")
+    let d = GestureDecoder.Weights.default
+    print("  (shipping: L=\(d.location) F=\(d.frequency) E=\(d.endpoint) C=\(d.coverage) T=\(d.turns) B=\(d.loopBulge) → this run's top-1 \(report.top1)/\(report.scoreable))")
+}
+
+if options.grid2 {
+    // Structural terms on top of the given base weights.
+    print("\ngrid over coverage / turns / loopBulge (base S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint)):")
+    var results: [(GestureDecoder.Weights, GestureReplay.Report)] = []
+    for coverage in [0.0, 0.5, 1.0, 2.0] {
+        for turns in [0.0, 0.5, 1.0, 2.0] {
+            for bulge in [0.0, 0.25, 0.5] {
+                var weights = options.weights
+                weights.coverage = coverage
+                weights.turns = turns
+                weights.loopBulge = bulge
+                let candidate = GestureDecoder(entries: entries, weights: weights)
+                results.append((weights, GestureReplay.run(samples, decoder: candidate, limit: 3)))
+            }
+        }
+    }
+    results.sort { ($0.1.top1, $0.1.meanReciprocalRank) > ($1.1.top1, $1.1.meanReciprocalRank) }
+    print("  C      T      B      top-1        top-3        MRR     ms")
+    for (weights, result) in results.prefix(12) {
+        print("  \(format(weights.coverage, 2))   \(format(weights.turns, 2))   \(format(weights.loopBulge, 2))   "
+              + "\(result.top1)/\(result.scoreable) \(format(result.top1Rate * 100))%   "
+              + "\(result.top3)/\(result.scoreable) \(format(result.top3Rate * 100))%   \(format(result.meanReciprocalRank, 3))   \(format(result.meanDecodeMilliseconds, 2))")
+    }
+    if let baseline = results.first(where: { $0.0.coverage == 0 && $0.0.turns == 0 && $0.0.loopBulge == 0 }) {
+        print("  (no structural terms: top-1 \(baseline.1.top1)/\(baseline.1.scoreable))")
+    }
 }

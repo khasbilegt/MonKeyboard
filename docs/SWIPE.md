@@ -53,8 +53,10 @@ swiping on a phone and forming an impression. The pipeline:
    ```sh
    cd Packages/MonKeyboardKit
    swift run -c release swipe-bench ../../tools/corpus/swipes --misses --words
-   swift run -c release swipe-bench ../../tools/corpus/swipes --grid
-   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6
+   swift run -c release swipe-bench ../../tools/corpus/swipes --grid     # L, F, E
+   swift run -c release swipe-bench ../../tools/corpus/swipes --grid2    # coverage, turns, bulge
+   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6,1,0,0.25
+   swift run -c release swipe-bench synth /tmp/synth.jsonl --count 3000  # synthetic strokes
    ```
 
    Always `-c release`: debug is ~50x slower and the grid multiplies it. The
@@ -83,27 +85,50 @@ Reproduced synthetically before any recording existed. Facts:
   (half a row) already puts ахмад above ахад; at 40 pt ахмад wins outright.
   That is almost certainly the owner's stroke.
 
-Candidate fixes, in the order to test against recordings (each is a
-`GestureDecoder.Weights` tweak or one more score term; the bench decides):
+### Synthetic first pass (2026-09-24) — what changed and why it is provisional
 
-1. **Frequency prior too strong for this vocabulary.** Case-inflected forms
-   are systematically 10–100x rarer than their stems and differ only at the
-   tail; a lower `frequency` weight, a clipped log-frequency, or a rank-based
-   prior would help every хүүг/хүн, ахад/ахмад, эхэд/эхэнд pair. The grid
-   search answers this directly.
-2. **Letter coverage.** Penalise a candidate for letters the finger never
-   came near (min distance from the stroke to each of the word's key centres).
-   Targets "it gave me a letter I never swiped over"; would not by itself fix
-   ахад vs ард.
-3. **Turn features.** A same-row reversal is a sharp direction change in the
-   stroke; ард has none. Counting or matching turning points (cusps > ~120°)
-   separates ахад from ард/аад where the channels cannot.
-4. **Loop-tolerant reversal templates.** Model the human loop: bulge the
-   template perpendicular to the row at a reversal by a fraction of a key so
-   the loop scores as the reversal it is, not as a visit to the row below.
-   Needs recordings to size the bulge.
-5. **Context LM rerank** (Phase 2). "миний ахад" vs "миний ахмад" is exactly a
-   trigram call, and it is already on device.
+Before any recording existed, `swipe-bench synth` generated strokes with a
+human-ish noise model (per-key landing scatter with a downward bias, point
+jitter, a loop at same-row reversals, mostly downward) over four sets:
+3,000 frequency-sampled words, 1,255 prompt words, a sloppier 3,000
+(jitter ×2, landing ×2, bigger loops), and 1,200 of the known hard pairs.
+Grid results, top-1 on in-vocabulary samples:
+
+| weights                                   | base  | prompts | sloppy | hard  |
+|-------------------------------------------|-------|---------|--------|-------|
+| shipped until 109: F 0.40                 | 86.0% | 88.9%   | 71.8%  | 41%   |
+| F 0.15                                    | 93.0% | 93.6%   | 79.7%  | 62%   |
+| F 0.15 + coverage 1.0 + loop bulge 0.25   | 94.0% | 94.6%   | 79.7%  | 68.5% |
+
+So the **frequency prior was the problem**: 0.40 → 0.15 is worth 7 points
+everywhere and holds on the sloppy set (F 0.10–0.30 are all within a point
+there). Coverage and the loop bulge add about a point each. The turn term
+separates эхэд from ард-like flat paths but trades эхэнд for it; left at 0.
+New defaults: **F 0.15, coverage 1.0, loop bulge 0.25, turns 0**; release
+decode 2.5 ms (was 1.1).
+
+Caveats, in order of seriousness. (1) The loop bulge was tuned on strokes
+whose loops I invented; that result is circular until real strokes replay.
+(2) The noise model may be optimistic; on real fingers the best F may sit
+higher — the sloppy set says the penalty for guessing 0.15 is small either
+way. (3) What is left in the hard set is now the irreducible class:
+байнаа/байна, уулс/улс, зун/зуун, уусан/усан are identical paths and only
+context can pick the rarer one; тэнд/тэд and өндөг/өгдөг have the extra
+letter *on* the path (dwell time might help, geometry cannot). ахад went
+50/50 → 13/50 missed.
+
+Candidate fixes still open, in the order to test against recordings:
+
+1. **Re-fit F, coverage, bulge on real strokes** (`--grid`, `--grid2`), split
+   by session. Expect F to move; accept whatever the held-out half says.
+2. **Turn features** (`turns` weight, implemented, default 0): retest on real
+   data — the synthetic trade-off may not exist with real loops.
+3. **Dwell time.** Recordings carry timing; the finger slows on intended
+   letters. A dwell-weighted location channel is the only geometric lever
+   left for the letter-on-the-path class (тэнд/тэд).
+4. **Context LM rerank** (Phase 2). "миний ахад" vs "миний ахмад" is exactly a
+   trigram call, and it is already on device; also the only fix for the
+   identical-path twins.
 
 Background reading and the evidence behind every number here: see the research
 notes in this file's *Sources* section. The two load-bearing measurements we
