@@ -47,8 +47,9 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters layer did not return")
 
         // Double-space → period, and auto-shift capitalizes the next letter.
-        key(in: app, "зай").tap()
-        key(in: app, "зай").tap()
+        // A real double tap: two separate taps arrive slower than the 0.25 s
+        // window and would (correctly) be two spaces.
+        key(in: app, "зай").doubleTap()
         key(in: app, "б").tap()
         XCTAssertEqual(output.label, "Сайн уу. Б")
         attach(app, name: "4-double-space-autoshift")

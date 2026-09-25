@@ -85,14 +85,13 @@ final class SwipePlaygroundModel: ObservableObject {
     }
 
     /// Called on every text change while recording: tell the keyboard which
-    /// word comes next, and finish when the sentence is done.
+    /// word comes next. The session itself ends only when the field loses
+    /// focus or the stop button is pressed — nothing is inferred from the
+    /// text, so a half-typed last word cannot end it and an extra swipe past
+    /// the end is simply not labelled.
     func textChanged() {
         guard isRecording else { return }
-        if committedWords.count >= targets.count {
-            stop()
-        } else {
-            publishTarget()
-        }
+        publishTarget()
     }
 
     func stop() {
@@ -155,10 +154,12 @@ final class SwipePlaygroundModel: ObservableObject {
     private func publishTarget() {
         guard let session else { return }
         let index = currentIndex
-        guard index < targets.count else { return }
-        SwipeRecordingStore.setActivePrompt(
-            .init(sessionID: session.id, target: targets[index]), in: AppGroup.sharedDefaults
-        )
+        // Past the last word there is nothing to label: withdraw the prompt
+        // rather than tag stray swipes with the final word. Deleting back
+        // re-publishes it.
+        let prompt: SwipeRecordingStore.ActivePrompt? = index < targets.count
+            ? .init(sessionID: session.id, target: targets[index]) : nil
+        SwipeRecordingStore.setActivePrompt(prompt, in: AppGroup.sharedDefaults)
     }
 }
 
@@ -217,6 +218,8 @@ struct SwipePlaygroundView: View {
                     paragraph
                         .font(.body)
                         .lineSpacing(4)
+                        .contentShape(Rectangle())
+                        .onTapGesture { focused = false } // tap outside the field ends the session
 
                     // A TextEditor, not a growing TextField: a fixed height
                     // that scrolls inside, so a long sentence never pushes
@@ -251,7 +254,7 @@ struct SwipePlaygroundView: View {
                 .padding(.vertical, 6)
             } footer: {
                 if model.isRecording {
-                    Text("Тодруулсан үгийг чирж бичнэ. Буруу гарвал үргэлжлүүлж болно — зөв үг аль хэдийн тэмдэглэгдсэн. Устгаад дахин чирвэл бас бичлэг болно.")
+                    Text("Тодруулсан үгийг чирж бичнэ. Буруу гарвал үргэлжлүүлж болно — зөв үг аль хэдийн тэмдэглэгдсэн. Устгаад дахин чирвэл бас бичлэг болно. Талбараас гарахад (эсвэл улаан товчоор) бичлэг дуусна.")
                 } else {
                     Text("Талбарт товшоод (эсвэл улаан товчийг дараад) өгүүлбэрийг үг үгээр чирж бичнэ. Үг бүрийн чирэлт, гарын таамаг, зөв үг гурвуулаа хадгалагдана — зөвхөн энэ утсан дээр.")
                 }
@@ -311,16 +314,21 @@ struct SwipePlaygroundView: View {
                 }
             }
         }
-        // Tapping into the field is the natural way to begin: start a session
-        // on focus. Losing the session (finished, stopped, cancelled) drops
-        // focus so the keyboard goes away and does not come back when the
-        // screen is revisited.
+        // Focus is the session: gaining it (a tap in the field, or the record
+        // button) starts one, losing it (tap outside, scroll, the stop button)
+        // ends one. Cancel and stop drop focus first and then settle the
+        // session themselves, so the focus change finds nothing left to stop.
         .onChange(of: focused) { _, isFocused in
-            if isFocused, !model.isRecording { model.start() }
+            if isFocused {
+                if !model.isRecording { model.start() }
+            } else if model.isRecording {
+                model.stop()
+            }
         }
         .onChange(of: model.isRecording) { _, recording in
             if !recording { focused = false }
         }
+        .scrollDismissesKeyboard(.immediately)
         .onAppear { model.reload(); appModel.refreshKeyboardStatus() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.reload() }
@@ -352,14 +360,16 @@ struct SwipePlaygroundView: View {
                 .foregroundStyle(.red)
                 .frame(width: 40, height: 36)
             } else {
-                Button("Өмнөх", systemImage: "chevron.left") { model.previousPrompt() }
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
-                    .disabled(!model.hasPrevious)
-                Button("Дараагийнх", systemImage: "chevron.right") { model.nextPrompt() }
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
-                    .disabled(!model.hasNext)
+                if model.hasPrevious {
+                    Button("Өмнөх", systemImage: "chevron.left") { model.previousPrompt() }
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 36)
+                }
+                if model.hasNext {
+                    Button("Дараагийнх", systemImage: "chevron.right") { model.nextPrompt() }
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 36)
+                }
                 Button("Бичлэг эхлүүлэх", systemImage: "record.circle") {
                     model.start()
                     focused = true
@@ -497,7 +507,8 @@ struct SwipePromptsListView: View {
                 // EditButton() is system-localised and the app has no
                 // Mongolian bundle, so it would read "Edit".
                 if editMode == .active {
-                    Button("Болсон") { withAnimation { editMode = .inactive } }
+                    Button("Болсон", systemImage: "checkmark") { withAnimation { editMode = .inactive } }
+                        .labelStyle(.iconOnly)
                 } else {
                     Button("Эрэмбэлэх", systemImage: "arrow.up.arrow.down") {
                         withAnimation { editMode = .active }
@@ -554,13 +565,15 @@ struct SwipePromptEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Цуцлах") { dismiss() }
+                    Button("Цуцлах", systemImage: "xmark") { dismiss() }
+                        .labelStyle(.iconOnly)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Хадгалах") {
+                    Button("Хадгалах", systemImage: "checkmark") {
                         save(text)
                         dismiss()
                     }
+                    .labelStyle(.iconOnly)
                     .disabled(wordCount == 0)
                 }
             }

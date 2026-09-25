@@ -57,9 +57,10 @@ final class GapPressUITests: XCTestCase {
                 .withOffset(CGVector(dx: x, dy: space.frame.midY))
                 .tap()
         }
-        // Two spaces after "А": double-space punctuation converts to ". " —
-        // both edge presses registering as SPACE yields exactly "А." + space.
-        XCTAssertEqual(output.label, "А. ", "space edges misrouted: '\(output.label)'")
+        // Both edge presses registering as SPACE yields "А" + two spaces.
+        // (Not a full stop: XCUITest's two taps are slower than the 0.25 s
+        // double-tap window, and two slow spaces are two spaces.)
+        XCTAssertEqual(output.label, "А  ", "space edges misrouted: '\(output.label)'")
         // And the letters layer must still be up (123 would mean layer switch).
         XCTAssertTrue(app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'ө'")).firstMatch.exists,
