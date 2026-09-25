@@ -1,14 +1,15 @@
 import SwiftUI
 import MonKeyboardKit
 
-/// The swipe playground: a paragraph to swipe, word by word, with the real
-/// keyboard extension typing into a real text field. Every swipe the keyboard
-/// commits while a session runs is stored with the word it was supposed to be
-/// — see `SwipeRecordingStore` for the handshake and `swipe-bench` for what
-/// the recordings are for.
+/// The swipe playground: an example sentence to swipe, word by word, with the
+/// real keyboard extension typing into a real text field. Every swipe the
+/// keyboard commits while a session runs is stored with the word it was
+/// supposed to be — see `SwipeRecordingStore` for the handshake and
+/// `swipe-bench` for what the recordings are for.
 @MainActor
 final class SwipePlaygroundModel: ObservableObject {
     let store = SwipeRecordingStore.shared()
+    let prompts = SwipePromptStore()
 
     @Published var promptIndex = 0
     @Published var text = ""
@@ -19,19 +20,27 @@ final class SwipePlaygroundModel: ObservableObject {
     /// The session that just ended, for the summary card.
     @Published private(set) var finished: (session: SwipeSession, samples: [SwipeSample])?
 
-    var prompt: String { SwipePrompts.paragraphs[promptIndex % SwipePrompts.paragraphs.count] }
+    var promptCount: Int { prompts.prompts.count }
+    var prompt: String {
+        let list = prompts.prompts
+        guard !list.isEmpty else { return "" }
+        return list[min(max(promptIndex, 0), list.count - 1)]
+    }
     var targets: [String] { SwipeSession.words(of: prompt) }
     var isRecording: Bool { session != nil }
+    var hasPrevious: Bool { promptIndex > 0 }
+    var hasNext: Bool { promptIndex + 1 < promptCount }
 
-    /// Words in the field that are finished (followed by whitespace); the
-    /// last token is still being composed unless the text ends in whitespace.
+    /// Every word in the field, the trailing one included. A swipe writes its
+    /// word with the space still owed, so "finished means followed by a
+    /// space" left the target one word behind after every swipe (build 109).
+    /// Counting the trailing word means the highlight moves on as soon as a
+    /// word lands, which is right for swipes and only slightly early for a
+    /// word being tapped out letter by letter.
     var committedWords: [String] {
-        let tokens = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
             .map { SwipeSession.normalize(String($0)) }
             .filter { !$0.isEmpty }
-        guard let last = text.unicodeScalars.last else { return [] }
-        if CharacterSet.whitespacesAndNewlines.contains(last) { return tokens }
-        return Array(tokens.dropLast())
     }
 
     /// Index of the word the next swipe should produce.
@@ -48,9 +57,9 @@ final class SwipePlaygroundModel: ObservableObject {
     }
 
     init() {
-        // Start on a paragraph the user has not done yet, by count of sessions.
+        // Start on a sentence the user has not done yet, by count of sessions.
         reload()
-        promptIndex = sessions.count % SwipePrompts.paragraphs.count
+        promptIndex = promptCount == 0 ? 0 : sessions.count % promptCount
     }
 
     func reload() {
@@ -66,7 +75,7 @@ final class SwipePlaygroundModel: ObservableObject {
     }
 
     func start() {
-        guard let store else { return }
+        guard let store, !isRecording, !targets.isEmpty else { return }
         let session = SwipeSession(prompt: prompt)
         store.save(session)
         self.session = session
@@ -76,7 +85,7 @@ final class SwipePlaygroundModel: ObservableObject {
     }
 
     /// Called on every text change while recording: tell the keyboard which
-    /// word comes next, and finish when the paragraph is done.
+    /// word comes next, and finish when the sentence is done.
     func textChanged() {
         guard isRecording else { return }
         if committedWords.count >= targets.count {
@@ -111,10 +120,26 @@ final class SwipePlaygroundModel: ObservableObject {
         reload()
     }
 
-    func nextPrompt() {
-        promptIndex = (promptIndex + 1) % SwipePrompts.paragraphs.count
+    func select(prompt index: Int) {
+        guard !isRecording, prompts.prompts.indices.contains(index) else { return }
+        promptIndex = index
         finished = nil
         text = ""
+    }
+
+    func nextPrompt() {
+        guard hasNext else { return }
+        select(prompt: promptIndex + 1)
+    }
+
+    func previousPrompt() {
+        guard hasPrevious else { return }
+        select(prompt: promptIndex - 1)
+    }
+
+    /// The list changed under us (an edit or a delete): keep the index valid.
+    func promptsChanged() {
+        if promptIndex >= promptCount { promptIndex = max(0, promptCount - 1) }
     }
 
     func delete(_ session: SwipeSession) {
@@ -142,6 +167,7 @@ struct SwipePlaygroundView: View {
     @EnvironmentObject private var appModel: AppModel
     @FocusState private var focused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showingPrompts = false
 
     var body: some View {
         List {
@@ -160,13 +186,27 @@ struct SwipePlaygroundView: View {
 
             // One card, styled like the home screen's try-it card: headline
             // row with the actions as a stitched Liquid Glass group, the
-            // paragraph, then the field.
+            // sentence, then the field.
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Догол мөр \(model.promptIndex + 1)/\(SwipePrompts.paragraphs.count)")
-                            .font(.headline)
-                        Spacer()
+                        // A Button, not a NavigationLink: inside a List row a
+                        // link also draws the cell's own disclosure chevron.
+                        Button {
+                            showingPrompts = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("Жишээ өгүүлбэр \(model.promptIndex + 1)/\(model.promptCount)")
+                                    .font(.headline)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.isRecording)
+                        Spacer(minLength: 8)
                         actions
                     }
                     // Fixed at the buttons' height, so the header never
@@ -178,15 +218,28 @@ struct SwipePlaygroundView: View {
                         .font(.body)
                         .lineSpacing(4)
 
-                    TextField("Энд чирж бичнэ…", text: $model.text, axis: .vertical)
-                        .lineLimit(3...8)
+                    // A TextEditor, not a growing TextField: a fixed height
+                    // that scrolls inside, so a long sentence never pushes
+                    // the card around under the keyboard.
+                    TextEditor(text: $model.text)
                         .focused($focused)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                        .disabled(!model.isRecording)
-                        .onChange(of: model.text) { _, _ in model.textChanged() }
-                        .padding(12)
+                        .scrollContentBackground(.hidden)
+                        .frame(height: 118)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
                         .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+                        .overlay(alignment: .topLeading) {
+                            if model.text.isEmpty {
+                                Text(model.isRecording ? "Чирж бичнэ…" : "Энд товшоод бичлэг эхлүүлнэ…")
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 12)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .onChange(of: model.text) { _, _ in model.textChanged() }
 
                     if model.isRecording {
                         Text("\(model.currentIndex)/\(model.targets.count) үг")
@@ -200,14 +253,16 @@ struct SwipePlaygroundView: View {
                 if model.isRecording {
                     Text("Тодруулсан үгийг чирж бичнэ. Буруу гарвал үргэлжлүүлж болно — зөв үг аль хэдийн тэмдэглэгдсэн. Устгаад дахин чирвэл бас бичлэг болно.")
                 } else {
-                    Text("Бичлэг эхлүүлээд догол мөрийг үг үгээр чирж бичнэ. Үг бүрийн чирэлт, гарын таамаг, зөв үг гурвуулаа хадгалагдана — зөвхөн энэ утсан дээр.")
+                    Text("Талбарт товшоод (эсвэл улаан товчийг дараад) өгүүлбэрийг үг үгээр чирж бичнэ. Үг бүрийн чирэлт, гарын таамаг, зөв үг гурвуулаа хадгалагдана — зөвхөн энэ утсан дээр.")
                 }
             }
 
             if let finished = model.finished {
                 Section("Дүн") {
                     SessionSummaryRow(session: finished.session, samples: finished.samples)
-                    Button("Шинэ догол мөр", systemImage: "arrow.right.circle") { model.nextPrompt() }
+                    if model.hasNext {
+                        Button("Дараагийн өгүүлбэр", systemImage: "arrow.right.circle") { model.nextPrompt() }
+                    }
                 }
             }
 
@@ -244,6 +299,9 @@ struct SwipePlaygroundView: View {
         }
         .navigationTitle("Чирэлтийн тохируулга")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showingPrompts) {
+            SwipePromptsListView(model: model)
+        }
         .toolbar {
             if let store = model.store, !store.exportURLs().isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -252,6 +310,16 @@ struct SwipePlaygroundView: View {
                     }
                 }
             }
+        }
+        // Tapping into the field is the natural way to begin: start a session
+        // on focus. Losing the session (finished, stopped, cancelled) drops
+        // focus so the keyboard goes away and does not come back when the
+        // screen is revisited.
+        .onChange(of: focused) { _, isFocused in
+            if isFocused, !model.isRecording { model.start() }
+        }
+        .onChange(of: model.isRecording) { _, recording in
+            if !recording { focused = false }
         }
         .onAppear { model.reload(); appModel.refreshKeyboardStatus() }
         .onChange(of: scenePhase) { _, phase in
@@ -264,8 +332,9 @@ struct SwipePlaygroundView: View {
         }
     }
 
-    /// Next-paragraph and record while idle; cancel and stop while recording.
-    /// One Liquid Glass capsule holding icon buttons, as on the home screen.
+    /// Previous / next sentence and record while idle; cancel and stop while
+    /// recording. One Liquid Glass capsule holding icon buttons, as on the
+    /// home screen.
     private var actions: some View {
         HStack(spacing: 0) {
             if model.isRecording {
@@ -283,9 +352,14 @@ struct SwipePlaygroundView: View {
                 .foregroundStyle(.red)
                 .frame(width: 40, height: 36)
             } else {
-                Button("Дараагийнх", systemImage: "arrow.right") { model.nextPrompt() }
+                Button("Өмнөх", systemImage: "chevron.left") { model.previousPrompt() }
                     .foregroundStyle(.secondary)
-                    .frame(width: 40, height: 36)
+                    .frame(width: 36, height: 36)
+                    .disabled(!model.hasPrevious)
+                Button("Дараагийнх", systemImage: "chevron.right") { model.nextPrompt() }
+                    .foregroundStyle(.secondary)
+                    .frame(width: 36, height: 36)
+                    .disabled(!model.hasNext)
                 Button("Бичлэг эхлүүлэх", systemImage: "record.circle") {
                     model.start()
                     focused = true
@@ -302,7 +376,7 @@ struct SwipePlaygroundView: View {
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 
-    /// The paragraph as one wrapping text, each word coloured by its state.
+    /// The sentence as one wrapping text, each word coloured by its state.
     private var paragraph: Text {
         let words = model.prompt.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
         var index = 0
@@ -320,7 +394,7 @@ struct SwipePlaygroundView: View {
                     piece = piece.foregroundColor(.green)
                 case .wrong:
                     // Just the colour: what the keyboard wrote is visible in
-                    // the field below, and inlining it here made a paragraph
+                    // the field below, and inlining it here made a sentence
                     // with several misses unreadable.
                     piece = piece.foregroundColor(.red)
                 }
@@ -345,6 +419,152 @@ struct SwipePlaygroundView: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The example sentences: pick one, reorder, add, edit, delete.
+struct SwipePromptsListView: View {
+    @ObservedObject var model: SwipePlaygroundModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing: PromptEdit?
+    @State private var editMode: EditMode = .inactive
+
+    private struct PromptEdit: Identifiable {
+        var id: Int { index ?? -1 }
+        var index: Int?   // nil = new
+        var text: String
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(model.prompts.prompts.enumerated()), id: \.offset) { index, prompt in
+                    Button {
+                        model.select(prompt: index)
+                        dismiss()
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(index + 1)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, alignment: .trailing)
+                            Text(prompt)
+                                .lineLimit(2)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if index == model.promptIndex {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            model.prompts.remove(at: IndexSet(integer: index))
+                            model.promptsChanged()
+                        } label: { Label("Устгах", systemImage: "trash") }
+                        Button {
+                            editing = PromptEdit(index: index, text: prompt)
+                        } label: { Label("Засах", systemImage: "pencil") }
+                        .tint(.orange)
+                    }
+                }
+                .onDelete { offsets in
+                    model.prompts.remove(at: offsets)
+                    model.promptsChanged()
+                }
+                .onMove { source, destination in
+                    model.prompts.move(from: source, to: destination)
+                }
+            } footer: {
+                Text("\(model.promptCount) өгүүлбэр. Товшвол сонгоно; зүүн тийш шударвал засах, устгах.")
+            }
+            if model.prompts.isCustomized {
+                Section {
+                    Button("Анхны өгүүлбэрүүдийг сэргээх", systemImage: "arrow.counterclockwise") {
+                        model.prompts.restoreDefaults()
+                        model.promptsChanged()
+                    }
+                }
+            }
+        }
+        .navigationTitle("Жишээ өгүүлбэрүүд")
+        .navigationBarTitleDisplayMode(.inline)
+        .environment(\.editMode, $editMode)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // EditButton() is system-localised and the app has no
+                // Mongolian bundle, so it would read "Edit".
+                if editMode == .active {
+                    Button("Болсон") { withAnimation { editMode = .inactive } }
+                } else {
+                    Button("Эрэмбэлэх", systemImage: "arrow.up.arrow.down") {
+                        withAnimation { editMode = .active }
+                    }
+                    .labelStyle(.iconOnly)
+                    Button("Нэмэх", systemImage: "plus") { editing = PromptEdit(index: nil, text: "") }
+                        .labelStyle(.iconOnly)
+                }
+            }
+        }
+        .sheet(item: $editing) { edit in
+            SwipePromptEditorView(text: edit.text, isNew: edit.index == nil) { text in
+                if let index = edit.index {
+                    model.prompts.update(at: index, to: text)
+                } else {
+                    model.prompts.add(text)
+                }
+            }
+        }
+    }
+}
+
+/// Add or edit one sentence, with a warning for words the swipe decoder
+/// cannot produce at all.
+struct SwipePromptEditorView: View {
+    @State var text: String
+    let isNew: Bool
+    let save: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+
+    private var unswipeable: [String] { SwipePromptStore.unswipeableWords(in: text) }
+    private var wordCount: Int { SwipeSession.words(of: text).count }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextEditor(text: $text)
+                        .focused($focused)
+                        .frame(minHeight: 140)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(wordCount) үг")
+                        if !unswipeable.isEmpty {
+                            Text("Чирэх толинд алга (гар хэзээ ч зөв таахгүй): "
+                                 + unswipeable.joined(separator: ", "))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isNew ? "Шинэ өгүүлбэр" : "Өгүүлбэр засах")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Цуцлах") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Хадгалах") {
+                        save(text)
+                        dismiss()
+                    }
+                    .disabled(wordCount == 0)
+                }
+            }
+            .onAppear { focused = true }
         }
     }
 }

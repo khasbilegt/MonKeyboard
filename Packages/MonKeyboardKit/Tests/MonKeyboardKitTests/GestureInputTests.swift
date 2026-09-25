@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import MonKeyboardKit
 
@@ -575,6 +576,61 @@ import Testing
         controller.synchronize()   // caret tapped elsewhere and back
         controller.handle(.space)
         #expect(!proxy.buffer.contains("."), "got \(proxy.buffer)")
+    }
+}
+
+/// Owner report (build 109): swipe, space, swipe, space wrote a full stop
+/// after every second word. The double-space rule saw two space *presses*
+/// because the swipe in between was not a key and never cleared the flag.
+@Suite struct GestureDoubleSpaceTests {
+    @Test func spaceAfterEachSwipedWordIsJustASpace() {
+        let proxy = BufferTextProxy()
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        )
+        let words = ["сайн", "байна", "уу"]
+        for word in words {
+            controller.applyGesture([GestureCandidate(word: word, score: 0)])
+            controller.handle(.space)
+        }
+        #expect(proxy.buffer == "Сайн байна уу ", "got \(proxy.buffer)")
+    }
+
+    /// Owner rule: a double *tap*. Two spaces with a pause between them are
+    /// two spaces.
+    @Test func aSlowSecondSpaceIsJustASpace() {
+        let proxy = BufferTextProxy()
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        )
+        var clock: TimeInterval = 100
+        controller.now = { clock }
+        for letter in "сайн" { controller.handle(.input(String(letter))) }
+        controller.handle(.space)
+        clock += InputController.doubleSpaceWindow + 0.2
+        controller.handle(.space)
+        #expect(proxy.buffer == "Сайн  ", "a slow second space made a full stop: \(proxy.buffer)")
+
+        // ...and a quick one still does.
+        for letter in "уу" { controller.handle(.input(String(letter))) }
+        controller.handle(.space)
+        clock += 0.15
+        controller.handle(.space)
+        #expect(proxy.buffer == "Сайн  уу. ", "got \(proxy.buffer)")
+    }
+
+    @Test func twoQuickSpacesAfterASwipeStillMakeAFullStop() {
+        let proxy = BufferTextProxy()
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        )
+        controller.applyGesture([GestureCandidate(word: "байна", score: 0)])
+        controller.handle(.space)
+        controller.handle(.space)
+        #expect(proxy.buffer == "Байна. ", "got \(proxy.buffer)")
     }
 }
 

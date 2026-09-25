@@ -2,9 +2,12 @@
 // Set the TestFlight "What to Test" notes on an uploaded build. altool uploads
 // the binary only, so the notes go through the App Store Connect API after.
 //
-//   node tools/testflight-notes.mjs <build-number> <notes-file | ->
+//   node tools/testflight-notes.mjs <build-number> <notes-file | -> [--version 0.1.0]
 //   node tools/testflight-notes.mjs --list   # recent uploads, to find the
 //                                            # previous build for a changelog
+//
+// --version disambiguates when two version trains share a build number
+// (0.1.0 and the 0.1.1 decoder-experiment train both have a 110).
 //
 // Waits for the build to appear in App Store Connect (it shows up a few
 // minutes after the upload), then writes the notes in the app's primary
@@ -15,7 +18,10 @@ import { homedir } from 'node:os'
 import { sign } from 'node:crypto'
 
 const APP_ID = '6793871466' // "Oneline Keyboard", com.oneline.mongolian
-const [buildNumber, notesPath] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const versionAt = args.indexOf('--version')
+const version = versionAt >= 0 ? args.splice(versionAt, 2)[1] : null
+const [buildNumber, notesPath] = args
 const listing = buildNumber === '--list'
 if (!listing && (!buildNumber || !notesPath)) {
   console.error('usage: testflight-notes.mjs <build-number> <notes-file | -> | --list')
@@ -52,9 +58,12 @@ async function api(method, path, body) {
 
 if (listing) {
   const recent = await api('GET', `/v1/builds?filter[app]=${APP_ID}&sort=-uploadedDate` +
-                                  '&limit=10&fields[builds]=version,processingState,uploadedDate')
-  for (const { attributes: b } of recent.data) {
-    console.log(`${b.version}\t${b.processingState}\t${b.uploadedDate}`)
+                                  '&limit=10&fields[builds]=version,processingState,uploadedDate&include=preReleaseVersion&fields[preReleaseVersions]=version')
+  for (const item of recent.data) {
+    const b = item.attributes
+    const trainId = item.relationships?.preReleaseVersion?.data?.id
+    const train = recent.included?.find((x) => x.id === trainId)?.attributes?.version ?? '?'
+    console.log(`${train} (${b.version})\t${b.processingState}\t${b.uploadedDate}`)
   }
   process.exit(0)
 }
@@ -69,7 +78,8 @@ const locale = app.data.attributes.primaryLocale
 let build
 for (let waited = 0; ; waited += 30) {
   const found = await api('GET',
-    `/v1/builds?filter[app]=${APP_ID}&filter[version]=${buildNumber}&limit=1`)
+    `/v1/builds?filter[app]=${APP_ID}&filter[version]=${buildNumber}&limit=1`
+    + (version ? `&filter[preReleaseVersion.version]=${version}` : ''))
   build = found.data[0]
   if (build) break
   if (waited >= 45 * 60) throw new Error(`build ${buildNumber} never appeared`)

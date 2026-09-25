@@ -30,6 +30,7 @@
 		D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */; };
 		E7DBED3DC38696E0E609FB3B /* GapPressUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB18F7DC499CE1456791B090 /* GapPressUITests.swift */; };
 		EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */; };
+		EBD588FBF222CDCCBF577F0F /* SwipePromptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */; };
 		F2C188A5EC8EA4B174308827 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28E39EDA170E6049484699F /* AboutView.swift */; };
 /* End PBXBuildFile section */
 
@@ -74,6 +75,7 @@
 		26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
 		3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDocumentProxyAdapter.swift; sourceTree = "<group>"; };
 		44A8720872D6DCF394440C4B /* MonKeyboard.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MonKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipePromptStore.swift; sourceTree = "<group>"; };
 		660708D6ABBCAE6A1F70827A /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		6DE49D52A4D10DC2463DFEF2 /* SwipePlaygroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipePlaygroundView.swift; sourceTree = "<group>"; };
 		7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonKeyboardApp.swift; sourceTree = "<group>"; };
@@ -165,6 +167,7 @@
 				899570808C057071099F70C7 /* SettingsView.swift */,
 				6DE49D52A4D10DC2463DFEF2 /* SwipePlaygroundView.swift */,
 				B2FCEA82E1FC40410FEE7FB8 /* SwipePrompts.swift */,
+				46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */,
 				17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */,
 				E384226E4087FD9FB55F006B /* TipJarView.swift */,
 				1DDFB5826EB63749CC2F15DA /* WelcomeView.swift */,
@@ -363,6 +366,7 @@
 				67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */,
 				06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */,
 				70F89CE7851816D8A4B7EA39 /* SwipePlaygroundView.swift in Sources */,
+				EBD588FBF222CDCCBF577F0F /* SwipePromptStore.swift in Sources */,
 				82AE85D26CA55CFF82826F42 /* SwipePrompts.swift in Sources */,
 				1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */,
 				3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */,

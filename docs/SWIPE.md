@@ -17,7 +17,7 @@ swiping on a phone and forming an impression. The pipeline:
    (`swipeRecording.sessionID` / `swipeRecording.targetWord`) on every text
    change and the keyboard labels the next swipe with it. Getting a word wrong
    is fine — keep going, the label is already right; deleting and re-swiping
-   just yields a second sample for the same word. Twenty paragraphs live in
+   just yields a second sample for the same word. Twenty example sentences (Жишээ өгүүлбэр, user-editable in the app) live in
    `App/Sources/SwipePrompts.swift`, every word inside the 40K swipe vocabulary.
 
    Also opt-in: *Засварыг бичиж авах* stores a swipe passively when the user

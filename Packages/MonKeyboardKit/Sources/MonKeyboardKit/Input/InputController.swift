@@ -232,6 +232,7 @@ public final class InputController {
                 // completes the full stop. Without this an accepted suggestion
                 // could never be ended with a double space.
                 lastKeyWasSpace = true
+                lastSpaceAt = now()
             } else {
                 pendingSpace = false // owed, and this keypress pays it
                 handleSpace()
@@ -352,6 +353,10 @@ public final class InputController {
         // suggestion cache keys correctly.
         currentWord = cased
         lastAutocorrect = nil
+        // A swipe is not a key press, so `handle` never cleared this. Left
+        // set, swipe–space–swipe–space read as two consecutive space presses
+        // and every second word got a full stop.
+        lastKeyWasSpace = false
         committedGesture = cased
         committedGestureLength = inserted.count
         // No pill on any of these: the word is already written, so a capsule
@@ -439,6 +444,15 @@ public final class InputController {
     /// Whether the previous key was the space bar. The double-space-period rule
     /// needs two space *presses*, which the text alone cannot tell us.
     private var lastKeyWasSpace = false
+    /// When that space was pressed. The rule is a *double tap*, not "two
+    /// spaces eventually": a space, a pause to think, and another space is
+    /// two words' worth of spacing, not a sentence end.
+    private var lastSpaceAt: TimeInterval = -.infinity
+    /// Longest gap between the two presses that still reads as a double tap:
+    /// the system double-tap interval (owner: 0.25 s), not a looser value.
+    public static let doubleSpaceWindow: TimeInterval = 0.25
+    /// Monotonic clock, injectable so tests can pause between presses.
+    public var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
     /// Where a double-space full stop can land, as the number of characters to
     /// remove before writing ". ", or nil if this is not the end of a sentence.
@@ -538,8 +552,10 @@ public final class InputController {
         // a space". Testing the text alone meant a single press turned into a
         // period whenever a space was already there for some other reason:
         // after deleting a selected word, or after tapping the caret past one.
+        let pressedAt = now()
         if settings.doubleSpacePeriod,
            lastKeyWasSpace,
+           pressedAt - lastSpaceAt <= Self.doubleSpaceWindow,
            let drop = Self.fullStopReplacement(in: proxy.textBeforeCursor ?? "") {
             for _ in 0..<drop { proxy.deleteBackward() }
             proxy.insertText(". ")
@@ -547,6 +563,7 @@ public final class InputController {
         } else {
             proxy.insertText(" ")
             lastKeyWasSpace = true
+            lastSpaceAt = pressedAt
         }
         currentWord = ""
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
