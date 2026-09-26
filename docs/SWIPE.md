@@ -29,7 +29,9 @@ swiping on a phone and forming an impression. The pipeline:
    landed and lifted, see `GestureStroke.plausiblyEncodes`). The bench excludes
    `retyped` by default.
 
-2. **Files.** App Group container, `SwipeRecordings/`: `<session>.json`
+2. **Files.** App Group container, `Library/SwipeRecordings/` (under
+   `Library` because devicectl can only reach `Library`, `Documents` and
+   `tmp` in a container): `<session>.json`
    (prompt + word list) beside `<session>.jsonl` (one `SwipeSample` per line:
    `[x, y, t]` points, the key centres the stroke was drawn over, key size,
    view width, decoder candidates with scores, committed word, label, source,
@@ -40,7 +42,7 @@ swiping on a phone and forming an impression. The pipeline:
    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
    xcrun devicectl device copy from --device 928364D0-CD8C-53E9-817D-75007C10C0C3 \
      --domain-type appGroupDataContainer --domain-identifier group.com.oneline.mongolian \
-     --source SwipeRecordings --destination tools/corpus/swipes/
+     --source Library/SwipeRecordings --destination tools/corpus/swipes/
    ```
 
 3. **Replay.** `swipe-bench` re-decodes every recorded stroke with the

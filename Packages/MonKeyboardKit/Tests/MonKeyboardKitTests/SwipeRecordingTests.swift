@@ -80,6 +80,30 @@ import Testing
         #expect(store.samples(in: session.id).isEmpty)
     }
 
+    /// Build 111 wrote the folder at the container root, where devicectl
+    /// cannot reach it. The store moves it under Library once, merging into
+    /// anything already there without overwriting.
+    @Test func legacyRootFolderMovesUnderLibrary() throws {
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swipe-container-\(UUID().uuidString)")
+        let legacy = container.appendingPathComponent(SwipeRecordingStore.folderName)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: legacy.appendingPathComponent("a.jsonl"))
+        let target = container.appendingPathComponent(SwipeRecordingStore.containerSubpath)
+
+        SwipeRecordingStore.migrateLegacyFolder(in: container, to: target)
+        #expect(FileManager.default.fileExists(atPath: target.appendingPathComponent("a.jsonl").path))
+        #expect(!FileManager.default.fileExists(atPath: legacy.path), "legacy folder should be gone")
+
+        // A second legacy folder appearing later merges without clobbering.
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data("older".utf8).write(to: legacy.appendingPathComponent("a.jsonl"))
+        try Data("new".utf8).write(to: legacy.appendingPathComponent("b.jsonl"))
+        SwipeRecordingStore.migrateLegacyFolder(in: container, to: target)
+        #expect(String(data: try Data(contentsOf: target.appendingPathComponent("a.jsonl")), encoding: .utf8) == "old")
+        #expect(FileManager.default.fileExists(atPath: target.appendingPathComponent("b.jsonl").path))
+    }
+
     @Test func correctionsLiveInTheirOwnFile() {
         let store = temporaryStore()
         let sample = SwipeSample(sessionID: nil, label: "байна", source: .picked,

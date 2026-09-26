@@ -196,6 +196,13 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     public static let folderName = "SwipeRecordings"
     public static let correctionsFileName = "corrections.jsonl"
 
+    /// Where the folder lives inside the App Group container. Under `Library`
+    /// on purpose: Apple's device file service (devicectl) can only reach
+    /// `Library`, `Documents` and `tmp` in a container, so a folder at the
+    /// container root cannot be pulled from the phone headlessly. Build 111
+    /// wrote it at the root; `shared()` moves that folder here once.
+    public static let containerSubpath = "Library/" + folderName
+
     /// In the App Group container, so the keyboard writes what the app reads.
     /// Unsigned development builds carry no App Group entitlement and get an
     /// app-local Application Support folder instead (same fallback as
@@ -204,7 +211,9 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     /// is not a recording.
     public static func shared() -> SwipeRecordingStore? {
         if let container = AppGroup.containerURL {
-            return SwipeRecordingStore(directory: container.appendingPathComponent(folderName))
+            let directory = container.appendingPathComponent(containerSubpath)
+            migrateLegacyFolder(in: container, to: directory)
+            return SwipeRecordingStore(directory: directory)
         }
         guard Bundle.main.bundleURL.pathExtension != "appex",
               let support = FileManager.default.urls(
@@ -216,6 +225,30 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     public init(directory: URL) {
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// Recordings made by build 111 sit at `<container>/SwipeRecordings`.
+    /// Move them under Library once; if both the app and the keyboard race
+    /// here, the loser finds nothing to move. Files that would collide are
+    /// left in place rather than overwritten.
+    static func migrateLegacyFolder(in container: URL, to directory: URL) {
+        let legacy = container.appendingPathComponent(folderName)
+        let manager = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: legacy.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        if !manager.fileExists(atPath: directory.path) {
+            try? manager.createDirectory(at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? manager.moveItem(at: legacy, to: directory)) != nil { return }
+        }
+        // Destination exists (or the move failed): merge file by file.
+        for url in (try? manager.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? [] {
+            let target = directory.appendingPathComponent(url.lastPathComponent)
+            guard !manager.fileExists(atPath: target.path) else { continue }
+            try? manager.moveItem(at: url, to: target)
+        }
+        if ((try? manager.contentsOfDirectory(atPath: legacy.path)) ?? []).isEmpty {
+            try? manager.removeItem(at: legacy)
+        }
     }
 
     // MARK: Live prompt handshake
