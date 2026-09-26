@@ -184,7 +184,32 @@ import Testing
         #expect(words.first == "ахад",
                 "with no frequency prior the exact trace must win, got \(words)")
         #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(
-            shape: 1.0, location: 2.99, frequency: 0.15, endpoint: 1.6,
-            coverage: 1.0, turns: 0, loopBulge: 0.25))
+            shape: 1.0, location: 4.0, frequency: 0.5, endpoint: 0.8,
+            coverage: 1.0, turns: 0.5, loopBulge: 0.25, dtw: 0))
+    }
+}
+
+/// The context rerank swaps the unigram prior for the trigram, so a swipe
+/// after "сайн" prefers байна over a geometrically equal rival.
+@Suite struct GestureContextTests {
+    @Test func previousWordsPromoteTheLikelyContinuation() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled, "context.klm missing")
+        // байдал ahead on geometry by a hair; both are common words.
+        let candidates = [GestureCandidate(word: "байдал", score: 1.00),
+                          GestureCandidate(word: "байна", score: 0.95)]
+        let plain = GestureContext.rerank(candidates, context: [], model: model, decoder: decoder)
+        #expect(plain.first?.word == "байдал", "no context, no change")
+        let ranked = GestureContext.rerank(candidates, context: ["сайн"], model: model, decoder: decoder)
+        #expect(ranked.first?.word == "байна", "got \(ranked.map(\.word))")
+    }
+
+    @Test func unknownWordsKeepTheirScore() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let candidates = [GestureCandidate(word: "фцужэ", score: 1.0),
+                          GestureCandidate(word: "байна", score: -50)]
+        let ranked = GestureContext.rerank(candidates, context: ["сайн"], model: model, decoder: decoder)
+        #expect(ranked.first?.word == "фцужэ", "a word outside both models is left alone")
     }
 }

@@ -24,6 +24,11 @@ struct Options {
     var misses: Int? = nil
     var words = false
     var explain = false
+    /// Weight on the trigram's log-probability when reranking with context;
+    /// 0 = off. The unigram prior is swapped for the trigram exactly as the
+    /// correction engine does it (ln N puts both on one scale).
+    var context: Double = 0
+    var contextDepth = 8
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -38,12 +43,13 @@ func parse(_ arguments: [String]) -> Options {
             })
         case "--weights":
             let parts = (iterator.next() ?? "").split(separator: ",").compactMap { Double($0) }
-            if parts.count == 4 || parts.count == 7 {
+            if parts.count == 4 || parts.count == 7 || parts.count == 8 {
                 options.weights = .init(shape: parts[0], location: parts[1],
                                         frequency: parts[2], endpoint: parts[3],
                                         coverage: parts.count > 4 ? parts[4] : 0,
                                         turns: parts.count > 5 ? parts[5] : 0,
-                                        loopBulge: parts.count > 6 ? parts[6] : 0)
+                                        loopBulge: parts.count > 6 ? parts[6] : 0,
+                                        dtw: parts.count > 7 ? parts[7] : 0)
             } else {
                 FileHandle.standardError.write("--weights needs S,L,F,E[,C,T,B]\n".data(using: .utf8)!)
                 exit(2)
@@ -58,6 +64,8 @@ func parse(_ arguments: [String]) -> Options {
             }
         case "--words": options.words = true
         case "--explain": options.explain = true
+        case "--context":
+            options.context = Double(iterator.next() ?? "") ?? 0.5
         default: options.paths.append(argument)
         }
     }
@@ -120,6 +128,75 @@ let decoder = GestureDecoder(entries: entries, weights: options.weights)
 let report = GestureReplay.run(samples, decoder: decoder)
 print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint) C=\(options.weights.coverage) T=\(options.weights.turns) B=\(options.weights.loopBulge):")
 print(report.summary)
+
+if options.context > 0 {
+    // Previous words come from the session's prompt: labels are matched in
+    // order against the prompt's words (a re-swipe repeats a word, so the
+    // cursor only moves forward), and a sentence boundary in the prompt
+    // resets the context, as the keyboard's own context extraction does.
+    guard let model = ContextModel.bundled else {
+        FileHandle.standardError.write("context.klm not found\n".data(using: .utf8)!); exit(1)
+    }
+    let sessionDecoder = JSONDecoder(); sessionDecoder.dateDecodingStrategy = .secondsSince1970
+    var contexts: [UUID: [String]] = [:] // sample id → preceding words
+    for file in files {
+        let sessionURL = file.deletingPathExtension().appendingPathExtension("json")
+        guard let data = try? Data(contentsOf: sessionURL),
+              let session = try? sessionDecoder.decode(SwipeSession.self, from: data) else { continue }
+        // (word, sentence index) in prompt order
+        var tagged: [(String, Int)] = []
+        var sentence = 0
+        for token in session.prompt.split(whereSeparator: { $0.isWhitespace || $0.isNewline }) {
+            let word = SwipeSession.normalize(String(token))
+            if !word.isEmpty { tagged.append((word, sentence)) }
+            if let last = token.last, ".!?…".contains(last) { sentence += 1 }
+        }
+        var cursor = 0
+        for sample in SwipeRecordingStore.loadSamples(from: file) {
+            if let next = tagged[cursor...].firstIndex(where: { $0.0 == sample.label }) { cursor = next }
+            let (_, here) = tagged[cursor]
+            var previous: [String] = []
+            var i = cursor - 1
+            while i >= 0, previous.count < 2, tagged[i].1 == here { previous.insert(tagged[i].0, at: 0); i -= 1 }
+            contexts[sample.id] = previous
+        }
+    }
+    let lnCorpus = log(807_000_000.0)
+    var top1 = 0, top3 = 0, scored = 0, absent = 0
+    var flips: [(String, String, String)] = [] // label, before, after
+    for outcome in report.outcomes where !outcome.outOfVocabulary {
+        scored += 1
+        let previous = contexts[outcome.sample.id] ?? []
+        let candidates = decoder.decode(outcome.sample.stroke, limit: options.contextDepth)
+        var rescored: [(String, Double)] = []
+        for candidate in candidates {
+            var score = candidate.score
+            if !previous.isEmpty, let lnFrequency = decoder.logFrequency(of: candidate.word),
+               let logProbability = model.score(word: candidate.word, context: previous) {
+                score += options.context * ((logProbability * log(10.0) + lnCorpus) - lnFrequency)
+            }
+            rescored.append((candidate.word, score))
+        }
+        rescored.sort { $0.1 > $1.1 }
+        let rank = rescored.firstIndex { $0.0.lowercased() == outcome.sample.label }.map { $0 + 1 }
+        if rank == 1 { top1 += 1 }
+        if let rank, rank <= 3 { top3 += 1 }
+        if rank == nil { absent += 1 }
+        let before = outcome.candidates.first?.word ?? "—"
+        let after = rescored.first?.0 ?? "—"
+        if before != after { flips.append((outcome.sample.label, before, after)) }
+    }
+    print(String(format: "\nwith context rerank (λ=%.2f, depth %d): top-1 %d/%d = %.1f%%   top-3 %d/%d = %.1f%%   label absent from depth: %d",
+                 options.context, options.contextDepth, top1, scored, Double(top1) / Double(scoreable(scored)) * 100,
+                 top3, scored, Double(top3) / Double(scoreable(scored)) * 100, absent))
+    let gained = flips.filter { $0.2 == $0.0 }.count, lost = flips.filter { $0.1 == $0.0 }.count
+    print("  flips: \(flips.count)  fixed: \(gained)  broken: \(lost)")
+    for (label, before, after) in flips.prefix(30) {
+        print("    \(label.padding(toLength: 14, withPad: " ", startingAt: 0)) \(before) → \(after)\(after == label ? "  ✓" : before == label ? "  ✗" : "")")
+    }
+}
+
+func scoreable(_ n: Int) -> Int { max(n, 1) }
 
 if let limit = options.misses {
     print("\nmisses (label ← what won; rank of label):")

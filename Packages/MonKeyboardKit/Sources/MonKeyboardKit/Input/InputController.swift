@@ -166,6 +166,12 @@ public final class InputController {
         return (word, { engine.suggestions(forCurrentWord: word, context: context) })
     }
 
+    /// The words before the caret that a swipe should be ranked against:
+    /// the same window the typed-word ranking uses.
+    public var precedingWords: [String] {
+        Self.precedingWords(of: proxy.textBeforeCursor ?? "")
+    }
+
     /// Store an asynchronously computed list; ignored if composition moved on.
     public func acceptComputedSuggestions(_ list: [Suggestion], for word: String) {
         guard word == currentWord, !showingGestureAlternatives else { return }
@@ -658,7 +664,7 @@ public final class InputController {
     /// (oldest first, at most two) — the context-ranking trigram's window.
     /// Sentence-ending punctuation or a newline resets it; the proxy's
     /// truncated context therefore degrades gracefully to sentence start.
-    static func precedingWords(of context: String) -> [String] {
+    public static func precedingWords(of context: String) -> [String] {
         var words: [String] = []
         var word = ""
         var sawCurrentWordBoundary = false

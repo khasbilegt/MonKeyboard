@@ -53,6 +53,15 @@ final class KeyboardViewController: UIInputViewController {
         return decoder
     }
 
+    /// Decode deeper than the bar shows, then let the previous words
+    /// re-sort the shortlist: the swipe equivalent of the typed-word context
+    /// ranking, and worth nine points of top-1 on recorded strokes.
+    private func rankedCandidates(for stroke: GestureStroke, decoder: GestureDecoder) -> [GestureCandidate] {
+        let candidates = decoder.decode(stroke, limit: GestureContext.depth)
+        return GestureContext.rerank(candidates, context: input.precedingWords,
+                                     model: ContextModel.bundled, decoder: decoder)
+    }
+
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
         debugLines.append(line)
@@ -165,9 +174,7 @@ final class KeyboardViewController: UIInputViewController {
                 return false
             }
             let started = CACurrentMediaTime()
-            // Four, so three alternatives remain after the best one is
-            // committed — the bar has three columns to fill.
-            let candidates = decoder.decode(stroke, limit: 4)
+            let candidates = self.rankedCandidates(for: stroke, decoder: decoder)
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
@@ -195,7 +202,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         keyboardView.onGesturePreview = { [weak self] stroke in
             guard let self, let decoder = self.gestureDecoder else { return }
-            self.input.previewGesture(decoder.decode(stroke, limit: 3))
+            self.input.previewGesture(self.rankedCandidates(for: stroke, decoder: decoder))
             // Bar only — see previewGesture: a full refresh would re-render
             // every key mid-stroke.
             self.keyboardView.showSuggestions(self.input.suggestions)

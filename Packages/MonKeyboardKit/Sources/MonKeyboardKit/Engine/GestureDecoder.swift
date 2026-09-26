@@ -146,10 +146,16 @@ public struct GestureDecoder: Sendable {
         /// by this many key heights, downward, because a finger loops rather
         /// than retraces. Zero = the ideal zero-area reversal.
         public var loopBulge: Double
+        /// Alignment for the location channel: 0 = SHARK2's index-aligned
+        /// sum over the resampled points; 1 = dynamic time warping, which
+        /// lets a stroke that lingers or hurries along part of the path still
+        /// match the template point for point. Real strokes do both.
+        public var dtw: Double
 
-        public init(shape: Double = 1.0, location: Double = 2.99,
-                    frequency: Double = 0.15, endpoint: Double = 1.6,
-                    coverage: Double = 1.0, turns: Double = 0, loopBulge: Double = 0.25) {
+        public init(shape: Double = 1.0, location: Double = 4.0,
+                    frequency: Double = 0.5, endpoint: Double = 0.8,
+                    coverage: Double = 1.0, turns: Double = 0.5, loopBulge: Double = 0.25,
+                    dtw: Double = 0) {
             self.shape = shape
             self.location = location
             self.frequency = frequency
@@ -157,17 +163,20 @@ public struct GestureDecoder: Sendable {
             self.coverage = coverage
             self.turns = turns
             self.loopBulge = loopBulge
+            self.dtw = dtw
         }
 
-        /// Shape and location are FUTO's Optuna-tuned SHARK2 baseline; the
-        /// endpoint term was tuned on owner reports. Frequency, coverage and
-        /// loop bulge were set on synthetic strokes (`swipe-bench synth`,
-        /// 2026-09-24): frequency 0.40 → 0.15 alone lifted synthetic top-1
-        /// from 86% to 93% and held across a noise sweep; coverage 1.0 and
-        /// bulge 0.25 added about one point each. The turn term did not earn
-        /// its place there (it trades эхэд for эхэнд). All of this is
-        /// provisional until real recordings replay through the bench —
-        /// see docs/SWIPE.md.
+        /// Fitted on the owner's 384 recorded strokes (2026-09-27, 20
+        /// sentences, replayed with `swipe-bench --grid/--grid2`) and checked
+        /// by fitting on half the sessions and scoring the other half in
+        /// both directions: shipped 65.1% top-1 → 70.8% with these, and each
+        /// half improved held-out (66→74, 64→69). Notes: the synthetic pass
+        /// the day before had pushed frequency DOWN to 0.15 and that lost
+        /// 3.6 points on real strokes — real fingers are far sloppier than
+        /// the noise model, so the prior matters more, not less. Endpoints
+        /// cost 0.8 not 1.6 because real starts and ends sit 0.4–0.5 key
+        /// widths off on average (p95 ≈ 1.2). Turn matching earned 0.5 on
+        /// real data. DTW alignment was a wash at 3x the cost; off.
         public static let `default` = Weights()
     }
 
@@ -218,6 +227,11 @@ public struct GestureDecoder: Sendable {
     /// Whether the decoder could ever produce `word`.
     public func contains(_ word: String) -> Bool {
         wordSet.contains(word.lowercased())
+    }
+
+    /// ln(corpus frequency) as the score uses it; nil if not in the vocabulary.
+    public func logFrequency(of word: String) -> Double? {
+        words.firstIndex(of: word.lowercased()).map { logFrequency[$0] }
     }
 
     /// Consecutive duplicates removed: a repeated letter cannot bend the path.
@@ -320,10 +334,14 @@ public struct GestureDecoder: Sendable {
         guard resampled.count == Self.sampleCount else { return nil }
 
         var location: CGFloat = 0
-        for i in 0..<Self.sampleCount {
-            location += sampled[i].distance(to: resampled[i])
+        if weights.dtw > 0 {
+            location = Self.warpedDistance(sampled, resampled) / (CGFloat(Self.sampleCount) * stroke.keyWidth)
+        } else {
+            for i in 0..<Self.sampleCount {
+                location += sampled[i].distance(to: resampled[i])
+            }
+            location /= CGFloat(Self.sampleCount) * stroke.keyWidth
         }
-        location /= CGFloat(Self.sampleCount) * stroke.keyWidth
 
         let templateShape = Self.normalizeShape(resampled)
         var shape: CGFloat = 0
@@ -518,6 +536,31 @@ public struct GestureDecoder: Sendable {
         }
         out.append(points[points.count - 1])
         return out
+    }
+
+    /// Dynamic time warping distance between two equal-length polylines with
+    /// a Sakoe-Chiba band of `band` samples, so alignment may slip but not
+    /// run away. Returns the summed matched distance (comparable to the
+    /// index-aligned sum when the paths line up).
+    static func warpedDistance(_ a: [CGPoint], _ b: [CGPoint], band: Int = 6) -> CGFloat {
+        let n = a.count, m = b.count
+        guard n > 0, m > 0 else { return 0 }
+        let inf = CGFloat.greatestFiniteMagnitude
+        var previous = [CGFloat](repeating: inf, count: m + 1)
+        var current = [CGFloat](repeating: inf, count: m + 1)
+        previous[0] = 0
+        for i in 1...n {
+            current[0] = inf
+            let low = max(1, i - band), high = min(m, i + band)
+            if low > 1 { for j in 1..<low { current[j] = inf } }
+            for j in low...high {
+                let cost = a[i - 1].distance(to: b[j - 1])
+                current[j] = cost + min(previous[j], previous[j - 1], current[j - 1])
+            }
+            if high < m { for j in (high + 1)...m { current[j] = inf } }
+            swap(&previous, &current)
+        }
+        return previous[m]
     }
 
     static func pathLength(_ points: [CGPoint]) -> CGFloat {
