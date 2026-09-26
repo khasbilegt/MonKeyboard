@@ -368,7 +368,9 @@ public final class InputController {
         // No pill on any of these: the word is already written, so a capsule
         // would read as a pending action waiting to be confirmed. The pill
         // belongs to the live preview, where it does mean "this is what you get".
-        cachedSuggestions = (cased, candidates.dropFirst().map {
+        // Three alternatives: the bar has three columns, and the decoder may
+        // hand over a deeper list so the context rerank has room to work.
+        cachedSuggestions = (cased, candidates.dropFirst().prefix(3).map {
             Suggestion(text: shiftState.isUppercased ? $0.word.capitalized : $0.word)
         })
         showingGestureAlternatives = true

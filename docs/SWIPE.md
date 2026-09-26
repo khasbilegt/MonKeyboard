@@ -67,6 +67,45 @@ swiping on a phone and forming an impression. The pipeline:
    them in the gitignored `tools/corpus/`; commit only a small curated fixture
    if one is ever needed.
 
+### First real replay (2026-09-27): 384 owner strokes, 20 sentences
+
+The owner recorded all twenty sentences on 0.1.0 (111). Replayed top-1 on
+in-vocabulary samples (all 384 were in vocabulary):
+
+| decoder                                                    | top-1 | top-3 |
+|------------------------------------------------------------|-------|-------|
+| shipped 0.1.0 (F 0.40, E 1.6)                              | 65.1% | 81.8% |
+| synthetic retune, 0.1.1 (110) (F 0.15, coverage, bulge)    | 61.5% | 79.9% |
+| refit on real strokes (L 4, F 0.5, E 0.8, C 1, T 0.5, B .25)| 70.8% | 85.7% |
+| + trigram context rerank, λ 0.5, depth 8                   | 79.7% | 89.1% |
+
+Held out by session (fit on ten, score the other ten, both directions):
+66→74 and 64→69 for the refit alone, so the weights generalise.
+
+What the strokes taught us, against the day-before assumptions:
+
+* **Real fingers are much sloppier than the synthetic noise model**, so the
+  frequency prior matters *more*, not less. The synthetic optimum (F 0.15)
+  cost 3.6 points on real data. Never ship a synthetic fit.
+* **Endpoints are off by 0.4–0.5 key widths on average**, p95 ≈ 1.2, only
+  2% beyond the 1.9 prefilter radius. The prefilter is not the problem; the
+  endpoint *weight* was, halved to 0.8.
+* **No single channel to blame.** `--explain` on the 134 misses: frequency
+  sinks 52, location 41, endpoints 41.
+* **DTW alignment** for the location channel: no gain at 3x the cost. Kept
+  behind `Weights.dtw`, off.
+* **Context is the lever.** Swapping the unigram prior for the trigram's
+  conditional probability on the shortlist (the same swap the typed-word
+  ranking makes) fixed 38 misses and broke 3. `GestureContext.rerank`, wired
+  into commit and preview. Caveat: the bench takes the previous words from
+  the prompt; on the phone they are whatever was really typed, so expect a
+  little less live.
+* **What is left** (≈20%): identical-path twins (уулс/улс, зуны/зууны,
+  зун/зуун) where even context often cannot help, short words with big
+  endpoint misses (ус, цай, аав, уух), and long strokes whose middle wanders
+  far from every template. The last class is where template matching ends
+  and a learned decoder starts; the recordings are its training data.
+
 ### The ахад → ахмад report (2026-09-24), and what the data must decide
 
 Reproduced synthetically before any recording existed. Facts:
@@ -104,8 +143,9 @@ So the **frequency prior was the problem**: 0.40 → 0.15 is worth 7 points
 everywhere and holds on the sloppy set (F 0.10–0.30 are all within a point
 there). Coverage and the loop bulge add about a point each. The turn term
 separates эхэд from ард-like flat paths but trades эхэнд for it; left at 0.
-New defaults: **F 0.15, coverage 1.0, loop bulge 0.25, turns 0**; release
-decode 2.5 ms (was 1.1).
+Defaults set that day: F 0.15, coverage 1.0, loop bulge 0.25, turns 0 —
+**superseded by the real-data refit above**; kept here as the record of a
+synthetic fit that did not transfer.
 
 Caveats, in order of seriousness. (1) The loop bulge was tuned on strokes
 whose loops I invented; that result is circular until real strokes replay.
