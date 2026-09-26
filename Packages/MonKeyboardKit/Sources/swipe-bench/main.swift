@@ -22,6 +22,7 @@ struct Options {
     var grid = false
     var misses: Int? = nil
     var words = false
+    var explain = false
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -51,6 +52,7 @@ func parse(_ arguments: [String]) -> Options {
                 if let n = Int(next) { options.misses = n } else { options.paths.append(next) }
             }
         case "--words": options.words = true
+        case "--explain": options.explain = true
         default: options.paths.append(argument)
         }
     }
@@ -120,6 +122,36 @@ if let limit = options.misses {
     if !oov.isEmpty {
         print("\nout of vocabulary (\(oov.count)): " + Set(oov.map(\.sample.label)).sorted().joined(separator: " "))
     }
+}
+
+if options.explain {
+    // For each miss: the label's terms next to the winner's, so the channel
+    // that sank the right word is visible. Columns are the raw distances
+    // (key widths / normalised units) and ln frequency.
+    print("\nmiss diagnosis — label vs winner: loc / shape / ends / lnF / lenRatio  [gates]")
+    var sunkBy: [String: Int] = [:]
+    for outcome in report.misses {
+        guard let winner = outcome.candidates.first,
+              let label = decoder.explain(outcome.sample.label, for: outcome.sample.stroke),
+              let best = decoder.explain(winner.word, for: outcome.sample.stroke) else { continue }
+        func row(_ e: GestureDecoder.Explanation) -> String {
+            String(format: "%-14@ loc %.2f  shp %.3f  end %.2f  lnF %5.1f  len %.2f  [%@%@]",
+                   e.word as NSString, e.location, e.shape, e.endpoints, e.logFrequency, e.lengthRatio,
+                   e.passesEndpointFilter ? "" : "ENDS ", e.passesLengthGate ? "" : "LEN ")
+        }
+        // Which single term explains the loss (largest weighted gap in the winner's favour)?
+        let gaps: [(String, Double)] = [
+            ("location", options.weights.location * (label.location - best.location)),
+            ("shape", options.weights.shape * (label.shape - best.shape)),
+            ("endpoints", options.weights.endpoint * (label.endpoints - best.endpoints)),
+            ("frequency", options.weights.frequency * (best.logFrequency - label.logFrequency)),
+        ]
+        let culprit = gaps.max { $0.1 < $1.1 }!.0
+        sunkBy[culprit, default: 0] += 1
+        print("  " + row(label) + "   ← " + culprit)
+        print("  " + row(best))
+    }
+    print("\nmisses by dominant term: " + sunkBy.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
 }
 
 if options.words {

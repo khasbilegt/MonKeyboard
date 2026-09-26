@@ -321,6 +321,62 @@ public struct GestureDecoder: Sendable {
         return GestureCandidate(word: words[index], score: score)
     }
 
+    /// The score of one specific word for a stroke, term by term — for the
+    /// bench's miss diagnosis ("which channel sank the right word?"). Nil if
+    /// the word is not in the vocabulary or cannot be traced on this layout.
+    /// Bypasses the endpoint prefilter and the length gate on purpose, and
+    /// reports whether each would have dropped the word.
+    public struct Explanation: Sendable {
+        public var word: String
+        public var location: Double
+        public var shape: Double
+        public var endpoints: Double
+        public var logFrequency: Double
+        public var lengthRatio: Double
+        public var score: Double
+        public var passesEndpointFilter: Bool
+        public var passesLengthGate: Bool
+    }
+
+    public func explain(_ word: String, for stroke: GestureStroke) -> Explanation? {
+        guard let index = words.firstIndex(of: word.lowercased()) else { return nil }
+        guard stroke.points.count >= 2, stroke.keyWidth > 0 else { return nil }
+        let sampled = Self.resample(stroke.points, count: Self.sampleCount)
+        guard sampled.count == Self.sampleCount else { return nil }
+        let normalized = Self.normalizeShape(sampled)
+        let strokeLength = Self.pathLength(sampled)
+        var centers = [CGPoint?](repeating: nil, count: letterIds.count)
+        for (letter, id) in letterIds { centers[id] = stroke.keyCenters[letter] }
+        guard let template = trace(index, centers: centers),
+              let templateLength = templateLength(index, centers: centers) else { return nil }
+        let resampled = Self.resample(template, count: Self.sampleCount)
+        var location: CGFloat = 0
+        for i in 0..<Self.sampleCount { location += sampled[i].distance(to: resampled[i]) }
+        location /= CGFloat(Self.sampleCount) * stroke.keyWidth
+        let templateShape = Self.normalizeShape(resampled)
+        var shape: CGFloat = 0
+        for i in 0..<Self.sampleCount { shape += normalized[i].distance(to: templateShape[i]) }
+        shape /= CGFloat(Self.sampleCount)
+        let sequence = keySequences[index]
+        var endpoints: CGFloat = 0
+        if let head = centers[sequence[0]], let tail = centers[sequence[sequence.count - 1]] {
+            endpoints = (sampled[0].distance(to: head) + sampled[Self.sampleCount - 1].distance(to: tail)) / stroke.keyWidth
+        }
+        let ratio = strokeLength > 0 ? templateLength / strokeLength : 0
+        let tolerance = endpointRadius * stroke.keyWidth
+        let passesEndpoints = centers[sequence[0]].map { sampled[0].distance(to: $0) <= tolerance } ?? false
+            && centers[sequence[sequence.count - 1]].map { sampled[Self.sampleCount - 1].distance(to: $0) <= tolerance } ?? false
+        let score = weights.frequency * logFrequency[index]
+            - weights.location * Double(location)
+            - weights.shape * Double(shape)
+            - weights.endpoint * Double(endpoints)
+        return Explanation(word: words[index], location: Double(location), shape: Double(shape),
+                           endpoints: Double(endpoints), logFrequency: logFrequency[index],
+                           lengthRatio: Double(ratio), score: score,
+                           passesEndpointFilter: passesEndpoints,
+                           passesLengthGate: ratio > 0.4 && ratio < 2.5)
+    }
+
     /// Ids of letters whose key centre sits within `tolerance` of `point`.
     private func letterIds(near point: CGPoint,
                            centers: [CGPoint?],
