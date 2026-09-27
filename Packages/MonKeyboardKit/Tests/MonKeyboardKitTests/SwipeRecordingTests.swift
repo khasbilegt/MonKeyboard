@@ -213,3 +213,37 @@ import Testing
         #expect(ranked.first?.word == "фцужэ", "a word outside both models is left alone")
     }
 }
+
+/// The context a swipe is ranked against must include the word the previous
+/// swipe just wrote, even though its space is still owed.
+@Suite struct GesturePrecedingWordsTests {
+    private func make(_ initial: String = "") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        return (InputController(proxy: proxy, engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())), proxy)
+    }
+
+    @Test func swipedWordCountsAsContextForTheNextSwipe() {
+        let (controller, proxy) = make()
+        controller.applyGesture([GestureCandidate(word: "сайн", score: 0)])
+        #expect(proxy.buffer == "Сайн")
+        #expect(controller.precedingWords == ["сайн"])
+        controller.applyGesture([GestureCandidate(word: "байна", score: 0)])
+        #expect(controller.precedingWords == ["сайн", "байна"])
+    }
+
+    @Test func typedCompositionIsNotContextBecauseTheSwipeReplacesIt() {
+        let (controller, _) = make("сайн ")
+        for letter in "ба" { controller.handle(.input(String(letter))) }
+        #expect(controller.precedingWords == ["сайн"], "the half-typed word is what the swipe overwrites")
+    }
+
+    @Test func wordUnderTheCaretIsTreatedAsTheCompositionASwipeReplaces() {
+        let (controller, _) = make("сайн байна")
+        // Re-derived from the document: applyGesture overwrites it (same as
+        // a typed composition), so it is not context for that swipe.
+        #expect(controller.precedingWords == ["сайн"])
+        controller.handle(.space)
+        #expect(controller.precedingWords == ["сайн", "байна"], "finished by a space, it is context")
+    }
+}

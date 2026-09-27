@@ -29,6 +29,10 @@ struct Options {
     /// correction engine does it (ln N puts both on one scale).
     var context: Double = 0
     var contextDepth = 8
+    /// Where previous words come from: the prompt (what was meant) or the
+    /// preceding samples' committed words (what the keyboard actually wrote,
+    /// which is what the live rerank sees).
+    var typedContext = false
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -66,6 +70,7 @@ func parse(_ arguments: [String]) -> Options {
         case "--explain": options.explain = true
         case "--context":
             options.context = Double(iterator.next() ?? "") ?? 0.5
+        case "--typed-context": options.typedContext = true
         default: options.paths.append(argument)
         }
     }
@@ -152,13 +157,28 @@ if options.context > 0 {
             if let last = token.last, ".!?…".contains(last) { sentence += 1 }
         }
         var cursor = 0
+        var typed: [(String, Int)] = [] // (committed word, sentence) — what the keyboard wrote
+        var previousLabel = ""
         for sample in SwipeRecordingStore.loadSamples(from: file) {
             if let next = tagged[cursor...].firstIndex(where: { $0.0 == sample.label }) { cursor = next }
-            let (_, here) = tagged[cursor]
+            let here = tagged[cursor].1
             var previous: [String] = []
-            var i = cursor - 1
-            while i >= 0, previous.count < 2, tagged[i].1 == here { previous.insert(tagged[i].0, at: 0); i -= 1 }
+            if options.typedContext {
+                previous = typed.filter { $0.1 == here }.suffix(2).map(\.0)
+            } else {
+                var i = cursor - 1
+                while i >= 0, previous.count < 2, tagged[i].1 == here { previous.insert(tagged[i].0, at: 0); i -= 1 }
+            }
             contexts[sample.id] = previous
+            // A re-swipe of the same word replaces what the last one wrote
+            // (the owner deletes and swipes again); otherwise it is the next word.
+            let written = SwipeSession.normalize(sample.committed)
+            if sample.label == previousLabel, !typed.isEmpty {
+                typed[typed.count - 1] = (written, here)
+            } else {
+                typed.append((written, here))
+            }
+            previousLabel = sample.label
         }
     }
     let lnCorpus = log(807_000_000.0)
@@ -186,8 +206,8 @@ if options.context > 0 {
         let after = rescored.first?.0 ?? "—"
         if before != after { flips.append((outcome.sample.label, before, after)) }
     }
-    print(String(format: "\nwith context rerank (λ=%.2f, depth %d): top-1 %d/%d = %.1f%%   top-3 %d/%d = %.1f%%   label absent from depth: %d",
-                 options.context, options.contextDepth, top1, scored, Double(top1) / Double(scoreable(scored)) * 100,
+    print(String(format: "\nwith context rerank (%@, λ=%.2f, depth %d): top-1 %d/%d = %.1f%%   top-3 %d/%d = %.1f%%   label absent from depth: %d",
+                 (options.typedContext ? "typed context" : "prompt context") as NSString, options.context, options.contextDepth, top1, scored, Double(top1) / Double(scoreable(scored)) * 100,
                  top3, scored, Double(top3) / Double(scoreable(scored)) * 100, absent))
     let gained = flips.filter { $0.2 == $0.0 }.count, lost = flips.filter { $0.1 == $0.0 }.count
     print("  flips: \(flips.count)  fixed: \(gained)  broken: \(lost)")

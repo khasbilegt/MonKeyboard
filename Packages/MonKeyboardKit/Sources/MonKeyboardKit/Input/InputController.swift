@@ -166,10 +166,20 @@ public final class InputController {
         return (word, { engine.suggestions(forCurrentWord: word, context: context) })
     }
 
-    /// The words before the caret that a swipe should be ranked against:
-    /// the same window the typed-word ranking uses.
+    /// The words a swipe should be ranked against: the same window the
+    /// typed-word ranking uses, with one difference. `precedingWords(of:)`
+    /// treats the last word before the caret as the composition and skips
+    /// it — right while typing, wrong after a swipe, whose word sits there
+    /// with its space still owed and is exactly the context the next swipe
+    /// needs. So when the swipe will *add* a word (the text under the caret
+    /// is finished), the last word counts; when it will *replace* a typed
+    /// composition, it does not.
     public var precedingWords: [String] {
-        Self.precedingWords(of: proxy.textBeforeCursor ?? "")
+        let text = proxy.textBeforeCursor ?? ""
+        let replacesComposition = !currentWord.isEmpty
+            && committedGesture == nil
+            && finishedWord != currentWord
+        return Self.precedingWords(of: replacesComposition ? text : text + " ")
     }
 
     /// Store an asynchronously computed list; ignored if composition moved on.
