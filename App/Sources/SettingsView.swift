@@ -15,7 +15,7 @@ struct SettingsView: View {
     @AppStorage(InputSettings.Keys.keyHaptics, store: AppGroup.sharedDefaults)
     private var keyHaptics = true
     @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
-    private var swipeTyping = false
+    private var swipeTyping = true
     @AppStorage(InputSettings.Keys.swipeRecordCorrections, store: AppGroup.sharedDefaults)
     private var swipeRecordCorrections = false
     @State private var showingIntroduction = false
@@ -63,9 +63,8 @@ struct SettingsView: View {
                          + "болон зөв үг хадгалагдана. Бүгд зөвхөн энэ утсан дээр "
                          + "үлдэнэ, хаашаа ч илгээгдэхгүй.")
                 } else {
-                    Text("Товчлуурууд дээр хуруугаа чирээд үг бичнэ. Шинэ тул "
-                         + "анхдагчаар унтраалттай — асаавал товчлуур хооронд "
-                         + "чирэх нь үг болж хувирна.")
+                    Text("Товчлуурууд дээр хуруугаа чирээд үг бичнэ. Унтраавал "
+                         + "товчлуур хооронд чирэх нь ердийн гулсалт болно.")
                 }
             }
 
