@@ -10,9 +10,10 @@ public struct InputSettings: Equatable, Sendable {
     public var keyHaptics: Bool = true
     /// On-keyboard touch diagnostics overlay (debugging device-only issues).
     public var debugOverlay: Bool = false
-    /// Swipe (word-gesture) typing. Opt-in while the decoder is new: it changes
-    /// what gliding between keys means.
-    public var swipeTyping: Bool = false
+    /// Swipe (word-gesture) typing. On by default since 2026-09-28: a fresh
+    /// install gets it, and so does anyone who never touched the toggle;
+    /// only an explicit "off" in shared defaults keeps it off.
+    public var swipeTyping: Bool = true
     /// Keep a swipe on-device when the user corrects it (tapping an alternative
     /// in the bar, or deleting the word whole and entering another). Training
     /// data for the decoder; off by default, never leaves the phone.
