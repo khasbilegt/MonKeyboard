@@ -91,6 +91,19 @@ import Testing
         #expect(c.layer == .numbers)
     }
 
+    /// The pad is a layer like any other: digits type as typed, it stays up
+    /// between them, and АБВ brings the letters back.
+    @Test func numpadTypesDigitsAndLatches() {
+        let (c, proxy) = make("утас ")
+        c.handle(.switchLayer(.numpad))
+        for digit in ["9", "9", "1", "1"] { c.handle(.input(digit)) }
+        #expect(c.layer == .numpad)
+        c.handle(.backspace)
+        #expect(proxy.textBeforeCursor == "утас 991")
+        c.handle(.switchLayer(.letters))
+        #expect(c.layer == .letters)
+    }
+
     // MARK: - Autocorrect flow (real engine, seed lexicon)
 
     private func makeWithEngine(_ initial: String = "") -> (InputController, BufferTextProxy) {

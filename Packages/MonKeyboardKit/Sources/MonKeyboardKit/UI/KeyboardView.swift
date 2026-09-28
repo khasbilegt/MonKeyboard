@@ -168,7 +168,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             row.map { key in
                 let view = KeyView(key: key)
                 view.showsPopup = popups
-                view.forceSpecialColor = layer != .letters
+                // The pad paints its digits like letters, the way the system
+                // pad does; the other non-letter layers go all special gray.
+                view.forceSpecialColor = layer != .letters && layer != .numpad
+                view.padStyle = layer == .numpad
                 addSubview(view)
                 return view
             }
@@ -506,7 +509,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 // and that belongs on the lift, where the double tap is timed.
                 state.firedOnDown = true
                 onKey?(view.key)
-            case .switchLayer:
+            case .switchLayer(let target):
                 // Raise the layer on the PRESS, not the lift, so the finger can
                 // carry straight on to a key of the layer it just brought up and
                 // lift there — the system keyboard's one-off digit. Lifting
@@ -522,6 +525,33 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 layoutIfNeeded()
                 state.view = keyView(at: point)
                 state.view?.setPressed(true)
+                // Holding 123 in place opens the number pad. Moving off the key
+                // first cancels this like any other hold, so the one-off digit
+                // is untouched.
+                if target == .numbers {
+                    state.timer = Timer.scheduledTimer(
+                        withTimeInterval: Self.numpadHoldDelay, repeats: false
+                    ) { [weak self, weak state] _ in
+                        // The hold matured: swap the held layer for the pad
+                        // and latch it. The finger survives the rebuild like a
+                        // momentary switch, resting on the pad's АБВ marked as
+                        // already fired, so lifting in place (or after a
+                        // jitter) types nothing, while sliding onto a digit and
+                        // lifting there types that digit.
+                        guard let self, let state else { return }
+                        state.timer = nil
+                        state.momentaryReturn = nil
+                        state.firedOnDown = true
+                        state.view?.setPressed(false)
+                        if self.playsHaptics { self.haptics.impactOccurred() }
+                        self.momentaryTouch = touch
+                        self.onKey?(Key(.switchLayer(.numpad)))
+                        self.momentaryTouch = nil
+                        self.layoutIfNeeded()
+                        state.view = self.keyView(at: touch.location(in: self))
+                        self.haptics.prepare()
+                    }
+                }
             default:
                 break
             }
@@ -719,6 +749,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
         }
     }
+
+    /// How long 123 is held before the number pad opens: UIKit's default
+    /// long-press duration, the same hold the space bar uses for the cursor.
+    static let numpadHoldDelay: TimeInterval = 0.5
 
     private func setCursorMode(_ active: Bool) {
         for view in keyViews.flatMap({ $0 }) {
