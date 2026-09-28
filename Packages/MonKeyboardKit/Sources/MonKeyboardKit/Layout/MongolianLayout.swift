@@ -53,6 +53,27 @@ public enum MongolianLayout {
         return LayerLayout(rows: rows)
     }
 
+    /// The iOS number pad, 1:1: three columns of big digit keys with the
+    /// phone letters under them, 0 bottom-centre, delete bottom-right. The
+    /// system pad leaves its bottom-left slot empty; ours holds АБВ, the only
+    /// way back to letters. There is no globe: on the devices that need one it
+    /// is a tap away on the letter layer.
+    public static func numpad() -> LayerLayout {
+        let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map { Key(.input($0)) }
+        return LayerLayout(rows: [
+            Array(digits[0..<3]),
+            Array(digits[3..<6]),
+            Array(digits[6..<9]),
+            [Key(.switchLayer(.letters)), Key(.input("0")), Key(.backspace)],
+        ])
+    }
+
+    /// The letters printed under each pad digit, as on the system pad.
+    public static let numpadLetters: [String: String] = [
+        "2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL",
+        "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ",
+    ]
+
     /// Third row of the number/symbol layers: wide punctuation keys filling
     /// the row, as on the system keyboard.
     private static func punctuationRow(switchTo layer: Layer) -> [Key] {
@@ -85,6 +106,7 @@ public enum MongolianLayout {
         case .letters: letters(withGlobe: globe)
         case .numbers: numbers(withGlobe: globe)
         case .symbols: symbols(withGlobe: globe)
+        case .numpad: numpad()
         }
     }
 }

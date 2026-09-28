@@ -30,6 +30,8 @@ public enum Layer: Equatable, Sendable {
     case letters
     case numbers   // 123
     case symbols   // #+=
+    /// Phone-style digit pad, reached by holding 123 (see `MongolianLayout.numpad`).
+    case numpad
 }
 
 /// A full keyboard layer definition: rows of keys.

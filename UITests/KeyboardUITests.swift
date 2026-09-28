@@ -172,6 +172,35 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "15-momentary-layer-digit")
     }
 
+    /// Holding 123 still, past the long-press delay, opens the number pad. It
+    /// latches: digits type one after another, and АБВ returns to letters.
+    @MainActor
+    func testHoldingNumbersKeyOpensNumpad() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
+
+        key(in: app, "б").tap()
+        let before = output.label
+        key(in: app, "123").press(forDuration: 0.9)
+
+        XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing 5")
+        XCTAssertFalse(key(in: app, "$").exists, "holding 123 opened the number layer, not the pad")
+        XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
+        XCTAssertEqual(output.label, before, "the hold itself must type nothing")
+        attach(app, name: "16-numpad")
+
+        for digit in ["1", "2", "0", "9"] { key(in: app, digit).tap() }
+        key(in: app, "delete").tap()
+        XCTAssertEqual(output.label, before + "120")
+
+        key(in: app, "АБВ").tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters did not return")
+    }
+
     /// Same gesture on shift: hold it, slide onto a letter, lift there for one
     /// capital. The letter after it must be lowercase again — shift is a
     /// one-shot, and holding it must not leave it stuck on.

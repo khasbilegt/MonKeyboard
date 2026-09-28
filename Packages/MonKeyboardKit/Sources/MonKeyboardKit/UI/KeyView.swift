@@ -20,8 +20,14 @@ final class KeyView: UIView {
     var visualFrameInSelf: CGRect { bounds.inset(by: visualInsets) }
     /// Non-letter layers paint every key in the special gray (system does).
     var forceSpecialColor = false
+    /// Drawn as the iOS number pad: big digits with their phone letters
+    /// underneath, and the pad's controls (delete, АБВ) as bare glyphs with no
+    /// keycap until pressed. Pad keys never raise a callout, like the system's.
+    var padStyle = false
 
     private let label = UILabel()
+    /// The pad's phone letters under a digit ("ABC" under 2).
+    private let subtitle = UILabel()
     private let imageView = UIImageView()
     private let background = UIView()
     /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
@@ -74,7 +80,10 @@ final class KeyView: UIView {
         versionWatermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         versionWatermark.textAlignment = .left
         versionWatermark.isHidden = true
+        subtitle.textAlignment = .center
+        subtitle.isHidden = true
         background.addSubview(label)
+        background.addSubview(subtitle)
         background.addSubview(imageView)
         background.addSubview(watermark)
         background.addSubview(versionWatermark)
@@ -106,6 +115,7 @@ final class KeyView: UIView {
             case .switchLayer(.numbers): "123"
             case .switchLayer(.symbols): "#+="
             case .switchLayer(.letters): "АБВ"
+            case .switchLayer(.numpad): "numpad"
             case .nextKeyboard: "Next keyboard"
             }
         }
@@ -116,6 +126,17 @@ final class KeyView: UIView {
         super.layoutSubviews()
         background.frame = visualFrameInSelf
         label.frame = background.bounds
+        subtitle.frame = .zero
+        if padStyle, case .input = key.action {
+            // Digit in the upper part, letters below it. Every digit sits at
+            // the same height whether or not it has letters (1 and 0 don't),
+            // as on the system pad.
+            let bounds = background.bounds
+            label.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.64)
+            subtitle.frame = CGRect(
+                x: 0, y: bounds.height * 0.64, width: bounds.width, height: bounds.height * 0.3
+            )
+        }
         imageView.frame = background.bounds
         watermark.frame = CGRect(
             x: 0, y: background.bounds.height - 20,
@@ -137,11 +158,24 @@ final class KeyView: UIView {
         imageView.tintColor = dark ? .white : .black
 
         label.isHidden = true
+        subtitle.isHidden = true
         imageView.isHidden = true
         watermark.isHidden = true
         versionWatermark.isHidden = true
 
         switch key.action {
+        case .input(let text) where padStyle:
+            label.isHidden = false
+            label.font = .systemFont(ofSize: 26)
+            label.text = text
+            if let letters = MongolianLayout.numpadLetters[text] {
+                subtitle.isHidden = false
+                subtitle.attributedText = NSAttributedString(string: letters, attributes: [
+                    .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+                    .kern: 2,
+                    .foregroundColor: dark ? UIColor.white : UIColor.black,
+                ])
+            }
         case .input(let text):
             label.isHidden = false
             label.font = .systemFont(ofSize: text.first?.isLetter == true ? 22 : 23)
@@ -174,14 +208,16 @@ final class KeyView: UIView {
             imageView.isHidden = false
             imageView.image = UIImage(
                 systemName: "delete.left",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+                withConfiguration: UIImage.SymbolConfiguration(
+                    pointSize: padStyle ? 22 : 18, weight: padStyle ? .regular : .medium
+                )
             )
         case .switchLayer(let layer):
             label.isHidden = false
-            label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
+            label.font = .systemFont(ofSize: layer == .symbols ? 14 : (padStyle ? 18 : 16))
             label.text = switch layer {
             case .letters: "АБВ"
-            case .numbers: "123"
+            case .numbers, .numpad: "123"
             case .symbols: "#+="
             }
         case .nextKeyboard:
@@ -196,6 +232,8 @@ final class KeyView: UIView {
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
         let special = isSpecial || forceSpecialColor
+        // The pad's controls float on the panel; pressing lights a keycap.
+        if padStyle, isSpecial, !pressed { return .clear }
         if dark {
             // Device-sampled: letters ≈0.20, specials ≈0.16 over the blur.
             if pressed { return UIColor(white: 1, alpha: 0.32) }
@@ -212,7 +250,7 @@ final class KeyView: UIView {
 
     func setPressed(_ pressed: Bool) {
         isPressedVisual = pressed
-        if pressed, case .input = key.action, showsPopup {
+        if pressed, case .input = key.action, showsPopup, !padStyle {
             showCallout(text: label.text ?? "")
             return
         }
@@ -224,6 +262,7 @@ final class KeyView: UIView {
     func setGlyphsHidden(_ hidden: Bool) {
         let alpha: CGFloat = hidden ? 0 : 1
         label.alpha = alpha
+        subtitle.alpha = alpha
         imageView.alpha = alpha
         watermark.alpha = alpha
         versionWatermark.alpha = alpha

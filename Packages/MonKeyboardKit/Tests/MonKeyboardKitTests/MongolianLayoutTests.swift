@@ -41,6 +41,19 @@ import Testing
         #expect(bottom.contains { $0.action == .nextKeyboard })
     }
 
+    /// The iOS number pad: 1–9 in three rows, then АБВ · 0 · delete.
+    @Test func numpadMirrorsTheSystemPad() {
+        let rows = MongolianLayout.layout(for: .numpad).rows
+        #expect(rows.map(\.count) == [3, 3, 3, 3])
+        #expect(rows.prefix(3).flatMap { $0 }.map(\.action)
+            == (1...9).map { Key.Action.input(String($0)) })
+        #expect(rows[3].map(\.action) == [.switchLayer(.letters), .input("0"), .backspace])
+        // Equal widths: the grid is three even columns on every row.
+        #expect(Set(rows.flatMap { $0 }.map(\.width)) == [1.0])
+        #expect(MongolianLayout.numpadLetters["7"] == "PQRS")
+        #expect(MongolianLayout.numpadLetters["1"] == nil)
+    }
+
     @Test func hiddenLettersReachableViaLongPress() {
         #expect(MongolianLayout.alternates["ш"] == ["щ"])
         #expect(MongolianLayout.alternates["ь"] == ["ъ"])
