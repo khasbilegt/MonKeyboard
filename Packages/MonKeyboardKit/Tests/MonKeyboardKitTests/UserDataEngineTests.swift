@@ -60,6 +60,38 @@ import Testing
         #expect(plain.contains("байх"))
     }
 
+    /// REGRESSION (owner, 0.1.1 127): removing баына did nothing. It is a
+    /// dictionary typo that case grammar ALSO accepts (ба + -ына), and that
+    /// path ignored the removal, so the word still showed unquoted and was
+    /// never corrected. The real dictionary, because the seed lexicon lacks
+    /// the stem that makes it grammatical.
+    @Test func removedWordStaysRemovedEvenWhenCaseGrammarAcceptsIt() {
+        let lexicon = Dictionaries.bundled()
+        #expect(CaseGrammar.validates("баына", lexicon: lexicon),
+                "premise: grammar vouches for the typo")
+        let excluding = CorrectionEngine(lexicon: lexicon, excludedWords: ["баына"])
+        let suggestions = excluding.suggestions(forCurrentWord: "баына", context: [])
+        #expect(suggestions[0].isQuoted, "a removed word must read as unknown")
+        #expect(!suggestions[0].isRemovable, "nothing left to remove")
+        #expect(suggestions.first { $0.isAutocorrect }?.text == "байна",
+                "got \(suggestions.map(\.text))")
+        #expect(!suggestions.dropFirst().map(\.text).contains("баына"))
+    }
+
+    /// The same, end to end: once removed, typing the word and a space
+    /// corrects it, instead of leaving it standing as a known word.
+    @Test func removedWordAutocorrectsOnSpace() {
+        let proxy = BufferTextProxy()
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: Dictionaries.bundled(), excludedWords: ["баына"])
+        )
+        for letter in "баына" { controller.handle(.input(String(letter))) }
+        controller.handle(.space)
+        // Capitalised: it is the first word, and the fix keeps the typed case.
+        #expect(proxy.textBeforeCursor == "Байна ", "got \(proxy.textBeforeCursor ?? "nil")")
+    }
+
     @Test func excludingOneWordLeavesOthersRankable() {
         let excluding = CorrectionEngine(
             lexicon: MemoryLexicon.bundledSeed(),
