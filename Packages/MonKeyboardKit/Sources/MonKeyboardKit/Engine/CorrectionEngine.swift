@@ -120,8 +120,15 @@ public struct CorrectionEngine: SuggestionEngine {
         // (dict stem + valid case suffix) count as known too — the 690k
         // dictionary can't enumerate every inflection, and a valid form
         // must never be autocorrected away.
-        let wordIsKnown = contains(typed) || word == canonicalAbbreviation
-            || (harmonyTwins.isEmpty && CaseGrammar.validates(typed, lexicon: lexicon))
+        //
+        // A word the user removed is never known, whichever path would vouch
+        // for it: case grammar reads dictionary typos like баына as a valid
+        // inflection (ба + -ына), and let that override the removal, so the
+        // word stood unquoted, un-corrected and "removable" forever.
+        let wordIsKnown = !excludedWords.contains(typed) && (
+            contains(typed) || word == canonicalAbbreviation
+                || (harmonyTwins.isEmpty && CaseGrammar.validates(typed, lexicon: lexicon))
+        )
 
         struct Scored {
             let word: String
