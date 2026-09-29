@@ -172,17 +172,17 @@ final class KeyView: UIView {
             // Punctuation glyphs are tiny at text weights; a heavier face keeps
             // . and , findable. The hyphen is drawn as the wider minus sign
             // but still types "-", which is what fields and parsers expect.
-            label.font = .systemFont(ofSize: 26, weight: .medium)
+            label.font = .systemFont(ofSize: 22, weight: .medium)
             label.text = text == "-" ? "−" : text
         case .input(let text) where padStyle:
             label.isHidden = false
-            label.font = .systemFont(ofSize: 28)
+            label.font = .systemFont(ofSize: 24)
             label.text = text
             if let letters = MongolianLayout.numpadLetters[text] {
                 subtitle.isHidden = false
                 subtitle.attributedText = NSAttributedString(string: letters, attributes: [
-                    .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
-                    .kern: 2,
+                    .font: UIFont.systemFont(ofSize: 8.5, weight: .semibold),
+                    .kern: 1.5,
                     .foregroundColor: dark ? UIColor.white : UIColor.black,
                 ])
             }
@@ -219,12 +219,12 @@ final class KeyView: UIView {
             imageView.image = UIImage(
                 systemName: "delete.left",
                 withConfiguration: UIImage.SymbolConfiguration(
-                    pointSize: padStyle ? 22 : 18, weight: padStyle ? .regular : .medium
+                    pointSize: padStyle ? 19 : 18, weight: padStyle ? .regular : .medium
                 )
             )
         case .switchLayer(let layer):
             label.isHidden = false
-            label.font = .systemFont(ofSize: layer == .symbols ? 14 : (padStyle ? 18 : 16))
+            label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
             label.text = switch layer {
             case .letters: "АБВ"
             case .numbers, .numpad: "123"

@@ -140,6 +140,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var keyViews: [[KeyView]] = []
     /// `keyViews[0]` is the number pad's symbol strip, not a keycap row.
     private var hasSymbolStrip = false
+    /// Hairlines between the strip's characters, drawn like the suggestion
+    /// bar's between its slots.
+    private var stripSeparators: [UIView] = []
     private var currentLayer: Layer?
     private var currentShift: ShiftState = .lowercase
     private var lastShiftTap: TimeInterval = 0
@@ -183,6 +186,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols
         )
         hasSymbolStrip = layout.hasSymbolStrip
+        stripSeparators.forEach { $0.removeFromSuperview() }
+        stripSeparators = hasSymbolStrip
+            ? (1..<max(layout.rows[0].count, 1)).map { _ in
+                let line = UIView()
+                line.isUserInteractionEnabled = false
+                addSubview(line)
+                return line
+            }
+            : []
         let popups = KeyboardMetrics.forWidth(bounds.width).showsKeyPopups
         keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
@@ -203,6 +215,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func renderKeys() {
         for view in keyViews.flatMap({ $0 }) {
             view.render(shift: currentShift, appearance: appearance)
+        }
+        for line in stripSeparators {
+            line.backgroundColor = (appearance == .dark ? UIColor.white : .black)
+                .withAlphaComponent(0.12)
         }
         suggestionBar.appearance = appearance
     }
@@ -240,6 +256,17 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     left: index == 0 ? m.horizontalInset : m.keyGap / 2,
                     bottom: 3,
                     right: index == strip.count - 1 ? m.horizontalInset : m.keyGap / 2
+                )
+            }
+            // Same hairline as the suggestion bar: 1 pt wide, 10 pt short of
+            // the bar's pill at either end, on each boundary between tiles.
+            let lineHeight = m.suggestionBarHeight - 20
+            for (index, line) in stripSeparators.enumerated() {
+                line.frame = CGRect(
+                    x: tileWidth * CGFloat(index + 1) - 0.5,
+                    y: (m.suggestionBarHeight - lineHeight) / 2,
+                    width: 1,
+                    height: lineHeight
                 )
             }
         }
