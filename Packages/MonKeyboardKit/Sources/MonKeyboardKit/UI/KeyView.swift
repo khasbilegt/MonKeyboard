@@ -166,7 +166,7 @@ final class KeyView: UIView {
         switch key.action {
         case .input(let text) where padStyle:
             label.isHidden = false
-            label.font = .systemFont(ofSize: 26)
+            label.font = .systemFont(ofSize: 28)
             label.text = text
             if let letters = MongolianLayout.numpadLetters[text] {
                 subtitle.isHidden = false
