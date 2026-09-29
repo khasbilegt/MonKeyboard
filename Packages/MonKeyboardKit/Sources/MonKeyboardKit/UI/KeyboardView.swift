@@ -162,6 +162,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             addSubview(suggestionBar)
         }
 
+        // The pad is for numbers only: word suggestions have nothing to offer
+        // there, so the bar goes and the pad's keys take its height.
+        suggestionBar.isHidden = layer == .numpad
         let layout = MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey)
         let popups = KeyboardMetrics.forWidth(bounds.width).showsKeyPopups
         keyViews = layout.rows.map { row in
@@ -203,8 +206,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
             .max() ?? 1
 
-        var y = m.suggestionBarHeight + 2
-        let suggestionTapZone = m.suggestionBarHeight - 8
+        // Without the bar (the number pad) the rows start near the top and
+        // share out the whole height, so the keyboard keeps its size and the
+        // pad gets the tall keys of the system pad.
+        let barShown = !suggestionBar.isHidden
+        var y = barShown ? m.suggestionBarHeight + 2 : Self.barlessTopInset
+        let rowHeight = barShown
+            ? m.rowHeight
+            : (bounds.height - y - Self.barlessBottomInset
+                - CGFloat(keyViews.count - 1) * m.rowGap) / CGFloat(keyViews.count)
+        let suggestionTapZone = barShown ? m.suggestionBarHeight - 8 : 0
         for (rowIndex, row) in keyViews.enumerated() {
             let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
             let gaps = CGFloat(row.count - 1) * m.keyGap
@@ -219,7 +230,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // always belong to a real element — required on device, where
             // the keyboard window drops touches that start on "nothing".
             let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
-            let extendBottom = isBottomRow ? bounds.height - y - m.rowHeight : m.rowGap / 2
+            let extendBottom = isBottomRow ? bounds.height - y - rowHeight : m.rowGap / 2
             for (keyIndex, view) in row.enumerated() {
                 let w = view.key.width * unitWidth
                 let tileLeft = keyIndex == 0 ? 0 : x - m.keyGap / 2
@@ -228,7 +239,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     x: tileLeft,
                     y: y - extendTop,
                     width: tileRight - tileLeft,
-                    height: m.rowHeight + extendTop + extendBottom
+                    height: rowHeight + extendTop + extendBottom
                 )
                 view.visualInsets = UIEdgeInsets(
                     top: extendTop,
@@ -241,9 +252,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 view.calloutMaxRise = y - 2
                 x += w + m.keyGap
             }
-            y += m.rowHeight + m.rowGap
+            y += rowHeight + m.rowGap
         }
     }
+
+    /// Margins of a layer drawn without the suggestion bar. The bottom one
+    /// matches the lettered layers' (the keyboard height formula leaves 6 pt
+    /// under the last row); the top is a touch more, clear of the rounded
+    /// container.
+    private static let barlessTopInset: CGFloat = 8
+    private static let barlessBottomInset: CGFloat = 6
 
     // MARK: - Touch orchestration
 

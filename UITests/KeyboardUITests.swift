@@ -185,12 +185,16 @@ final class KeyboardUITests: XCTestCase {
 
         key(in: app, "б").tap()
         let before = output.label
+        // A word suggestion for the letter, to watch the bar go and come back.
+        let suggestion = app.buttons["Байна"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 3), "no suggestion for б")
         key(in: app, "123").press(forDuration: 0.9)
 
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing 5")
         XCTAssertFalse(key(in: app, "$").exists, "holding 123 opened the number layer, not the pad")
         XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
         XCTAssertEqual(output.label, before, "the hold itself must type nothing")
+        XCTAssertFalse(suggestion.exists, "the suggestion bar should hide on the pad")
         attach(app, name: "16-numpad")
 
         for digit in ["1", "2", "0", "9"] { key(in: app, digit).tap() }
