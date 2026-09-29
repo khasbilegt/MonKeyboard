@@ -58,14 +58,20 @@ public enum MongolianLayout {
     /// system pad leaves its bottom-left slot empty; ours holds АБВ, the only
     /// way back to letters. There is no globe: on the devices that need one it
     /// is a tap away on the letter layer.
-    public static func numpad() -> LayerLayout {
+    ///
+    /// `symbols` (at most four, see `FieldKind.numpadSymbols`) become a strip
+    /// above the digits, where the suggestion bar sits on the other layers.
+    public static func numpad(symbols: [String] = []) -> LayerLayout {
         let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map { Key(.input($0)) }
-        return LayerLayout(rows: [
+        let pad: [[Key]] = [
             Array(digits[0..<3]),
             Array(digits[3..<6]),
             Array(digits[6..<9]),
             [Key(.switchLayer(.letters)), Key(.input("0")), Key(.backspace)],
-        ])
+        ]
+        let strip = symbols.prefix(4).map { Key(.input($0)) }
+        guard !strip.isEmpty else { return LayerLayout(rows: pad) }
+        return LayerLayout(rows: [strip] + pad, hasSymbolStrip: true)
     }
 
     /// The letters printed under each pad digit, as on the system pad.
@@ -101,12 +107,14 @@ public enum MongolianLayout {
         ]
     }
 
-    public static func layout(for layer: Layer, withGlobe globe: Bool = true) -> LayerLayout {
+    public static func layout(
+        for layer: Layer, withGlobe globe: Bool = true, numpadSymbols: [String] = []
+    ) -> LayerLayout {
         switch layer {
         case .letters: letters(withGlobe: globe)
         case .numbers: numbers(withGlobe: globe)
         case .symbols: symbols(withGlobe: globe)
-        case .numpad: numpad()
+        case .numpad: numpad(symbols: numpadSymbols)
         }
     }
 }

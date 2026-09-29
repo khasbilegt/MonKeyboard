@@ -278,6 +278,7 @@ final class KeyboardViewController: UIInputViewController {
         updateHeight()
         keyboardView.showsGlobeKey = needsInputModeSwitchKey
         syncAppearance()
+        syncFieldKind()
         reloadSharedData()
         input.synchronize()
         // Lets the app's home screen show "enabled, with Full Access".
@@ -337,8 +338,19 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         syncAppearance()
+        syncFieldKind() // moving to another field arrives here too
         neuterSystemGestureInterference()
         input.synchronize()
+    }
+
+    /// The number pad's few characters follow what the field declares it
+    /// holds. KeyboardView rebuilds only when the set actually changes.
+    private func syncFieldKind() {
+        let kind = FieldKind(
+            keyboardType: textDocumentProxy.keyboardType,
+            contentType: textDocumentProxy.textContentType
+        )
+        keyboardView.numpadSymbols = kind.numpadSymbols
     }
 
     /// Assign only on change: KeyboardView re-renders every key on
