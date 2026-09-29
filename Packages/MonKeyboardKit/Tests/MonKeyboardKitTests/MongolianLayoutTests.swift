@@ -54,6 +54,31 @@ import Testing
         #expect(MongolianLayout.numpadLetters["1"] == nil)
     }
 
+    /// The field's characters ride above the digits as a strip, four at most,
+    /// and the pad under them is unchanged.
+    @Test func numpadSymbolStrip() {
+        let plain = MongolianLayout.numpad()
+        #expect(!plain.hasSymbolStrip)
+        let layout = MongolianLayout.numpad(symbols: [".", ",", "+", "-", "%"])
+        #expect(layout.hasSymbolStrip)
+        #expect(layout.rows.count == 5)
+        #expect(layout.rows[0].map(\.action) == [".", ",", "+", "-"].map { .input($0) })
+        #expect(Array(layout.rows.dropFirst()) == plain.rows)
+    }
+
+    @Test(arguments: FieldKind.allCases)
+    func everyFieldKindOffersAtMostFour(kind: FieldKind) {
+        #expect(kind.numpadSymbols.count <= 4)
+        #expect(Set(kind.numpadSymbols).count == kind.numpadSymbols.count)
+    }
+
+    @Test func fieldKindSets() {
+        #expect(FieldKind.digits.numpadSymbols.isEmpty)
+        #expect(FieldKind.decimal.numpadSymbols == [".", ","])
+        #expect(FieldKind.phone.numpadSymbols.contains("+"))
+        #expect(FieldKind.text.numpadSymbols == [".", ",", "+", "-"])
+    }
+
     @Test func hiddenLettersReachableViaLongPress() {
         #expect(MongolianLayout.alternates["ш"] == ["щ"])
         #expect(MongolianLayout.alternates["ь"] == ["ъ"])

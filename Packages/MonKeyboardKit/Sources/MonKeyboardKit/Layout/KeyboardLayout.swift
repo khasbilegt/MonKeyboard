@@ -37,9 +37,13 @@ public enum Layer: Equatable, Sendable {
 /// A full keyboard layer definition: rows of keys.
 public struct LayerLayout: Equatable, Sendable {
     public let rows: [[Key]]
+    /// The first row is a strip of characters drawn in the suggestion bar's
+    /// place rather than a row of keycaps (the number pad's symbols).
+    public let hasSymbolStrip: Bool
 
-    public init(rows: [[Key]]) {
+    public init(rows: [[Key]], hasSymbolStrip: Bool = false) {
         self.rows = rows
+        self.hasSymbolStrip = hasSymbolStrip
     }
 
     /// All inputtable characters on this layer, for tests and engine key-adjacency.

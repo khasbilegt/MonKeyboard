@@ -200,9 +200,57 @@ final class KeyboardUITests: XCTestCase {
         for digit in ["1", "2", "0", "9"] { key(in: app, digit).tap() }
         key(in: app, "delete").tap()
         XCTAssertEqual(output.label, before + "120")
+        // A plain text field gets the general set in the bar's place.
+        for symbol in [".", ",", "+", "-"] {
+            XCTAssertTrue(key(in: app, symbol).exists, "text field pad missing \(symbol)")
+        }
+        key(in: app, ",").tap()
+        key(in: app, "5").tap()
+        XCTAssertEqual(output.label, before + "120,5")
 
         key(in: app, "АБВ").tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters did not return")
+    }
+
+    /// The pad's strip follows the field type: nothing for a digits-only
+    /// field, comma and period for a decimal, phone characters for a phone
+    /// number. The Lab's field menu stands in for the host's declaration, and
+    /// switching it while the pad is up redraws the strip in place.
+    @MainActor
+    func testNumpadCharactersFollowFieldType() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
+        key(in: app, "123").press(forDuration: 0.9)
+        XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing")
+
+        func choose(_ title: String) {
+            app.buttons["Талбар"].tap()
+            let option = app.buttons[title]
+            XCTAssertTrue(option.waitForExistence(timeout: 3), "field menu missing \(title)")
+            option.tap()
+        }
+
+        choose("Зөвхөн тоо")
+        XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "pad lost on field change")
+        for symbol in [".", ",", "+", "-"] {
+            XCTAssertFalse(key(in: app, symbol).exists, "digits-only field shows \(symbol)")
+        }
+        attach(app, name: "17-numpad-digits")
+
+        choose("Бутархай тоо")
+        XCTAssertTrue(key(in: app, ",").waitForExistence(timeout: 3), "decimal field missing ,")
+        XCTAssertTrue(key(in: app, ".").exists, "decimal field missing .")
+        XCTAssertFalse(key(in: app, "+").exists, "decimal field shows +")
+        attach(app, name: "18-numpad-decimal")
+
+        choose("Утасны дугаар")
+        for symbol in ["+", "-", "(", ")"] {
+            XCTAssertTrue(key(in: app, symbol).waitForExistence(timeout: 3), "phone field missing \(symbol)")
+        }
+        XCTAssertFalse(key(in: app, ",").exists, "phone field shows ,")
+        attach(app, name: "19-numpad-phone")
     }
 
     /// Same gesture on shift: hold it, slide onto a letter, lift there for one

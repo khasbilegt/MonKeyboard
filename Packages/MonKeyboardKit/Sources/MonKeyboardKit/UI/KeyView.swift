@@ -24,6 +24,9 @@ final class KeyView: UIView {
     /// underneath, and the pad's controls (delete, АБВ) as bare glyphs with no
     /// keycap until pressed. Pad keys never raise a callout, like the system's.
     var padStyle = false
+    /// One of the pad's symbols in the suggestion bar's band: a bare glyph,
+    /// keycap only while pressed.
+    var stripStyle = false
 
     private let label = UILabel()
     /// The pad's phone letters under a digit ("ABC" under 2).
@@ -127,7 +130,7 @@ final class KeyView: UIView {
         background.frame = visualFrameInSelf
         label.frame = background.bounds
         subtitle.frame = .zero
-        if padStyle, case .input = key.action {
+        if padStyle, !stripStyle, case .input = key.action {
             // Digit in the upper part, letters below it. Every digit sits at
             // the same height whether or not it has letters (1 and 0 don't),
             // as on the system pad.
@@ -164,6 +167,13 @@ final class KeyView: UIView {
         versionWatermark.isHidden = true
 
         switch key.action {
+        case .input(let text) where stripStyle:
+            label.isHidden = false
+            // Punctuation glyphs are tiny at text weights; a heavier face keeps
+            // . and , findable. The hyphen is drawn as the wider minus sign
+            // but still types "-", which is what fields and parsers expect.
+            label.font = .systemFont(ofSize: 26, weight: .medium)
+            label.text = text == "-" ? "−" : text
         case .input(let text) where padStyle:
             label.isHidden = false
             label.font = .systemFont(ofSize: 28)
@@ -233,7 +243,7 @@ final class KeyView: UIView {
         let dark = appearance == .dark
         let special = isSpecial || forceSpecialColor
         // The pad's controls float on the panel; pressing lights a keycap.
-        if padStyle, isSpecial, !pressed { return .clear }
+        if padStyle, isSpecial || stripStyle, !pressed { return .clear }
         if dark {
             // Device-sampled: letters ≈0.20, specials ≈0.16 over the blur.
             if pressed { return UIColor(white: 1, alpha: 0.32) }

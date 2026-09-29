@@ -10,6 +10,9 @@ final class KeyboardLabModel: ObservableObject {
     @Published var text = ""
     /// nil follows the system appearance (the default); the toggle pins it.
     @Published var manualDark: Bool?
+    /// Stands in for the field type a host app would declare, so the number
+    /// pad's per-field characters can be tried here.
+    @Published var fieldKind: FieldKind = .text
 
     let proxy = BufferTextProxy()
     /// Same async suggestion pipeline as the extension — the Lab must lag
@@ -71,6 +74,14 @@ struct KeyboardLabView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu("Талбар", systemImage: "character.cursor.ibeam") {
+                    Picker("Талбар", selection: $model.fieldKind) {
+                        ForEach(FieldKind.allCases, id: \.self) { kind in
+                            Text(kind.labTitle).tag(kind)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("Талбар")
                 Button("Харагдац", systemImage: "circle.lefthalf.filled") { model.manualDark = !isDark }
                     .accessibilityIdentifier("Харагдац")
                 Button("Цэвэрлэх", systemImage: "eraser") {
@@ -128,6 +139,18 @@ private struct LabKeyboard: UIViewRepresentable {
     /// KeyboardView paints its own panel background per appearance.
     private func apply(to view: KeyboardView) {
         view.appearance = dark ? .dark : .light
+        view.numpadSymbols = model.fieldKind.numpadSymbols
+    }
+}
+
+private extension FieldKind {
+    var labTitle: String {
+        switch self {
+        case .text: "Текст"
+        case .digits: "Зөвхөн тоо"
+        case .decimal: "Бутархай тоо"
+        case .phone: "Утасны дугаар"
+        }
     }
 }
 

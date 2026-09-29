@@ -119,6 +119,17 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// Characters the number pad offers in the suggestion bar's place, picked
+    /// by the host field's declared type (`FieldKind.numpadSymbols`). Set by
+    /// the host whenever the field may have changed.
+    public var numpadSymbols: [String] = [] {
+        didSet {
+            guard numpadSymbols != oldValue, currentLayer == .numpad else { return }
+            rebuildKeys(for: .numpad)
+            renderKeys()
+        }
+    }
+
     public var playsSounds = true
     /// Requires Full Access in the extension; silently no-ops without it.
     public var playsHaptics = true
@@ -127,6 +138,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private let suggestionBar = SuggestionBarView()
     private var keyViews: [[KeyView]] = []
+    /// `keyViews[0]` is the number pad's symbol strip, not a keycap row.
+    private var hasSymbolStrip = false
     private var currentLayer: Layer?
     private var currentShift: ShiftState = .lowercase
     private var lastShiftTap: TimeInterval = 0
@@ -163,11 +176,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
 
         // The pad is for numbers only: word suggestions have nothing to offer
-        // there, so the bar goes and the pad's keys take its height.
+        // there, so the bar goes. The field's few useful characters take its
+        // place, or with none, the pad's keys take its height.
         suggestionBar.isHidden = layer == .numpad
-        let layout = MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey)
+        let layout = MongolianLayout.layout(
+            for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols
+        )
+        hasSymbolStrip = layout.hasSymbolStrip
         let popups = KeyboardMetrics.forWidth(bounds.width).showsKeyPopups
-        keyViews = layout.rows.map { row in
+        keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
                 let view = KeyView(key: key)
                 view.showsPopup = popups
@@ -175,6 +192,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 // pad does; the other non-letter layers go all special gray.
                 view.forceSpecialColor = layer != .letters && layer != .numpad
                 view.padStyle = layer == .numpad
+                view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
                 addSubview(view)
                 return view
             }
@@ -200,26 +218,51 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
 
         let contentWidth = bounds.width - 2 * m.horizontalInset
+        let grid = hasSymbolStrip ? Array(keyViews.dropFirst()) : keyViews
         // The bottom row (space bar etc.) always fills the width; only the
         // letter/symbol rows define the shared key unit.
-        let maxUnits = keyViews.dropLast()
+        let maxUnits = grid.dropLast()
             .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
             .max() ?? 1
 
-        // Without the bar (the number pad) the rows start near the top and
-        // share out the whole height, so the keyboard keeps its size and the
-        // pad gets the tall keys of the system pad.
-        let barShown = !suggestionBar.isHidden
-        var y = barShown ? m.suggestionBarHeight + 2 : Self.barlessTopInset
-        let rowHeight = barShown
-            ? m.rowHeight
-            : (bounds.height - y - Self.barlessBottomInset
-                - CGFloat(keyViews.count - 1) * m.rowGap) / CGFloat(keyViews.count)
-        let suggestionTapZone = barShown ? m.suggestionBarHeight - 8 : 0
-        for (rowIndex, row) in keyViews.enumerated() {
+        // The pad's symbol strip stands in for the bar: same band, its
+        // characters spread evenly across it, touch tiles meeting the first
+        // row of digits.
+        if hasSymbolStrip, let strip = keyViews.first {
+            let tileWidth = bounds.width / CGFloat(strip.count)
+            let tileHeight = m.suggestionBarHeight + 1
+            for (index, view) in strip.enumerated() {
+                view.frame = CGRect(
+                    x: CGFloat(index) * tileWidth, y: 0, width: tileWidth, height: tileHeight
+                )
+                view.visualInsets = UIEdgeInsets(
+                    top: 2,
+                    left: index == 0 ? m.horizontalInset : m.keyGap / 2,
+                    bottom: 3,
+                    right: index == strip.count - 1 ? m.horizontalInset : m.keyGap / 2
+                )
+            }
+        }
+
+        // With neither bar nor strip (the number pad for a digits-only field)
+        // the rows start near the top and share out the whole height, so the
+        // keyboard keeps its size and the pad gets the tall keys of the
+        // system pad.
+        let barless = suggestionBar.isHidden && !hasSymbolStrip
+        var y = barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
+        let rowHeight = barless
+            ? (bounds.height - y - Self.barlessBottomInset
+                - CGFloat(grid.count - 1) * m.rowGap) / CGFloat(grid.count)
+            : m.rowHeight
+        // Where the first row's touch tiles begin: inside the bar's lower
+        // fringe, flush under the strip, or at the very top.
+        let suggestionTapZone = !suggestionBar.isHidden
+            ? m.suggestionBarHeight - 8
+            : (hasSymbolStrip ? m.suggestionBarHeight + 1 : 0)
+        for (rowIndex, row) in grid.enumerated() {
             let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
             let gaps = CGFloat(row.count - 1) * m.keyGap
-            let isBottomRow = rowIndex == keyViews.count - 1
+            let isBottomRow = rowIndex == grid.count - 1
             let unitWidth = (contentWidth - gaps) / (isBottomRow ? units : maxUnits)
             let rowWidth = units * unitWidth + gaps
             var x = m.horizontalInset + (contentWidth - rowWidth) / 2
