@@ -72,6 +72,7 @@ import Testing
         #expect(back.stroke.keyCenters["д"] == Self.keyCenters["д"])
         #expect(back.stroke.keyWidth == Self.unit)
         #expect(back.duration > 0)
+        #expect(back.revisedPrevious == nil, "only set when a revision happened")
 
         #expect(store.sessions().map(\.id) == [session.id])
         #expect(store.exportURLs().count == 2, "the session file and its samples")
@@ -211,6 +212,131 @@ import Testing
                           GestureCandidate(word: "байна", score: -50)]
         let ranked = GestureContext.rerank(candidates, context: ["сайн"], model: model, decoder: decoder)
         #expect(ranked.first?.word == "фцужэ", "a word outside both models is left alone")
+    }
+}
+
+/// Post-correction: the next swipe may rewrite the previous one when the pair
+/// reads better that way.
+@Suite struct GestureRevisionTests {
+    @Test func nextWordRevisesAnUnlikelyPrevious() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        // Geometry slightly preferred сайт; байна after it makes сайн far likelier.
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "сайт", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder
+        )
+        #expect(outcome.previousWord == "сайн")
+        #expect(outcome.current.first?.word == "байна")
+    }
+
+    @Test func aLikelyPreviousIsKept() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let previous = [GestureCandidate(word: "сайн", score: 1.0),
+                        GestureCandidate(word: "сайт", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "Сайн", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder
+        )
+        #expect(outcome.previousWord == "Сайн", "unchanged, as committed")
+    }
+
+    @Test func theMarginHoldsBackCloseCalls() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "сайт", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder, margin: 1_000
+        )
+        #expect(outcome.previousWord == "сайт")
+    }
+
+    @Test func withoutAModelNothingIsRevised() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let current = [GestureCandidate(word: "байна", score: 1.0)]
+        let outcome = GestureContext.revise(previous: previous, committed: "сайт", context: [],
+                                            current: current, model: nil, decoder: decoder)
+        #expect(outcome.previousWord == "сайт")
+        #expect(outcome.current == current)
+    }
+
+    private func make(_ initial: String = "") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        return (InputController(proxy: proxy, engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())), proxy)
+    }
+
+    private let candidates = [GestureCandidate(word: "сайт", score: 1.0),
+                              GestureCandidate(word: "сайн", score: 0.9)]
+
+    @Test func revisionRewritesThePreviousWordInPlace() throws {
+        let (controller, proxy) = make("Тэр ")
+        controller.applyGesture(candidates)
+        #expect(proxy.buffer == "Тэр сайт")
+        let previous = try #require(controller.revisableGesture)
+        #expect(previous.word == "сайт")
+        #expect(previous.context == ["тэр"])
+        #expect(previous.candidates == candidates)
+        var seen: (String, String)?
+        controller.onGestureRevised = { seen = ($0, $1) }
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Тэр сайн")
+        #expect(seen?.0 == "сайт" && seen?.1 == "сайн")
+        controller.applyGesture([GestureCandidate(word: "байна", score: 1.0)])
+        #expect(proxy.buffer == "Тэр сайн байна")
+        #expect(controller.revisableGesture?.context == ["тэр", "сайн"],
+                "the next swipe is ranked behind the revised word")
+    }
+
+    @Test func revisionKeepsCapitalisation() {
+        let (controller, proxy) = make()
+        controller.applyGesture(candidates)
+        #expect(proxy.buffer == "Сайт")
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Сайн")
+    }
+
+    @Test func aRevisedWordStillDeletesWhole() {
+        let (controller, proxy) = make("Тэр ")
+        controller.applyGesture(candidates)
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Тэр сайн")
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "Тэр ", "removed whole, as any swipe is")
+    }
+
+    @Test func anythingTouchingTheSwipeEndsItsRevisability() {
+        let (typed, _) = make()
+        typed.applyGesture(candidates)
+        typed.handle(.input("а"))
+        #expect(typed.revisableGesture == nil, "a typed letter")
+
+        let (spaced, _) = make()
+        spaced.applyGesture(candidates)
+        spaced.handle(.space)
+        #expect(spaced.revisableGesture == nil, "a space")
+
+        let (deleted, _) = make()
+        deleted.applyGesture(candidates)
+        deleted.handle(.backspace)
+        #expect(deleted.revisableGesture == nil, "a backspace")
+
+        let (picked, proxy) = make()
+        picked.applyGesture(candidates)
+        picked.applySuggestion(Suggestion(text: "Сайн"))
+        #expect(picked.revisableGesture == nil, "a bar pick")
+        picked.reviseGesture(to: "сайт")
+        #expect(proxy.buffer == "Сайн ", "nothing to revise once the user has chosen")
     }
 }
 

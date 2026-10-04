@@ -1,0 +1,125 @@
+import Foundation
+import MonKeyboardKit
+
+// Post-correction replay: each session is re-typed in order the way the
+// keyboard would type it — every swipe ranked against the words the
+// simulation itself wrote before it — and, with revision on, every swipe
+// that directly follows another swipe in the same sentence may rewrite that
+// previous word (GestureContext.revise). A re-swipe of the same label stands
+// for the owner deleting the previous attempt: it replaces that word and,
+// like the keyboard after a whole-word delete, has no previous swipe to
+// revise.
+//
+// Scored per stroke on the word the stroke finally left in the text, so a
+// revision's fixes and breakages both count.
+
+struct PostCorrectionResult {
+    var correct = 0
+    var total = 0
+    var revisions: [(label: String, before: String, after: String)] = []
+}
+
+func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: ContextModel,
+                            sources: Set<SwipeSample.LabelSource>, revise: Bool,
+                            breadth: Int, margin: Double,
+                            weight: Double = GestureContext.defaultWeight) -> PostCorrectionResult {
+    var result = PostCorrectionResult()
+    let sessionDecoder = JSONDecoder(); sessionDecoder.dateDecodingStrategy = .secondsSince1970
+    for file in files {
+        let sessionURL = file.deletingPathExtension().appendingPathExtension("json")
+        guard let data = try? Data(contentsOf: sessionURL),
+              let session = try? sessionDecoder.decode(SwipeSession.self, from: data) else { continue }
+        var tagged: [(String, Int)] = []
+        var sentence = 0
+        for token in session.prompt.split(whereSeparator: { $0.isWhitespace || $0.isNewline }) {
+            let word = SwipeSession.normalize(String(token))
+            if !word.isEmpty { tagged.append((word, sentence)) }
+            if let last = token.last, ".!?…".contains(last) { sentence += 1 }
+        }
+        guard !tagged.isEmpty else { continue }
+
+        struct Entry {
+            var word: String
+            let label: String
+            let sentence: Int
+            let ranked: [GestureCandidate]
+            let context: [String]
+        }
+        var entries: [Entry] = []   // every stroke, for scoring
+        var text: [Int] = []        // indices of entries still in the text
+        var revisable = false       // the last text word is a swipe nothing has touched
+        var cursor = 0
+        var previousLabel = ""
+        for sample in SwipeRecordingStore.loadSamples(from: file) where sources.contains(sample.source) {
+            if let next = tagged[cursor...].firstIndex(where: { $0.0 == sample.label }) { cursor = next }
+            let here = tagged[cursor].1
+            let reswipe = sample.label == previousLabel && !text.isEmpty
+            if reswipe { text.removeLast(); revisable = false }
+            previousLabel = sample.label
+
+            let context = Array(text.map { entries[$0] }.filter { $0.sentence == here }.suffix(2).map(\.word))
+            let raw = decoder.decode(sample.stroke, limit: GestureContext.depth)
+            var ranked = GestureContext.rerank(raw, context: context, model: model,
+                                               decoder: decoder, weight: weight)
+            if revise, revisable, let last = text.last, entries[last].sentence == here {
+                let previous = entries[last]
+                let outcome = GestureContext.revise(
+                    previous: previous.ranked, committed: previous.word, context: previous.context,
+                    current: raw, model: model, decoder: decoder, weight: weight,
+                    breadth: breadth, margin: margin
+                )
+                if outcome.previousWord != previous.word {
+                    result.revisions.append((previous.label, previous.word, outcome.previousWord))
+                    entries[last].word = outcome.previousWord
+                }
+                ranked = outcome.current
+            }
+            guard let best = ranked.first else { revisable = false; continue }
+            entries.append(Entry(word: best.word, label: sample.label, sentence: here,
+                                 ranked: ranked, context: context))
+            text.append(entries.count - 1)
+            revisable = true
+        }
+        result.total += entries.count
+        result.correct += entries.filter { $0.word == $0.label }.count
+    }
+    return result
+}
+
+func runPostCorrection(files: [URL], decoder: GestureDecoder, options: Options) {
+    guard let model = ContextModel.bundled else {
+        FileHandle.standardError.write("context.klm not found\n".data(using: .utf8)!); exit(1)
+    }
+    func line(_ name: String, _ r: PostCorrectionResult) -> String {
+        let fixed = r.revisions.filter { $0.after == $0.label }.count
+        let broken = r.revisions.filter { $0.before == $0.label }.count
+        return String(format: "%@ top-1 %d/%d = %.1f%%   revisions %d (fixed %d, broken %d)",
+                      name as NSString, r.correct, r.total,
+                      Double(r.correct) / Double(max(r.total, 1)) * 100,
+                      r.revisions.count, fixed, broken)
+    }
+    let base = simulatePostCorrection(files: files, decoder: decoder, model: model,
+                                      sources: options.sources, revise: false,
+                                      breadth: 0, margin: 0)
+    print("\npost-correction replay (simulated text as context)")
+    print(line("  off:                     ", base))
+    if options.postGrid {
+        for breadth in [2, 3, 4, 6, 8] {
+            for margin in [0.0, 0.5, 1.0, 1.5, 2.0, 3.0] {
+                let r = simulatePostCorrection(files: files, decoder: decoder, model: model,
+                                               sources: options.sources, revise: true,
+                                               breadth: breadth, margin: margin)
+                print(line(String(format: "  breadth %d margin %.1f: ", breadth, margin), r))
+            }
+        }
+        return
+    }
+    let r = simulatePostCorrection(files: files, decoder: decoder, model: model,
+                                   sources: options.sources, revise: true,
+                                   breadth: options.postBreadth, margin: options.postMargin)
+    print(line(String(format: "  on (breadth %d margin %.1f):", options.postBreadth, options.postMargin), r))
+    for revision in r.revisions.prefix(60) {
+        let mark = revision.after == revision.label ? "  ✓" : revision.before == revision.label ? "  ✗" : ""
+        print("    \(revision.label.padding(toLength: 14, withPad: " ", startingAt: 0)) \(revision.before) → \(revision.after)\(mark)")
+    }
+}

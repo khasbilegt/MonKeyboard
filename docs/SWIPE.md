@@ -297,6 +297,30 @@ following word is decoded. Care needed around the proxy shadow state
 (corrections are `deleteBackward` × n + `insertText`) and the existing
 backspace-undo path.
 
+**Built (2026-10-04).** `GestureContext.revise`: when a swipe directly
+follows another swipe (nothing typed, tapped or deleted in between, same
+sentence), each of the previous swipe's top 4 candidates is paired with the
+new swipe reranked behind it, and pairs compete on summed scores. The
+previous word is rewritten only if the best pair beats the kept one by 0.5.
+`InputController.revisableGesture` / `reviseGesture(to:)` do the text edit
+(case and leading space kept, still deletes whole); a revision is recorded on
+the next sample as `revisedPrevious`.
+
+Live baseline first: 0.1.1 (129), same decoder as 117, recorded **78.3%**
+as-recorded top-1 on 396 fresh strokes (116 was 69.2% before the context
+fix). The bench's `--post` replays sessions in order with the simulation's
+own text as context (off ≈ live: 78.0%):
+
+| Strokes | Off | On (breadth 4, margin 0.5) | Revisions | Fixed | Broken |
+|---|---|---|---|---|---|
+| 759 (111+116, tuned on) | 77.1% | 80.6% | 32 | 25 | 2 |
+| 396 (129, held out) | 78.0% | 81.8% | 19 | 14 | 1 |
+
+`--post-grid` sweeps breadth × margin: margin 0 adds about a point more but
+breaks several correct words; 1.0+ gives most of the gain back. Typical
+fixes: зүүн→зүг, ортой→орой, тогтоох→тоглох, цэцэн→цэцэг, байтал→байвал.
+Not yet: revising after an explicit space or a typed next word.
+
 ## Phase 4 — Decision gate: neural or not
 
 Run **the ablation nobody has published**: our SHARK2 + trigram rerank versus a

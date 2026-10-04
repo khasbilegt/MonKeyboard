@@ -174,7 +174,26 @@ final class KeyboardViewController: UIInputViewController {
                 return false
             }
             let started = CACurrentMediaTime()
-            let candidates = self.rankedCandidates(for: stroke, decoder: decoder)
+            let raw = decoder.decode(stroke, limit: GestureContext.depth)
+            var candidates = GestureContext.rerank(raw, context: self.input.precedingWords,
+                                                   model: ContextModel.bundled, decoder: decoder)
+            // Post-correction: this swipe is evidence about the one before it.
+            // If the pair reads better with another of that swipe's
+            // candidates, rewrite it before writing this one.
+            var revisedPrevious: String?
+            if !raw.isEmpty, let previous = self.input.revisableGesture {
+                let outcome = GestureContext.revise(
+                    previous: previous.candidates, committed: previous.word,
+                    context: previous.context, current: raw,
+                    model: ContextModel.bundled, decoder: decoder
+                )
+                if outcome.previousWord != previous.word {
+                    self.input.reviseGesture(to: outcome.previousWord)
+                    revisedPrevious = outcome.previousWord
+                    self.appendDebug("REVISED \(previous.word) → \(outcome.previousWord)")
+                }
+                candidates = outcome.current
+            }
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
@@ -187,7 +206,8 @@ final class KeyboardViewController: UIInputViewController {
             self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
             self.swipeRecorder.gestureCommitted(
                 stroke: stroke, candidates: candidates,
-                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord
+                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord,
+                revisedPrevious: revisedPrevious
             )
             return true
         }

@@ -11,6 +11,9 @@ import MonKeyboardKit
 //   --grid                       coarse grid over location/frequency/endpoint, best top-1 first
 //   --misses [N]                 print the first N misses (default 40)
 //   --words                      per-label tally: how often each word was missed
+//   --post                       replay with post-correction (a swipe may revise the previous one)
+//   --post-grid                  post-correction over breadth × margin
+//   --post-breadth N / --post-margin M
 //
 // Always build with -c release: the decoder is ~50x slower in debug and the
 // grid multiplies that.
@@ -33,6 +36,11 @@ struct Options {
     /// preceding samples' committed words (what the keyboard actually wrote,
     /// which is what the live rerank sees).
     var typedContext = false
+    /// Replay with post-correction: a swipe may rewrite the swipe before it.
+    var post = false
+    var postGrid = false
+    var postBreadth = GestureContext.revisionBreadth
+    var postMargin = GestureContext.revisionMargin
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -71,6 +79,10 @@ func parse(_ arguments: [String]) -> Options {
         case "--context":
             options.context = Double(iterator.next() ?? "") ?? 0.5
         case "--typed-context": options.typedContext = true
+        case "--post": options.post = true
+        case "--post-grid": options.post = true; options.postGrid = true
+        case "--post-breadth": options.postBreadth = Int(iterator.next() ?? "") ?? options.postBreadth
+        case "--post-margin": options.postMargin = Double(iterator.next() ?? "") ?? options.postMargin
         default: options.paths.append(argument)
         }
     }
@@ -133,6 +145,10 @@ let decoder = GestureDecoder(entries: entries, weights: options.weights)
 let report = GestureReplay.run(samples, decoder: decoder)
 print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint) C=\(options.weights.coverage) T=\(options.weights.turns) B=\(options.weights.loopBulge):")
 print(report.summary)
+
+if options.post {
+    runPostCorrection(files: files, decoder: decoder, options: options)
+}
 
 if options.context > 0 {
     // Previous words come from the session's prompt: labels are matched in
