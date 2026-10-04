@@ -56,8 +56,13 @@ final class KeyboardViewController: UIInputViewController {
     /// Decode deeper than the bar shows, then let the previous words
     /// re-sort the shortlist: the swipe equivalent of the typed-word context
     /// ranking, and worth nine points of top-1 on recorded strokes.
+    /// Where this person's swipes land relative to the keys, learned from
+    /// every committed swipe and taken out before decoding. Kept in the
+    /// extension's own defaults: it works without Full Access.
+    private var touchOffset = TouchOffset.load(from: .standard)
+
     private func rankedCandidates(for stroke: GestureStroke, decoder: GestureDecoder) -> [GestureCandidate] {
-        let candidates = decoder.decode(stroke, limit: GestureContext.depth)
+        let candidates = decoder.decode(touchOffset.correcting(stroke), limit: GestureContext.depth)
         return GestureContext.rerank(candidates, context: input.precedingWords,
                                      model: ContextModel.bundled, decoder: decoder)
     }
@@ -174,7 +179,9 @@ final class KeyboardViewController: UIInputViewController {
                 return false
             }
             let started = CACurrentMediaTime()
-            let raw = decoder.decode(stroke, limit: GestureContext.depth)
+            let offsetUsed = self.touchOffset
+            let corrected = offsetUsed.correcting(stroke)
+            let raw = decoder.decode(corrected, limit: GestureContext.depth)
             var candidates = GestureContext.rerank(raw, context: self.input.precedingWords,
                                                    model: ContextModel.bundled, decoder: decoder)
             // Post-correction: this swipe is evidence about the one before it.
@@ -199,15 +206,18 @@ final class KeyboardViewController: UIInputViewController {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
                 return false
             }
-            self.appendDebug(String(format: "SWIPE %.1fms → ", elapsed)
+            self.appendDebug(String(format: "SWIPE %.1fms dy%+.2f → ", elapsed, offsetUsed.dy)
                              + candidates.map(\.word).joined(separator: " "))
             self.input.applyGesture(candidates)
+            self.touchOffset.learn(from: corrected, word: candidates[0].word)
+            self.touchOffset.save(to: .standard)
             // After the commit, so `committed` is what the text now says.
             self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
             self.swipeRecorder.gestureCommitted(
                 stroke: stroke, candidates: candidates,
                 committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord,
-                revisedPrevious: revisedPrevious
+                revisedPrevious: revisedPrevious,
+                touchOffset: offsetUsed
             )
             return true
         }

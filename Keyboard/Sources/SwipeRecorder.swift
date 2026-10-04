@@ -42,7 +42,7 @@ final class SwipeRecorder {
     /// `revisedPrevious`: what this swipe rewrote the previous swiped word to,
     /// if it did (post-correction), recorded on this sample.
     func gestureCommitted(stroke: GestureStroke, candidates: [GestureCandidate], committed: String,
-                          revisedPrevious: String? = nil) {
+                          revisedPrevious: String? = nil, touchOffset: TouchOffset? = nil) {
         let now = CACurrentMediaTime()
         // A pending retype resolves with the word that replaced the deleted
         // one — here, another swipe's best guess. That guess may itself be
@@ -52,7 +52,7 @@ final class SwipeRecorder {
         if let prompt = SwipeRecordingStore.activePrompt(in: AppGroup.sharedDefaults) {
             write(label: prompt.target, source: .prompt, sessionID: prompt.sessionID,
                   stroke: stroke, candidates: candidates, committed: committed,
-                  revisedPrevious: revisedPrevious)
+                  revisedPrevious: revisedPrevious, touchOffset: touchOffset)
             lastGesture = nil // inside a session the label is already known
             return
         }
@@ -96,14 +96,15 @@ final class SwipeRecorder {
 
     private func write(label: String, source: SwipeSample.LabelSource, sessionID: UUID?,
                        stroke: GestureStroke, candidates: [GestureCandidate], committed: String,
-                       revisedPrevious: String? = nil) {
+                       revisedPrevious: String? = nil, touchOffset: TouchOffset? = nil) {
         guard let store else { return }
         let label = SwipeSession.normalize(label)
         guard !label.isEmpty else { return }
         store.append(SwipeSample(
             sessionID: sessionID, label: label, source: source, committed: committed,
             stroke: stroke, candidates: candidates,
-            layoutWidth: Double(layoutWidth), build: build, revisedPrevious: revisedPrevious
+            layoutWidth: Double(layoutWidth), build: build, revisedPrevious: revisedPrevious,
+            touchOffset: touchOffset
         ))
     }
 }

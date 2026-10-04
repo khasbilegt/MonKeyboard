@@ -14,6 +14,7 @@ import MonKeyboardKit
 //   --post                       replay with post-correction (a swipe may revise the previous one)
 //   --post-grid                  post-correction over breadth × margin
 //   --post-breadth N / --post-margin M
+//   --adapt [rate]               also replay with a learned touch offset (sessions in recording order)
 //
 // Always build with -c release: the decoder is ~50x slower in debug and the
 // grid multiplies that.
@@ -41,6 +42,8 @@ struct Options {
     var postGrid = false
     var postBreadth = GestureContext.revisionBreadth
     var postMargin = GestureContext.revisionMargin
+    /// Learn a touch offset while replaying (rate; nil = off). Implies --post.
+    var adapt: Double?
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -80,6 +83,12 @@ func parse(_ arguments: [String]) -> Options {
             options.context = Double(iterator.next() ?? "") ?? 0.5
         case "--typed-context": options.typedContext = true
         case "--post": options.post = true
+        case "--adapt":
+            options.post = true
+            options.adapt = TouchOffset.learningRate
+            if let next = iterator.next() {
+                if let rate = Double(next) { options.adapt = rate } else { options.paths.append(next) }
+            }
         case "--post-grid": options.post = true; options.postGrid = true
         case "--post-breadth": options.postBreadth = Int(iterator.next() ?? "") ?? options.postBreadth
         case "--post-margin": options.postMargin = Double(iterator.next() ?? "") ?? options.postMargin

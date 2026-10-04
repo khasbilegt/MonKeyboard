@@ -321,6 +321,34 @@ breaks several correct words; 1.0+ gives most of the gain back. Typical
 fixes: зүүн→зүг, ортой→орой, тогтоох→тоглох, цэцэн→цэцэг, байтал→байвал.
 Not yet: revising after an explicit space or a typed next word.
 
+### Eyes-free strokes and the learned touch offset (2026-10-04)
+
+20 sessions on 0.1.1 (130) swiped mostly without looking (tagged in the
+corpus's `conditions.tsv`): 62.1% as first written, 64.6% after
+post-correction (`--post` reproduces 64.6% exactly). The strokes drift
+**down**: start/end points sit 0.39 key heights below the intended keys
+(0.14 when watching), median endpoint miss 0.61 vs 0.40 keys, little
+sideways change. A fixed upward shift of 0.35 heights lifts eyes-free to
+78.3% but costs watched swiping 1.5 points, so the shift is learned instead.
+
+`TouchOffset`: after each committed swipe, `dy` moves 10% of the way towards
+how far that stroke's first and last points sat below the written word's
+first and last keys (outliers a key or more off are ignored; ±0.5 bound);
+every stroke is shifted by it before decoding. **Vertical only**: learning
+sideways too ran away (shifting sideways makes the decoder pick words that
+confirm the shift; dx climbed to +0.3–0.5 against a measured +0.1, and
+watched accuracy dropped). Stored in the extension's own defaults (no Full
+Access needed); samples record raw points plus the offset used. `--adapt`
+replays with it, sessions in recording order:
+
+| Strokes (post-correction on) | Without offset | With offset |
+|---|---|---|
+| 111 (384) | 82.3% | 82.3% |
+| 116 (415) | 79.8% | 80.2% |
+| 129 watched (396) | 81.8% | 82.6% |
+| 130 eyes-free (396) | 64.6% | 77.5% |
+| All 80 sessions in order (1,454) | 76.7% | 80.5% |
+
 ## Phase 4 — Decision gate: neural or not
 
 Run **the ablation nobody has published**: our SHARK2 + trigram rerank versus a

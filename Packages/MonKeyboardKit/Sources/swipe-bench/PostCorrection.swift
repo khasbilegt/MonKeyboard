@@ -17,18 +17,26 @@ struct PostCorrectionResult {
     var correct = 0
     var total = 0
     var revisions: [(label: String, before: String, after: String)] = []
+    var finalOffset = TouchOffset()
 }
 
 func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: ContextModel,
                             sources: Set<SwipeSample.LabelSource>, revise: Bool,
                             breadth: Int, margin: Double,
-                            weight: Double = GestureContext.defaultWeight) -> PostCorrectionResult {
+                            weight: Double = GestureContext.defaultWeight,
+                            adaptRate: Double? = nil) -> PostCorrectionResult {
     var result = PostCorrectionResult()
     let sessionDecoder = JSONDecoder(); sessionDecoder.dateDecodingStrategy = .secondsSince1970
-    for file in files {
+    // One person typing: sessions in the order they were recorded, with the
+    // touch offset (when adapting) carried from one to the next.
+    let sessions: [(URL, SwipeSession)] = files.compactMap { file in
         let sessionURL = file.deletingPathExtension().appendingPathExtension("json")
         guard let data = try? Data(contentsOf: sessionURL),
-              let session = try? sessionDecoder.decode(SwipeSession.self, from: data) else { continue }
+              let session = try? sessionDecoder.decode(SwipeSession.self, from: data) else { return nil }
+        return (file, session)
+    }.sorted { $0.1.startedAt < $1.1.startedAt }
+    var offset = TouchOffset()
+    for (file, session) in sessions {
         var tagged: [(String, Int)] = []
         var sentence = 0
         for token in session.prompt.split(whereSeparator: { $0.isWhitespace || $0.isNewline }) {
@@ -58,7 +66,8 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
             previousLabel = sample.label
 
             let context = Array(text.map { entries[$0] }.filter { $0.sentence == here }.suffix(2).map(\.word))
-            let raw = decoder.decode(sample.stroke, limit: GestureContext.depth)
+            let stroke = adaptRate == nil ? sample.stroke : offset.correcting(sample.stroke)
+            let raw = decoder.decode(stroke, limit: GestureContext.depth)
             var ranked = GestureContext.rerank(raw, context: context, model: model,
                                                decoder: decoder, weight: weight)
             if revise, revisable, let last = text.last, entries[last].sentence == here {
@@ -75,6 +84,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
                 ranked = outcome.current
             }
             guard let best = ranked.first else { revisable = false; continue }
+            if let rate = adaptRate { offset.learn(from: stroke, word: best.word, rate: rate) }
             entries.append(Entry(word: best.word, label: sample.label, sentence: here,
                                  ranked: ranked, context: context))
             text.append(entries.count - 1)
@@ -83,6 +93,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
         result.total += entries.count
         result.correct += entries.filter { $0.word == $0.label }.count
     }
+    result.finalOffset = offset
     return result
 }
 
@@ -118,6 +129,15 @@ func runPostCorrection(files: [URL], decoder: GestureDecoder, options: Options) 
                                    sources: options.sources, revise: true,
                                    breadth: options.postBreadth, margin: options.postMargin)
     print(line(String(format: "  on (breadth %d margin %.1f):", options.postBreadth, options.postMargin), r))
+    if let rate = options.adapt {
+        let adapted = simulatePostCorrection(files: files, decoder: decoder, model: model,
+                                             sources: options.sources, revise: true,
+                                             breadth: options.postBreadth, margin: options.postMargin,
+                                             adaptRate: rate)
+        print(line(String(format: "  on + touch offset (%.2f): ", rate), adapted)
+              + String(format: "   final offset dx %+.2f dy %+.2f", adapted.finalOffset.dx, adapted.finalOffset.dy))
+        return
+    }
     for revision in r.revisions.prefix(60) {
         let mark = revision.after == revision.label ? "  ✓" : revision.before == revision.label ? "  ✗" : ""
         print("    \(revision.label.padding(toLength: 14, withPad: " ", startingAt: 0)) \(revision.before) → \(revision.after)\(mark)")
