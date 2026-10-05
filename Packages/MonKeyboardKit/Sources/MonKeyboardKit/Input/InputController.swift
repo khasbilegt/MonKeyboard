@@ -312,6 +312,17 @@ public final class InputController {
         onStateChange?()
     }
 
+    /// Swap letter layers. A word being composed in Latin commits first — it
+    /// cannot be continued in Cyrillic — and the suggestion cache is dropped
+    /// because the engine is about to change with the mode.
+    public func setInputMode(_ mode: InputMode) {
+        guard mode != settings.inputMode else { return }
+        commitLatinComposition(trailing: "")
+        settings.inputMode = mode
+        cachedSuggestions = nil
+        onStateChange?()
+    }
+
     /// Double-tap on shift engages caps lock (UI detects the double tap).
     public func engageCapsLock() {
         shiftState = .capsLock

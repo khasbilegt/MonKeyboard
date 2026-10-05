@@ -380,6 +380,21 @@ import Testing
         #expect(c.currentWord == "")
     }
 
+    @Test func switchingModeCommitsTheCompositionAndSwapsLayers() {
+        let (c, proxy) = make()
+        type("sain", into: c)
+        c.setInputMode(.cyrillic)
+        #expect(proxy.buffer == "сайн")
+        #expect(proxy.markedText == nil)
+        #expect(c.settings.inputMode == .cyrillic)
+        // Cyrillic letters now type plainly.
+        c.handle(.input("б"))
+        #expect(proxy.buffer == "сайнб")
+        c.setInputMode(.latin)
+        c.handle(.input("a"))
+        #expect(proxy.markedText == "a") // a fresh Latin composition
+    }
+
     @Test func movingTheCursorCommitsFirst() {
         let (c, proxy) = make()
         type("sain", into: c)

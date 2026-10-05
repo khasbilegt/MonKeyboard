@@ -32,6 +32,9 @@ final class KeyboardViewController: UIInputViewController {
     /// rebuilding the engine. Refreshed in `reloadSharedData`.
     private var excludedWords: Set<String> = []
     private var userWordSet: Set<String> = []
+    /// Personal words as the engine takes them, kept so a mode switch can
+    /// rebuild the engine without re-reading the store.
+    private var userLexicon: MemoryLexicon?
     /// Only touched when the overlay is on, so the mmap stays unopened for
     /// everyone else.
     private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
@@ -143,6 +146,15 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let store = UserStore.shared() else { return }
             store.addWord(word)
             self.reloadSharedData() // engine now knows the word
+        }
+        keyboardView.onSwitchInputMode = { [weak self] in
+            guard let self else { return }
+            let next: InputMode = self.input.settings.inputMode == .latin ? .cyrillic : .latin
+            // Persist so the app's setting follows and the next appearance
+            // keeps the choice (silently stays in-session without Full Access).
+            AppGroup.sharedDefaults?.set(next.rawValue, forKey: InputSettings.Keys.inputMode)
+            self.applyInputMode(next)
+            self.appendDebug("MODE \(next.rawValue)")
         }
         keyboardView.onExcludeWord = { [weak self] suggestion in
             guard let self else { return }
@@ -285,12 +297,8 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        // Swipe decodes against the Cyrillic letter geometry; the Latin layer
-        // has none to offer yet.
-        let latin = input.settings.inputMode == .latin
-        keyboardView.inputMode = input.settings.inputMode
-        keyboardView.swipeTypingEnabled = input.settings.swipeTyping && !latin
         latinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        syncInputModeViews()
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()
         SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
@@ -310,13 +318,29 @@ final class KeyboardViewController: UIInputViewController {
             }
             excludedWords = newExcluded
             userWordSet = newUserWords
-            input.engine = makeEngine(
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
-            )
+            userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+            input.engine = makeEngine(userLexicon: userLexicon)
             input.shortcuts = store.shortcutMap()
         } else {
+            userLexicon = nil
             input.engine = makeEngine(userLexicon: nil)
         }
+    }
+
+    /// Switch layers in place: controller state, engine, keys.
+    private func applyInputMode(_ mode: InputMode) {
+        input.setInputMode(mode)
+        input.engine = makeEngine(userLexicon: userLexicon)
+        syncInputModeViews()
+        refresh()
+    }
+
+    /// Swipe decodes against the Cyrillic letter geometry; the Latin layer
+    /// has none to offer yet.
+    private func syncInputModeViews() {
+        let latin = input.settings.inputMode == .latin
+        keyboardView.inputMode = input.settings.inputMode
+        keyboardView.swipeTypingEnabled = input.settings.swipeTyping && !latin
     }
 
     /// The user's Latin→Cyrillic table, refreshed with the settings.

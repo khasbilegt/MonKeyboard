@@ -47,6 +47,21 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// A horizontal swipe across the suggestion bar: the user wants the
+    /// other letter layer (Cyrillic ↔ Latin). No key — the bar is the one
+    /// strip with room for a gesture, and swapping layouts is rare enough
+    /// not to deserve a button.
+    public var onSwitchInputMode: (() -> Void)? {
+        didSet {
+            suggestionBar.onSwipe = { [weak self] in
+                guard let self else { return }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 1.0) }
+                self.onSwitchInputMode?()
+                self.haptics.prepare()
+            }
+        }
+    }
+
     /// The user held a suggestion and confirmed removing that word from the
     /// dictionary. The prompt itself lives in the bar; this fires only on
     /// confirmation.
@@ -912,6 +927,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 final class SuggestionBarView: UIView {
 
     var onTap: ((Suggestion) -> Void)?
+    /// A horizontal swipe across the bar (either direction).
+    var onSwipe: (() -> Void)?
     /// The user confirmed banishing a dictionary word from suggestions.
     var onExclude: ((Suggestion) -> Void)?
     /// The confirmation prompt just appeared (host plays haptic/click).
@@ -972,6 +989,18 @@ final class SuggestionBarView: UIView {
             button.addGestureRecognizer(hold)
             addSubview(button)
         }
+        // On the bar itself, over the buttons: a recognised swipe cancels the
+        // button touch under it, so a swipe never also taps a suggestion.
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+            swipe.direction = direction
+            addGestureRecognizer(swipe)
+        }
+    }
+
+    @objc private func swiped() {
+        cancelPrompt()
+        onSwipe?()
     }
 
     /// Holding any slot showing a *dictionary* word offers to remove it —
