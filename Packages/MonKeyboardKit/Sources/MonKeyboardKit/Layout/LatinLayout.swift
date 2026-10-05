@@ -49,4 +49,12 @@ public enum InputMode: String, Equatable, Sendable, CaseIterable {
         case .latin: "Латин"
         }
     }
+
+    /// The two-letter tag over the name in the layer picker.
+    public var shortCode: String {
+        switch self {
+        case .cyrillic: "MN"
+        case .latin: "EN"
+        }
+    }
 }

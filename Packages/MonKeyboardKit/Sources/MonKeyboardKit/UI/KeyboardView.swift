@@ -1273,6 +1273,16 @@ final class InputModePickerView: UIView {
         label.textAlignment = .center
         return label
     }
+    /// MN / EN tags above the names.
+    private let codes: [UILabel] = InputMode.allCases.map { mode in
+        let label = UILabel()
+        label.attributedText = NSAttributedString(string: mode.shortCode, attributes: [
+            .font: UIFont.systemFont(ofSize: 11, weight: .bold),
+            .kern: 1.5,
+        ])
+        label.textAlignment = .center
+        return label
+    }
     private let pill = UIView()
     private var selected: InputMode = .cyrillic
 
@@ -1282,6 +1292,7 @@ final class InputModePickerView: UIView {
         pill.layer.cornerCurve = .continuous
         addSubview(pill)
         labels.forEach(addSubview)
+        codes.forEach(addSubview)
         restyle()
     }
 
@@ -1303,7 +1314,8 @@ final class InputModePickerView: UIView {
         let slotWidth = bounds.width / count
         let centerY = bounds.midY
         for (index, label) in labels.enumerated() {
-            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 30, width: slotWidth, height: 60)
+            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 22, width: slotWidth, height: 60)
+            codes[index].frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 46, width: slotWidth, height: 16)
         }
         layoutPill()
     }
@@ -1311,9 +1323,10 @@ final class InputModePickerView: UIView {
     private func layoutPill() {
         guard let index = InputMode.allCases.firstIndex(of: selected) else { return }
         let label = labels[index]
-        let width = max(label.intrinsicContentSize.width + 56, 120)
-        pill.frame = CGRect(x: label.frame.midX - width / 2, y: label.frame.midY - 30, width: width, height: 60)
-        pill.layer.cornerRadius = 30
+        let width = max(label.intrinsicContentSize.width + 56, 140)
+        // Tall enough to hold the tag and the name together.
+        pill.frame = CGRect(x: label.frame.midX - width / 2, y: codes[index].frame.minY - 12, width: width, height: label.frame.maxY - codes[index].frame.minY + 20)
+        pill.layer.cornerRadius = 24
     }
 
     private func restyle() {
@@ -1322,6 +1335,7 @@ final class InputModePickerView: UIView {
         for (index, label) in labels.enumerated() {
             let isSelected = InputMode.allCases[index] == selected
             label.textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 1 : 0.45)
+            codes[index].textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 0.7 : 0.35)
         }
     }
 }
