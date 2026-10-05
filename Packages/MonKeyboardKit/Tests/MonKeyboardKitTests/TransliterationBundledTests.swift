@@ -32,6 +32,7 @@ import Testing
         // Silent ъ/ь, single letters (owner-reported 2026-10-06)
         ("bolyo", "болъё"), ("hereldye", "хэрэлдье"), ("l", "л"), ("ch", "ч"),
         ("ni", "нь"), ("ve", "вэ"), ("surguuli", "сургууль"),
+        ("idye", "идье"), ("id'ye", "идье"), ("id'e", "идье"),
     ]
 
     @Test func chatLatinConverts() {

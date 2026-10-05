@@ -366,6 +366,20 @@ import Testing
         #expect(proxy.buffer == "Сайн ")
     }
 
+    @Test func apostropheExtendsACompositionButIsPunctuationAlone() {
+        let (c, proxy) = make()
+        type("sai", into: c)
+        c.handle(.input("'"))
+        #expect(proxy.markedText == "sai'") // still composing (ь spelling)
+        #expect(c.currentWord == "sai'")
+        c.handle(.space)
+        #expect(proxy.markedText == nil)
+        // No composition under way: a quote is just a quote.
+        c.handle(.input("'"))
+        #expect(proxy.buffer.hasSuffix("'"))
+        #expect(c.currentWord == "")
+    }
+
     @Test func movingTheCursorCommitsFirst() {
         let (c, proxy) = make()
         type("sain", into: c)

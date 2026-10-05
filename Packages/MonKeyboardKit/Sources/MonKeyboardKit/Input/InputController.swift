@@ -710,7 +710,9 @@ public final class InputController {
     /// written; anything else finishes it first.
     private func insertLatinLetter(_ text: String) {
         let output = shiftState.isUppercased ? text.uppercased() : text
-        if LatinLayout.alphabet.contains(text.lowercased()) {
+        let lower = text.lowercased()
+        if LatinLayout.alphabet.contains(lower)
+            || (composingLatin && LatinLayout.compositionMarks.contains(lower)) {
             if !composingLatin {
                 // Whatever word the caret sat on is finished text — a Latin
                 // composition cannot extend a Cyrillic word.

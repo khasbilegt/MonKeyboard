@@ -12,8 +12,11 @@ public enum LatinLayout {
         ["z", "x", "c", "v", "b", "n", "m"],
     ]
 
-    /// a–z, the only characters that extend a transliterated composition.
+    /// a–z, the characters that start or extend a transliterated composition.
     public static let alphabet: Set<String> = Set("abcdefghijklmnopqrstuvwxyz".map(String.init))
+    /// Marks that spell the soft and hard signs (ид'е → идье) and so extend a
+    /// composition already under way; on their own they are punctuation.
+    public static let compositionMarks: Set<String> = ["'", "\""]
 
     public static func letters(withGlobe globe: Bool = true) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in row.map { Key(.input($0)) } }
