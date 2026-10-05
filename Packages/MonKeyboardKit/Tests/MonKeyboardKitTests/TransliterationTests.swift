@@ -76,6 +76,32 @@ import Testing
         #expect(loaded.render("xool") == "хоол")
     }
 
+    @Test func savedEditsDoNotFreezeTheRestOfTheTable() {
+        // Device regression (build 120 → 121): the editor had persisted the
+        // whole table, so a user who touched one letter kept an old default
+        // without silent ъ/ь and "bolyo" could never reach болъё.
+        let suite = UserDefaults(suiteName: "translit-test-\(UUID().uuidString)")!
+        var edited = TransliterationMap.default
+        edited.setSpellings("x, h", for: "х")
+        edited.setSpellings("", for: "щ")
+        edited.save(to: suite)
+        // Only the edits are stored …
+        let stored = try? JSONDecoder().decode([String: [String]].self, from: suite.data(forKey: TransliterationMap.defaultsKey)!)
+        #expect(stored == ["х": ["x", "h"], "щ": []])
+        // … and load merges them over the current default.
+        let loaded = TransliterationMap.load(from: suite)
+        #expect(loaded.spellings["х"] == ["x", "h"])
+        #expect(loaded.spellings["щ"] == nil)
+        #expect(loaded.spellings["ъ"]?.contains(TransliterationMap.silentMark) == true)
+        #expect(loaded.readings(of: "bolyo") { _ in true }.contains { $0.cyrillic == "болъё" })
+        // A build-120 whole-table blob under the old key is ignored.
+        var old = TransliterationMap.default.spellings
+        old["ъ"] = ["\""]
+        let legacy = UserDefaults(suiteName: "translit-test-\(UUID().uuidString)")!
+        legacy.set(try? JSONEncoder().encode(old), forKey: "settings.latinMap")
+        #expect(TransliterationMap.load(from: legacy) == .default)
+    }
+
     @Test func emptySpellingsRemoveTheLetter() {
         var edited = TransliterationMap.default
         edited.setSpellings("", for: "щ")

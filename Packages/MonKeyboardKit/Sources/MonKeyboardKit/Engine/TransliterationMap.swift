@@ -209,18 +209,32 @@ public struct TransliterationMap: Equatable, Sendable {
 
     // MARK: - Persistence
 
-    public static let defaultsKey = "settings.latinMap"
+    /// Only the letters the user changed are stored (a removed letter as an
+    /// empty list), merged over the CURRENT default on load — so when the
+    /// default table improves, everyone gets the improvement unless they
+    /// edited that very letter. Build 120 stored the whole table and froze
+    /// users on a default without silent ъ/ь; that key is ignored now.
+    public static let defaultsKey = "settings.latinMapOverrides"
 
-    /// The user's table from shared defaults, or the default.
+    /// The default table with the user's edits applied.
     public static func load(from defaults: UserDefaults?) -> TransliterationMap {
         guard let data = defaults?.data(forKey: defaultsKey),
-              let table = try? JSONDecoder().decode([String: [String]].self, from: data),
-              !table.isEmpty else { return .default }
+              let overrides = try? JSONDecoder().decode([String: [String]].self, from: data),
+              !overrides.isEmpty else { return .default }
+        var table = TransliterationMap.default.spellings
+        for (letter, list) in overrides {
+            table[letter] = list.isEmpty ? nil : list
+        }
         return TransliterationMap(spellings: table)
     }
 
     public func save(to defaults: UserDefaults?) {
-        guard let data = try? JSONEncoder().encode(spellings) else { return }
+        var overrides: [String: [String]] = [:]
+        for letter in Set(spellings.keys).union(Self.default.spellings.keys)
+        where spellings[letter] != Self.default.spellings[letter] {
+            overrides[letter] = spellings[letter] ?? []
+        }
+        guard let data = try? JSONEncoder().encode(overrides) else { return }
         defaults?.set(data, forKey: Self.defaultsKey)
     }
 
