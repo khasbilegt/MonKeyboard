@@ -147,14 +147,13 @@ final class KeyboardViewController: UIInputViewController {
             store.addWord(word)
             self.reloadSharedData() // engine now knows the word
         }
-        keyboardView.onSwitchInputMode = { [weak self] in
+        keyboardView.onSelectInputMode = { [weak self] mode in
             guard let self else { return }
-            let next: InputMode = self.input.settings.inputMode == .latin ? .cyrillic : .latin
             // Persist so the app's setting follows and the next appearance
             // keeps the choice (silently stays in-session without Full Access).
-            AppGroup.sharedDefaults?.set(next.rawValue, forKey: InputSettings.Keys.inputMode)
-            self.applyInputMode(next)
-            self.appendDebug("MODE \(next.rawValue)")
+            AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
+            self.applyInputMode(mode)
+            self.appendDebug("MODE \(mode.rawValue)")
         }
         keyboardView.onExcludeWord = { [weak self] suggestion in
             guard let self else { return }

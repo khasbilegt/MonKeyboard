@@ -124,10 +124,9 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)
         }
-        view.onSwitchInputMode = { [weak model] in
+        view.onSelectInputMode = { [weak model] mode in
             guard let model else { return }
-            let next: InputMode = model.input.settings.inputMode == .latin ? .cyrillic : .latin
-            AppGroup.sharedDefaults?.set(next.rawValue, forKey: InputSettings.Keys.inputMode)
+            AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
             model.reloadSharedData() // re-reads the mode and rebuilds the engine
             model.input.onStateChange?()
         }

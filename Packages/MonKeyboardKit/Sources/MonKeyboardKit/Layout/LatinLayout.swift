@@ -41,4 +41,12 @@ public enum LatinLayout {
 public enum InputMode: String, Equatable, Sendable, CaseIterable {
     case cyrillic
     case latin
+
+    /// As shown to the user (settings, the layer picker).
+    public var displayName: String {
+        switch self {
+        case .cyrillic: "Кирилл"
+        case .latin: "Латин"
+        }
+    }
 }
