@@ -18,10 +18,52 @@ struct SettingsView: View {
     private var swipeTyping = true
     @AppStorage(InputSettings.Keys.swipeRecordCorrections, store: AppGroup.sharedDefaults)
     private var swipeRecordCorrections = false
+    @AppStorage(InputSettings.Keys.inputMode, store: AppGroup.sharedDefaults)
+    private var inputMode = InputMode.cyrillic.rawValue
+    @AppStorage(InputSettings.Keys.latinLiveCyrillic, store: AppGroup.sharedDefaults)
+    private var latinLiveCyrillic = false
+    @AppStorage(InputSettings.Keys.latinMarkedText, store: AppGroup.sharedDefaults)
+    private var latinMarkedText = true
     @State private var showingIntroduction = false
+
+    private var isLatin: Bool { inputMode == InputMode.latin.rawValue }
 
     var body: some View {
         List {
+            Section {
+                Picker("Оролтын хувилбар", selection: $inputMode) {
+                    Text("Кирилл").tag(InputMode.cyrillic.rawValue)
+                    Text("Латин").tag(InputMode.latin.rawValue)
+                }
+                .pickerStyle(.segmented)
+                if isLatin {
+                    NavigationLink {
+                        LatinMappingView()
+                    } label: {
+                        Label("Латин үсгийн харгалзаа", systemImage: "character.book.closed")
+                    }
+                    Toggle(isOn: $latinLiveCyrillic) {
+                        Label("Шууд кирилл харуулах", systemImage: "character.cursor.ibeam")
+                    }
+                    Toggle(isOn: $latinMarkedText) {
+                        Label("Бичиж буй үгийг тэмдэглэх", systemImage: "underline")
+                    }
+                }
+            } header: {
+                Text("Оролтын хувилбар")
+            } footer: {
+                if isLatin {
+                    Text("Латин үсгээр бичсэн үг зай дарахад кирилл болж хувирна; "
+                         + "англи үг латинаараа үлдэнэ. Шууд кирилл: бичиж байх үед "
+                         + "латин үсгийн оронд таамагласан кирилл үгийг харуулна. "
+                         + "Тэмдэглэх: бичиж буй үг доогуур зураастай түр үг байдлаар "
+                         + "харагдана — зарим апп үүнийг дэмждэггүй бол унтраана.")
+                } else {
+                    Text("Кирилл үсгийн гар. Латин: кирилл гар мэддэггүй хүмүүст "
+                         + "зориулж латин үсгээр бичихэд кирилл болгон хувиргана.")
+                }
+            }
+
             Section("Бичвэр") {
                 Toggle(isOn: $autocorrect) {
                     Label("Автозасвар", systemImage: "wand.and.sparkles")

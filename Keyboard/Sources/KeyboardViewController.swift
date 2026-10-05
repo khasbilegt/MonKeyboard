@@ -285,7 +285,12 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        keyboardView.swipeTypingEnabled = input.settings.swipeTyping
+        // Swipe decodes against the Cyrillic letter geometry; the Latin layer
+        // has none to offer yet.
+        let latin = input.settings.inputMode == .latin
+        keyboardView.inputMode = input.settings.inputMode
+        keyboardView.swipeTypingEnabled = input.settings.swipeTyping && !latin
+        latinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()
         SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
@@ -305,12 +310,34 @@ final class KeyboardViewController: UIInputViewController {
             }
             excludedWords = newExcluded
             userWordSet = newUserWords
-            input.engine = CorrectionEngine(
-                lexicon: Dictionaries.bundled(),
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords),
-                excludedWords: excludedWords
+            input.engine = makeEngine(
+                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
             )
             input.shortcuts = store.shortcutMap()
+        } else {
+            input.engine = makeEngine(userLexicon: nil)
+        }
+    }
+
+    /// The user's Latin→Cyrillic table, refreshed with the settings.
+    private var latinMap: TransliterationMap = .default
+
+    /// The engine for the current input mode over the same dictionary.
+    private func makeEngine(userLexicon: MemoryLexicon?) -> any SuggestionEngine {
+        switch input.settings.inputMode {
+        case .cyrillic:
+            return CorrectionEngine(
+                lexicon: Dictionaries.bundled(),
+                userLexicon: userLexicon,
+                excludedWords: excludedWords
+            )
+        case .latin:
+            return TransliterationEngine(
+                lexicon: Dictionaries.bundled(),
+                userLexicon: userLexicon,
+                map: latinMap,
+                excludedWords: excludedWords
+            )
         }
     }
 

@@ -111,6 +111,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Include a globe key in the bottom row. False on Face ID devices,
     /// where the system draws globe/mic below the keyboard.
+    /// Which letter layer to draw. Changing it rebuilds the keys.
+    public var inputMode: InputMode = .cyrillic {
+        didSet {
+            guard inputMode != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+        }
+    }
+
     public var showsGlobeKey = true {
         didSet {
             guard showsGlobeKey != oldValue, let layer = currentLayer else { return }
@@ -182,9 +190,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // there, so the bar goes. The field's few useful characters take its
         // place, or with none, the pad's keys take its height.
         suggestionBar.isHidden = layer == .numpad
-        let layout = MongolianLayout.layout(
-            for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols
-        )
+        let layout = switch inputMode {
+        case .cyrillic:
+            MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+        case .latin:
+            LatinLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+        }
         hasSymbolStrip = layout.hasSymbolStrip
         stripSeparators.forEach { $0.removeFromSuperview() }
         stripSeparators = hasSymbolStrip
@@ -199,6 +210,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
                 let view = KeyView(key: key)
+                view.lettersTitle = inputMode == .latin ? "ABC" : "АБВ"
                 view.showsPopup = popups
                 // The pad paints its digits like letters, the way the system
                 // pad does; the other non-letter layers go all special gray.
