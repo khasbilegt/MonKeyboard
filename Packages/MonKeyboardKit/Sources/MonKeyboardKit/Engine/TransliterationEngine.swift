@@ -162,10 +162,12 @@ public struct TransliterationEngine: SuggestionEngine {
         // Cyrillic engine (бaярлала → баярлалаа, багшын → багшийн), and kept
         // as the last-resort reading of an unknown word.
         let rendered = map.render(typed)
-        // A canonically spelled dictionary word is what the user meant, the
-        // way a known word never autocorrects in Cyrillic mode: no repairs.
-        let cleanReading = readings.contains { $0.cost == 0 && lexicon.contains($0.cyrillic) }
-        if typed.count >= 3, !cleanReading {
+        // A dictionary word that reads exactly is what the user meant, the
+        // way a known word never autocorrects in Cyrillic mode: no repairs
+        // (which are also the slow path — a correction scan of a long
+        // unknown word runs to a few hundred ms).
+        let anyExact = scored.contains(where: \.exact)
+        if typed.count >= 3, !anyExact {
             for candidate in cyrillic.suggestions(forCurrentWord: rendered, context: context)
             where !candidate.isLiteral {
                 let frequency = lexicon.frequency(of: candidate.text.lowercased())
@@ -174,10 +176,18 @@ public struct TransliterationEngine: SuggestionEngine {
                     frequency: frequency, exact: false)
             }
         }
-        let renderedKnown = lexicon.contains(rendered) || userLexicon?.contains(rendered) == true
+        // A single Cyrillic letter is always a valid thing to type (л, ч, the
+        // particles the dictionary's two-letter minimum leaves out), so it
+        // reads as a whole word and converts.
+        let singleLetter = rendered.count == 1
+        let renderedKnown = singleLetter || lexicon.contains(rendered)
+            || userLexicon?.contains(rendered) == true
             || CaseGrammar.validates(rendered, lexicon: lexicon)
         add(rendered, cost: renderedKnown ? 0.1 : renderCost,
-            frequency: renderedKnown ? (lexicon.frequency(of: rendered) ?? 500) : 1,
+            // A lone letter outranks completions of itself (ч over чухал):
+            // the user typed one letter and stopped.
+            frequency: singleLetter ? 2_000_000
+                : renderedKnown ? (lexicon.frequency(of: rendered) ?? 500) : 1,
             exact: renderedKnown)
 
         // Whole-word readings lead: the user typed a word, and a dictionary

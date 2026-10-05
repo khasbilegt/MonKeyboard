@@ -26,7 +26,8 @@ import Testing
     }
 
     @Test func readingsCoverVowelAmbiguity() {
-        let readings = map.readings(of: "uildver") { _ in true }
+        // Silent letters aside (they multiply the lattice without a dictionary).
+        let readings = map.readings(of: "uildver") { !$0.contains("ь") && !$0.contains("ъ") }
         let words = Set(readings.map(\.cyrillic))
         #expect(words.contains("үйлдвэр"))
         #expect(words.contains("уилдвер"))
@@ -51,6 +52,18 @@ import Testing
         let words = Set(readings.map(\.cyrillic))
         #expect(words.contains("аш"))
         #expect(words.contains("асх"))
+    }
+
+    @Test func silentLettersMayBeInserted() {
+        // Chat-Latin leaves ъ out: "bolyo" must still reach болъё.
+        let readings = map.readings(of: "bolyo") { _ in true }
+        let hard = readings.first { $0.cyrillic == "болъё" }
+        #expect(hard != nil)
+        #expect((hard?.cost ?? 0) >= TransliterationMap.silentLetterCost)
+        // but never first, never doubled
+        #expect(!readings.contains { $0.cyrillic.hasPrefix("ъ") || $0.cyrillic.contains("ъъ") || $0.cyrillic.contains("ъь") })
+        // and the deterministic rendering never invents one
+        #expect(map.render("bolyo") == "болё")
     }
 
     @Test func userSpellingsRoundTripThroughDefaults() {

@@ -21,6 +21,11 @@ public struct TransliterationMap: Equatable, Sendable {
 
     /// Latin spelling → Cyrillic letters that use it, in render priority.
     private var reverse: [String: [(letter: String, canonical: Bool)]] = [:]
+    /// Letters chat-Latin simply leaves out (ъ, ь): the lattice may insert
+    /// one anywhere the dictionary can continue, at `silentLetterCost`.
+    private var silentLetters: [String] = []
+    /// The spelling that marks a letter as omittable in the table.
+    public static let silentMark = "-"
     /// Longest Latin spelling in the table, bounding the lattice lookahead.
     private var longestSpelling = 1
 
@@ -63,9 +68,9 @@ public struct TransliterationMap: Equatable, Sendable {
         "ч": ["ch"],
         "ш": ["sh"],
         "щ": ["sch", "shch"],
-        "ъ": ["\""],
+        "ъ": ["-", "i", "\""],
         "ы": ["ii", "y", "i"],
-        "ь": ["i", "'"],
+        "ь": ["i", "-", "'"],
         "э": ["e"],
         "ю": ["yu", "iu"],
         "я": ["ya", "ia"],
@@ -74,16 +79,19 @@ public struct TransliterationMap: Equatable, Sendable {
     private mutating func rebuildReverse() {
         var table: [String: [(letter: String, canonical: Bool)]] = [:]
         var longest = 1
+        silentLetters = Self.renderPriority.filter { spellings[$0]?.contains(Self.silentMark) == true }
         for letter in Self.renderPriority {
             guard let list = spellings[letter] else { continue }
-            for (index, spelling) in list.enumerated() where !spelling.isEmpty {
+            for (index, spelling) in list.enumerated()
+            where !spelling.isEmpty && spelling != Self.silentMark {
                 table[spelling, default: []].append((letter, index == 0))
                 longest = max(longest, spelling.count)
             }
         }
         // Letters outside the priority list (none today) go last.
         for (letter, list) in spellings where !Self.renderPriority.contains(letter) {
-            for (index, spelling) in list.enumerated() where !spelling.isEmpty {
+            for (index, spelling) in list.enumerated()
+            where !spelling.isEmpty && spelling != Self.silentMark {
                 table[spelling, default: []].append((letter, index == 0))
                 longest = max(longest, spelling.count)
             }
@@ -141,6 +149,8 @@ public struct TransliterationMap: Equatable, Sendable {
     /// Extra cost of reading a Latin spelling as a letter it spells only
     /// non-canonically (ө as "o", й as "y").
     static let alternativeSpellingCost = 0.25
+    /// Cost of inserting a letter the Latin left out (болъё typed "bolyo").
+    static let silentLetterCost = 0.4
     /// Visiting bound: pathological input (long strings of "i"/"u") must
     /// not stall the keyboard.
     static let maxVisits = 4000
@@ -158,9 +168,19 @@ public struct TransliterationMap: Equatable, Sendable {
         var results: [Reading] = []
         var visits = 0
 
-        func walk(_ index: Int, _ prefix: String, _ cost: Double) {
+        func walk(_ index: Int, _ prefix: String, _ cost: Double, afterSilent: Bool = false) {
             visits += 1
             guard visits <= Self.maxVisits else { return }
+            // A silent letter may slip in between any two spelled ones (and
+            // at the end), never two in a row and never first.
+            if index > 0, !afterSilent {
+                for letter in silentLetters {
+                    let next = prefix + letter
+                    if accept(next) {
+                        walk(index, next, cost + Self.silentLetterCost, afterSilent: true)
+                    }
+                }
+            }
             if index == chars.count {
                 results.append(Reading(cyrillic: prefix, cost: cost))
                 return
