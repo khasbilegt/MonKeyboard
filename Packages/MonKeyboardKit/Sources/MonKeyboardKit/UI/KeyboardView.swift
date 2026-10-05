@@ -1266,19 +1266,20 @@ final class InputModePickerView: UIView {
         didSet { restyle() }
     }
 
+    /// The layout names, small, under the codes.
     private let labels: [UILabel] = InputMode.allCases.map { mode in
         let label = UILabel()
         label.text = mode.displayName
-        label.font = .systemFont(ofSize: 24, weight: .semibold)
+        label.font = .systemFont(ofSize: 15, weight: .medium)
         label.textAlignment = .center
         return label
     }
-    /// MN / EN tags above the names.
+    /// MN / EN — the mark people recognise without reading.
     private let codes: [UILabel] = InputMode.allCases.map { mode in
         let label = UILabel()
         label.attributedText = NSAttributedString(string: mode.shortCode, attributes: [
-            .font: UIFont.systemFont(ofSize: 11, weight: .bold),
-            .kern: 1.5,
+            .font: UIFont.systemFont(ofSize: 44, weight: .bold),
+            .kern: 2,
         ])
         label.textAlignment = .center
         return label
@@ -1314,8 +1315,8 @@ final class InputModePickerView: UIView {
         let slotWidth = bounds.width / count
         let centerY = bounds.midY
         for (index, label) in labels.enumerated() {
-            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 22, width: slotWidth, height: 60)
-            codes[index].frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 46, width: slotWidth, height: 16)
+            codes[index].frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 40, width: slotWidth, height: 52)
+            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY + 12, width: slotWidth, height: 20)
         }
         layoutPill()
     }
@@ -1323,10 +1324,11 @@ final class InputModePickerView: UIView {
     private func layoutPill() {
         guard let index = InputMode.allCases.firstIndex(of: selected) else { return }
         let label = labels[index]
-        let width = max(label.intrinsicContentSize.width + 56, 140)
-        // Tall enough to hold the tag and the name together.
-        pill.frame = CGRect(x: label.frame.midX - width / 2, y: codes[index].frame.minY - 12, width: width, height: label.frame.maxY - codes[index].frame.minY + 20)
-        pill.layer.cornerRadius = 24
+        let width = max(codes[index].intrinsicContentSize.width, label.intrinsicContentSize.width) + 64
+        // Wraps the code and the name together.
+        pill.frame = CGRect(x: label.frame.midX - width / 2, y: codes[index].frame.minY - 8,
+                            width: width, height: label.frame.maxY - codes[index].frame.minY + 18)
+        pill.layer.cornerRadius = 26
     }
 
     private func restyle() {
@@ -1334,8 +1336,8 @@ final class InputModePickerView: UIView {
         pill.backgroundColor = dark ? UIColor(white: 1, alpha: 0.24) : .white
         for (index, label) in labels.enumerated() {
             let isSelected = InputMode.allCases[index] == selected
-            label.textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 1 : 0.45)
-            codes[index].textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 0.7 : 0.35)
+            codes[index].textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 1 : 0.4)
+            label.textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 0.75 : 0.35)
         }
     }
 }
