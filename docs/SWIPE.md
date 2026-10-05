@@ -349,6 +349,17 @@ replays with it, sessions in recording order:
 | 130 eyes-free (396) | 64.6% | 77.5% |
 | All 80 sessions in order (1,454) | 76.7% | 80.5% |
 
+**Live on 0.1.1 (131), 2026-10-06**, 20 sessions / 399 strokes, eyes-free
+(assumed; tagged in `conditions.tsv`): **75.4%** after revisions (71.7% as
+first written; 24 revisions, 17 fixed, 2 broken), against 64.6% eyes-free on
+130. Replaying with the recorded offsets gives 74.9%, so bench and phone
+agree. This round's raw drift was only 0.19 key heights (130: 0.39), and the
+learned offset sat at about 0.2 — a fixed 0.2 scores the same 75.4%, 0.3 or
+0.4 worse — so the learner tracked the habit rather than undershooting. What
+remains is scatter, not bias: 18% of stroke ends still land more than a key
+from the intended key, and 55 of the 98 misses never reach the decoder's 8
+candidates.
+
 ## Phase 4 — Decision gate: neural or not
 
 Run **the ablation nobody has published**: our SHARK2 + trigram rerank versus a
