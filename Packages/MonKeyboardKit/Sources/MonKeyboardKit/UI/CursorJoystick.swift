@@ -12,8 +12,8 @@ import CoreGraphics
 /// - a dead zone around the anchor where the caret rests,
 /// - an immediate first step on leaving it (arrow-key style), so a nudge out
 ///   and back is exactly ±1,
-/// - a cubic speed curve: slow and stoppable through the first third of the
-///   reach, steep only near the edge.
+/// - a quadratic speed curve: stoppable near the anchor, steep toward the
+///   edge.
 ///
 /// Full speed is reached at each edge of the keyboard, so each side's ramp
 /// spans the room that side actually has.
@@ -21,11 +21,12 @@ public struct CursorJoystick {
     /// Half-width of the rest zone around the anchor, in points.
     public var deadZone: CGFloat = 10
     /// Characters per second just outside the dead zone.
-    public var minSpeed: CGFloat = 2
+    public var minSpeed: CGFloat = 4
     /// Characters per second with the finger at the edge.
-    public var maxSpeed: CGFloat = 40
-    /// Shape of the ramp between them; 3 puts a third of the reach at ~3.4/s.
-    public var exponent: CGFloat = 3
+    public var maxSpeed: CGFloat = 80
+    /// Shape of the ramp between them; 2 puts a third of the reach at ~12/s
+    /// and halfway at 23/s. (Build 123's 2→40/s cubic felt far too slow.)
+    public var exponent: CGFloat = 2
 
     public let anchor: CGFloat
     private let width: CGFloat

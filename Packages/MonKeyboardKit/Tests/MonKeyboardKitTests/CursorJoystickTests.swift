@@ -50,7 +50,7 @@ import Testing
     @Test func speedRampsSlowNearAnchorFullAtEachEdge() {
         let stick = centred()
         let third = stick.speed(at: 210 + 190.0 / 3)
-        #expect(third > 3 && third < 4, "a third of the reach: \(third)/s")
+        #expect(third > 11 && third < 14, "a third of the reach: \(third)/s")
         #expect(stick.speed(at: 400) == stick.maxSpeed)
         #expect(stick.speed(at: 0) == stick.maxSpeed)
         #expect(stick.speed(at: 500) == stick.maxSpeed, "past the edge clamps")
@@ -75,10 +75,10 @@ import Testing
     @Test func holdingAtTheEdgeRunsAtFullSpeed() {
         var stick = centred()
         let moved = hold(&stick, at: 400, for: 1)
-        #expect(moved >= 40 && moved <= 41, "1 s at the edge: \(moved)")
+        #expect(moved >= 80 && moved <= 81, "1 s at the edge: \(moved)")
         var left = centred()
         let back = hold(&left, at: 0, for: 1)
-        #expect(back <= -40 && back >= -41)
+        #expect(back <= -80 && back >= -81)
     }
 
     @Test func anchorHardAgainstAnEdgeStillWorks() {

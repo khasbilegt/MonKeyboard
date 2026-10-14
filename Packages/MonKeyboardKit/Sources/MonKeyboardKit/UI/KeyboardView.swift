@@ -376,7 +376,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Live while the space bar is held in cursor mode; see `CursorJoystick`.
     private var cursorStick: CursorJoystick?
-    /// Where the hold began, for the indicator's dot (y is the finger's).
+    /// Where the indicator's dot sits: the hold's x, but raised halfway up
+    /// the blanked keys — at the finger's own height the thumb covered it.
     private var cursorAnchorPoint = CGPoint.zero
     private var cursorLink: CADisplayLink?
     private var cursorLastTick: CFTimeInterval = 0
@@ -390,10 +391,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private func beginCursorMode(at point: CGPoint) {
         cursorStick = CursorJoystick(anchor: point.x, width: bounds.width)
-        cursorAnchorPoint = point
+        let topRow = keyViews.first?.first?.frame.midY ?? bounds.midY
+        cursorAnchorPoint = CGPoint(x: point.x, y: (topRow + point.y) / 2)
         cursorIndicator.frame = bounds
         addSubview(cursorIndicator)
-        cursorIndicator.show(anchor: point, fingerX: point.x, level: 0)
+        cursorIndicator.show(anchor: cursorAnchorPoint, fingerX: point.x, level: 0)
         cursorTicks.prepare()
         cursorLastTick = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(cursorTick))
