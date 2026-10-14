@@ -35,7 +35,7 @@ public enum MongolianLayout {
         var rows: [[Key]] = [
             ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { Key(.input($0)) },
             ["-", "/", ":", ";", "(", ")"].map { Key(.input($0)) }
-                + [Key(.input("$"), alternates: ["₮", "€", "£", "¥"])]
+                + [Key(.input("₮"), alternates: ["$", "€", "£", "¥"])]
                 + ["&", "@", "\""].map { Key(.input($0)) },
         ]
         rows.append(punctuationRow(switchTo: .symbols))

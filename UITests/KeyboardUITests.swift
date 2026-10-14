@@ -35,13 +35,13 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertEqual(output.label, "Сайн уу")
         attach(app, name: "2-typed-sain-uu")
 
-        // Number layer: $ visible, ₮ behind long-press (like the system).
+        // Number layer: ₮ visible, $ behind long-press.
         key(in: app, "123").tap()
-        let dollar = key(in: app, "$")
-        XCTAssertTrue(dollar.waitForExistence(timeout: 3), "number layer missing $")
+        let tugrik = key(in: app, "₮")
+        XCTAssertTrue(tugrik.waitForExistence(timeout: 3), "number layer missing ₮")
         attach(app, name: "3-number-layer")
-        dollar.press(forDuration: 0.7)
-        XCTAssertEqual(output.label, "Сайн уу₮", "long-press $ should type ₮")
+        tugrik.press(forDuration: 0.7)
+        XCTAssertEqual(output.label, "Сайн уу$", "long-press ₮ should type $")
         key(in: app, "delete").tap()
         key(in: app, "АБВ").tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters layer did not return")
@@ -191,7 +191,7 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "123").press(forDuration: 0.9)
 
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing 5")
-        XCTAssertFalse(key(in: app, "$").exists, "holding 123 opened the number layer, not the pad")
+        XCTAssertFalse(key(in: app, "₮").exists, "holding 123 opened the number layer, not the pad")
         XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
         XCTAssertEqual(output.label, before, "the hold itself must type nothing")
         XCTAssertFalse(suggestion.exists, "the suggestion bar should hide on the pad")
