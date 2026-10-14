@@ -372,61 +372,77 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// `endAllTouches`.
     private var momentaryTouch: UITouch?
 
-    // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
+    // MARK: Space-bar cursor mode (joystick: offset sets speed)
 
-    /// Finger travel → characters: 1:1 when slow, amplified when quick.
-    private var cursorAcceleration = CursorAcceleration()
-    /// Within this fraction of the keyboard's width from either edge the
-    /// drag becomes a seeker: the cursor keeps stepping in that direction
-    /// until the finger pulls back — how long text is crossed without
-    /// re-dragging. A fraction (not a fixed point count) so the zone scales
-    /// with keyboard width — iPad and landscape included.
-    private static let cursorSeekFraction: CGFloat = 0.20
-    /// Seek speed ramps continuously the longer the finger is held past the
-    /// threshold, rather than jumping between fixed tiers: starts at
-    /// `cursorSeekBaseSpeed` chars/tick and gains `cursorSeekAcceleration`
-    /// chars/tick for every second held, up to `cursorSeekMaxSpeed`.
-    private static let cursorSeekBaseSpeed: CGFloat = 3
-    private static let cursorSeekAcceleration: CGFloat = 3
-    private static let cursorSeekMaxSpeed: CGFloat = 18
-    /// Last seen point and its time, plus the fractional step remainder
-    /// (movement between emitted steps must accumulate or slow drags lose
-    /// sub-step motion).
-    private var cursorLast = CGPoint.zero
-    private var cursorLastTime: TimeInterval = 0
-    private var cursorCharRemainder: CGFloat = 0
-    private var cursorSeekTimer: Timer?
-    private var cursorSeekDirection = 0
+    /// Live while the space bar is held in cursor mode; see `CursorJoystick`.
+    private var cursorStick: CursorJoystick?
+    /// Where the hold began, for the indicator's dot (y is the finger's).
+    private var cursorAnchorPoint = CGPoint.zero
+    private var cursorLink: CADisplayLink?
+    private var cursorLastTick: CFTimeInterval = 0
+    private var cursorLastHaptic: CFTimeInterval = 0
+    private let cursorIndicator = CursorJoystickIndicator()
+    /// Step ticks while the caret moves, throttled so a fast run is felt as
+    /// pace rather than a buzz. Separate from the key-press generator so the
+    /// two don't share a prepare cycle.
+    private let cursorTicks = UISelectionFeedbackGenerator()
+    private static let cursorTickInterval: CFTimeInterval = 1.0 / 12
 
-    /// ±1 inside an edge seek zone, nil in the middle of the keyboard.
-    private func cursorSeekDirection(at point: CGPoint) -> Int? {
-        let zone = bounds.width * Self.cursorSeekFraction
-        if point.x <= zone { return -1 }
-        if point.x >= bounds.width - zone { return 1 }
-        return nil
+    private func beginCursorMode(at point: CGPoint) {
+        cursorStick = CursorJoystick(anchor: point.x, width: bounds.width)
+        cursorAnchorPoint = point
+        cursorIndicator.frame = bounds
+        addSubview(cursorIndicator)
+        cursorIndicator.show(anchor: point, fingerX: point.x, level: 0)
+        cursorTicks.prepare()
+        cursorLastTick = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(cursorTick))
+        link.add(to: .main, forMode: .common)
+        cursorLink = link
     }
 
-    private func startCursorSeek(_ direction: Int) {
-        guard cursorSeekDirection != direction else { return }
-        stopCursorSeek()
-        cursorSeekDirection = direction
-        onCursorMove?(direction) // first step lands with the finger
-        let engagedAt = CACurrentMediaTime()
-        cursorSeekTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let held = CACurrentMediaTime() - engagedAt
-            let speed = min(
-                Self.cursorSeekBaseSpeed + Self.cursorSeekAcceleration * CGFloat(held),
-                Self.cursorSeekMaxSpeed
-            )
-            self.onCursorMove?(direction * Int(speed.rounded()))
+    private func moveCursorFinger(to point: CGPoint) {
+        guard var stick = cursorStick else { return }
+        let change = stick.moveFinger(to: point.x)
+        cursorStick = stick
+        cursorIndicator.show(anchor: cursorAnchorPoint, fingerX: point.x, level: stick.level(at: point.x))
+        if change.steps != 0 {
+            onCursorMove?(change.steps)
+            cursorHaptic(force: true)
+        }
+        if change.stopped, playsHaptics {
+            // Back at the centre: a firmer click than the step ticks.
+            haptics.impactOccurred(intensity: 0.6)
+            haptics.prepare()
         }
     }
 
-    private func stopCursorSeek() {
-        cursorSeekTimer?.invalidate()
-        cursorSeekTimer = nil
-        cursorSeekDirection = 0
+    @objc private func cursorTick() {
+        let now = CACurrentMediaTime()
+        defer { cursorLastTick = now }
+        guard var stick = cursorStick else { return }
+        let steps = stick.advance(by: CGFloat(now - cursorLastTick))
+        cursorStick = stick
+        guard steps != 0 else { return }
+        onCursorMove?(steps)
+        cursorHaptic(force: false)
+    }
+
+    /// One step haptic, at most every `cursorTickInterval` unless forced.
+    private func cursorHaptic(force: Bool) {
+        guard playsHaptics else { return }
+        let now = CACurrentMediaTime()
+        guard force || now - cursorLastHaptic >= Self.cursorTickInterval else { return }
+        cursorLastHaptic = now
+        cursorTicks.selectionChanged()
+        cursorTicks.prepare()
+    }
+
+    private func endCursorMode() {
+        cursorLink?.invalidate()
+        cursorLink = nil
+        cursorStick = nil
+        cursorIndicator.removeFromSuperview()
     }
 
     // MARK: Swipe (gesture) typing
@@ -575,10 +591,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     guard let self, let state else { return }
                     state.inCursorMode = true
                     state.view?.setPressed(false)
-                    self.cursorLast = touch.location(in: self)
-                    self.cursorLastTime = touch.timestamp
-                    self.cursorCharRemainder = 0
-                    self.cursorAcceleration.reset()
+                    self.beginCursorMode(at: touch.location(in: self))
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -655,23 +668,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let point = touch.location(in: self)
 
             if state.inCursorMode {
-                let delta = point.x - cursorLast.x
-                let interval = touch.timestamp - cursorLastTime
-                cursorLast = point
-                cursorLastTime = touch.timestamp
-                if let direction = cursorSeekDirection(at: point) {
-                    startCursorSeek(direction)
-                } else {
-                    stopCursorSeek()
-                    cursorCharRemainder += cursorAcceleration.characters(
-                        forTravel: delta, over: interval
-                    )
-                    let chars = Int(cursorCharRemainder.rounded(.towardZero))
-                    if chars != 0 {
-                        cursorCharRemainder -= CGFloat(chars)
-                        onCursorMove?(chars)
-                    }
-                }
+                moveCursorFinger(to: point)
                 continue
             }
             // Long-press alternate locks onto its key.
@@ -735,7 +732,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 stopBackspaceRepeat()
             }
             if state.inCursorMode {
-                stopCursorSeek()
+                endCursorMode()
                 setCursorMode(false)
             }
             // An armed swipe resolves as a word and types no key.
@@ -805,7 +802,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 stopBackspaceRepeat()
             }
             if state.inCursorMode {
-                stopCursorSeek()
+                endCursorMode()
                 setCursorMode(false)
                 continue
             }
@@ -870,7 +867,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         activeTouches.removeAll()
         if let carried { activeTouches[carried.touch] = carried.state }
         stopBackspaceRepeat()
-        stopCursorSeek()
+        endCursorMode()
     }
 
     private func press(_ view: KeyView) {

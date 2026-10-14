@@ -386,6 +386,47 @@ final class KeyboardUITests: XCTestCase {
     }
 
     /// KeyViews are UIControls; match by label regardless of element type.
+    /// Space-bar cursor mode is a joystick: holding the finger off to one
+    /// side keeps the caret running that way until the finger lifts, faster
+    /// toward the edge — no dragging back and forth to cross a word.
+    @MainActor
+    func testSpaceBarJoystickRunsTheCaretToEitherEnd() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "keyboard not rendered")
+
+        for letter in ["с", "а", "й", "н"] { key(in: app, letter).tap() }
+        key(in: app, "зай").tap()
+        for letter in ["у", "у"] { key(in: app, letter).tap() }
+        XCTAssertEqual(output.label, "Сайн уу")
+
+        let space = key(in: app, "зай")
+        let y = space.frame.midY
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let width = app.frame.width
+
+        // Hold, slide to the left edge, and stay there: the caret runs home.
+        space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.7,
+                   thenDragTo: origin.withOffset(CGVector(dx: 2, dy: y)),
+                   withVelocity: .fast,
+                   thenHoldForDuration: 1.0)
+        key(in: app, "б").tap()
+        XCTAssertEqual(output.label.lowercased(), "бсайн уу", "caret did not reach the start")
+        // And to the right edge: the caret runs to the end.
+        space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.7,
+                   thenDragTo: origin.withOffset(CGVector(dx: width - 2, dy: y)),
+                   withVelocity: .fast,
+                   thenHoldForDuration: 1.0)
+        key(in: app, "ы").tap()
+        XCTAssertEqual(output.label.lowercased(), "бсайн ууы", "caret did not reach the end")
+        attach(app, name: "17-cursor-joystick")
+    }
+
     private func key(in app: XCUIApplication, _ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", label)

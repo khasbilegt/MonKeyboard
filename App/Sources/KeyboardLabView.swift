@@ -93,6 +93,28 @@ struct KeyboardLabView: View {
             }
         }
         .onAppear { model.reloadSharedData() }
+        .background(ContentSwipeBackDisabled())
+    }
+}
+
+/// The Lab sits in a navigation stack, whose swipe-back-from-anywhere pan
+/// (iOS 26) claims any rightward drag and cancels the keyboard's touch — so
+/// space-bar cursor mode and swipe typing could only ever go left here. The
+/// real keyboard has no navigation stack around it. Edge swipe-back stays.
+private struct ContentSwipeBackDisabled: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
+        }
     }
 }
 
