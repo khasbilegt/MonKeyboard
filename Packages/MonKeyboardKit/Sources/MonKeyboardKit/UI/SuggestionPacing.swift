@@ -14,8 +14,9 @@ struct SuggestionPacing {
 
     /// The caret runs over word after word: wait until it rests.
     static let cursor = SuggestionPacing(settle: 0.3, maxWait: nil)
-    /// The swipe preview should stay live, but at a readable pace.
-    static let swipe = SuggestionPacing(settle: 0.15, maxWait: 0.35)
+    /// The swipe preview stays live, just not 25 changes a second. (0.15 s
+    /// settle / 0.35 s cap, build 126, felt sluggish.)
+    static let swipe = SuggestionPacing(settle: 0.06, maxWait: 0.15)
 
     /// When the oldest list still waiting arrived.
     private var waitingSince: TimeInterval?

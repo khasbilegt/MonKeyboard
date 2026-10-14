@@ -32,12 +32,14 @@ import Testing
 
     @Test func swipePreviewStaysLiveAtAReadablePace() {
         // Previews arrive every 40 ms (25/s) for 1.5 s of travel.
-        let shown = shows(.swipe, every: 0.04, for: 1.5)
-        // While previews keep coming, one change per ~0.35 s — live, not 25/s.
+        let pacing = SuggestionPacing.swipe
+        let cap = try! #require(pacing.maxWait)
+        let shown = shows(pacing, every: 0.04, for: 1.5)
+        // While previews keep coming, one change per cap — live, not 25/s.
         let during = shown.filter { $0 < 1.5 }
-        #expect(during.count == 4, "\(shown)")
+        #expect(during.count >= Int(1.5 / (cap + 0.04)) && during.count <= Int(1.5 / cap), "\(shown)")
         for (a, b) in zip(during, during.dropFirst()) {
-            #expect(b - a >= 0.34, "changes \(b - a) s apart")
+            #expect(b - a >= cap - 0.01, "changes \(b - a) s apart")
         }
         // Once they stop, the last one lands after the settle wait.
         #expect(shown.last.map { $0 > 1.5 } == true)
@@ -45,11 +47,11 @@ import Testing
 
     @Test func aPauseShowsAfterTheSettleWait() {
         var pacing = SuggestionPacing.swipe
-        #expect(pacing.delay(forListArrivingAt: 0) == 0.15)
+        #expect(pacing.delay(forListArrivingAt: 0) == pacing.settle)
     }
 
     @Test func maxWaitCountsFromTheOldestWaitingList() {
-        var pacing = SuggestionPacing.swipe
+        var pacing = SuggestionPacing(settle: 0.15, maxWait: 0.35)
         _ = pacing.delay(forListArrivingAt: 0)
         #expect(abs(pacing.delay(forListArrivingAt: 0.3) - 0.05) < 1e-9)
         #expect(pacing.delay(forListArrivingAt: 0.5) == 0)

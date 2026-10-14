@@ -190,7 +190,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var deferredSuggestions: [Suggestion]?
     private var suggestionSettleTimer: Timer?
     private var fadeSuggestionsUntil: CFTimeInterval = 0
-    private static let suggestionFade: TimeInterval = 0.2
+    /// Quick enough to read as a change, not a dissolve (0.2 s was dreamy).
+    private static let suggestionFade: TimeInterval = 0.1
 
     private func beginSuggestionPacing(_ pacing: SuggestionPacing) {
         suggestionPacing = pacing
@@ -209,7 +210,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             suggestionSettleTimer = nil
             deferredSuggestions = nil
         }
-        fadeSuggestionsUntil = CACurrentMediaTime() + 0.5
+        fadeSuggestionsUntil = CACurrentMediaTime() + 0.3
     }
 
     private func flushDeferredSuggestions() {
