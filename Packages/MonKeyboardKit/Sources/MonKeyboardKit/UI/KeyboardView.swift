@@ -168,7 +168,38 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Refresh the suggestion bar with an asynchronously computed list.
     public func showSuggestions(_ suggestions: [Suggestion]) {
+        // While the space bar steers the caret, every step lands on a new
+        // word and the bar would flicker through all of them. Hold the latest
+        // list until the caret has rested, then fade it in.
+        if cursorStick != nil {
+            deferredSuggestions = suggestions
+            suggestionSettleTimer?.invalidate()
+            suggestionSettleTimer = Timer.scheduledTimer(
+                withTimeInterval: Self.suggestionSettleDelay, repeats: false
+            ) { [weak self] _ in
+                self?.flushDeferredSuggestions()
+            }
+            return
+        }
         suggestionBar.show(suggestions)
+    }
+
+    /// How long the caret must rest in cursor mode before the bar catches up.
+    private static let suggestionSettleDelay: TimeInterval = 0.3
+    private var deferredSuggestions: [Suggestion]?
+    private var suggestionSettleTimer: Timer?
+
+    private func flushDeferredSuggestions() {
+        suggestionSettleTimer?.invalidate()
+        suggestionSettleTimer = nil
+        guard let list = deferredSuggestions else { return }
+        deferredSuggestions = nil
+        UIView.transition(
+            with: suggestionBar, duration: 0.2,
+            options: [.transitionCrossDissolve, .allowUserInteraction]
+        ) {
+            self.suggestionBar.show(list)
+        }
     }
 
     private func rebuildKeys(for layer: Layer) {
@@ -376,8 +407,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Live while the space bar is held in cursor mode; see `CursorJoystick`.
     private var cursorStick: CursorJoystick?
-    /// Where the indicator's dot sits: the hold's x, but raised halfway up
-    /// the blanked keys — at the finger's own height the thumb covered it.
+    /// Where the indicator's dot sits: the hold's x, centred on the space
+    /// bar's height. (Halfway up the keys, build 124, drew too much
+    /// attention.)
     private var cursorAnchorPoint = CGPoint.zero
     private var cursorLink: CADisplayLink?
     private var cursorLastTick: CFTimeInterval = 0
@@ -391,8 +423,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private func beginCursorMode(at point: CGPoint) {
         cursorStick = CursorJoystick(anchor: point.x, width: bounds.width)
-        let topRow = keyViews.first?.first?.frame.midY ?? bounds.midY
-        cursorAnchorPoint = CGPoint(x: point.x, y: (topRow + point.y) / 2)
+        let spaceBar = keyViews.joined().first { $0.key.action == .space }
+        cursorAnchorPoint = CGPoint(x: point.x, y: spaceBar?.frame.midY ?? point.y)
         cursorIndicator.frame = bounds
         addSubview(cursorIndicator)
         cursorIndicator.show(anchor: cursorAnchorPoint, fingerX: point.x, level: 0)
@@ -445,6 +477,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         cursorLink = nil
         cursorStick = nil
         cursorIndicator.removeFromSuperview()
+        flushDeferredSuggestions()
     }
 
     // MARK: Swipe (gesture) typing

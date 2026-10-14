@@ -1,11 +1,11 @@
 #if canImport(UIKit)
 import UIKit
 
-/// What cursor mode draws over the blanked keys: a dot above where the hold
+/// What cursor mode draws on the blanked space bar: a dot where the hold
 /// began (the joystick's centre, which glass can't let the finger feel) and
-/// a bar from it to above the finger that firms up as the speed rises. Drawn
-/// in blue and well above the thumb — at the finger's height in grey it went
-/// unnoticed (build 123).
+/// a bar from it to the finger that firms up as the speed rises. Blue, so it
+/// reads beside the thumb (grey went unnoticed in build 123), and on the
+/// space bar's own line (halfway up the keys drew too much attention in 124).
 ///
 /// Never takes touches and sits above the veil, like the swipe trail.
 final class CursorJoystickIndicator: UIView {
