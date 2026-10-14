@@ -168,34 +168,67 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Refresh the suggestion bar with an asynchronously computed list.
     public func showSuggestions(_ suggestions: [Suggestion]) {
-        // While the space bar steers the caret, every step lands on a new
-        // word and the bar would flicker through all of them. Hold the latest
-        // list until the caret has rested, then fade it in.
-        if cursorStick != nil {
+        // A gesture steering the bar paces it; see `SuggestionPacing`.
+        if var pacing = suggestionPacing {
             deferredSuggestions = suggestions
+            let delay = pacing.delay(forListArrivingAt: CACurrentMediaTime())
+            suggestionPacing = pacing
             suggestionSettleTimer?.invalidate()
             suggestionSettleTimer = Timer.scheduledTimer(
-                withTimeInterval: Self.suggestionSettleDelay, repeats: false
+                withTimeInterval: delay, repeats: false
             ) { [weak self] _ in
                 self?.flushDeferredSuggestions()
             }
             return
         }
-        suggestionBar.show(suggestions)
+        // Whatever the gesture ended on lands shortly after it; let that
+        // change fade too rather than snap.
+        showOnBar(suggestions, fade: CACurrentMediaTime() < fadeSuggestionsUntil)
     }
 
-    /// How long the caret must rest in cursor mode before the bar catches up.
-    private static let suggestionSettleDelay: TimeInterval = 0.3
+    private var suggestionPacing: SuggestionPacing?
     private var deferredSuggestions: [Suggestion]?
     private var suggestionSettleTimer: Timer?
+    private var fadeSuggestionsUntil: CFTimeInterval = 0
+    private static let suggestionFade: TimeInterval = 0.2
+
+    private func beginSuggestionPacing(_ pacing: SuggestionPacing) {
+        suggestionPacing = pacing
+    }
+
+    /// `flush` shows the list still waiting (the caret has stopped on it);
+    /// otherwise it is dropped, because the gesture's own result supersedes
+    /// it. Either way the next list to arrive fades in.
+    private func endSuggestionPacing(flush: Bool) {
+        guard suggestionPacing != nil else { return }
+        suggestionPacing = nil
+        if flush {
+            flushDeferredSuggestions()
+        } else {
+            suggestionSettleTimer?.invalidate()
+            suggestionSettleTimer = nil
+            deferredSuggestions = nil
+        }
+        fadeSuggestionsUntil = CACurrentMediaTime() + 0.5
+    }
 
     private func flushDeferredSuggestions() {
         suggestionSettleTimer?.invalidate()
         suggestionSettleTimer = nil
+        suggestionPacing?.reset()
         guard let list = deferredSuggestions else { return }
         deferredSuggestions = nil
+        showOnBar(list, fade: true)
+    }
+
+    private func showOnBar(_ list: [Suggestion], fade: Bool) {
+        // An unchanged list is a no-op; fading it would only blink the bar.
+        guard fade, list != suggestionBar.suggestions else {
+            suggestionBar.show(list)
+            return
+        }
         UIView.transition(
-            with: suggestionBar, duration: 0.2,
+            with: suggestionBar, duration: Self.suggestionFade,
             options: [.transitionCrossDissolve, .allowUserInteraction]
         ) {
             self.suggestionBar.show(list)
@@ -423,6 +456,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private func beginCursorMode(at point: CGPoint) {
         cursorStick = CursorJoystick(anchor: point.x, width: bounds.width)
+        beginSuggestionPacing(.cursor)
         let spaceBar = keyViews.joined().first { $0.key.action == .space }
         cursorAnchorPoint = CGPoint(x: point.x, y: spaceBar?.frame.midY ?? point.y)
         cursorIndicator.frame = bounds
@@ -477,7 +511,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         cursorLink = nil
         cursorStick = nil
         cursorIndicator.removeFromSuperview()
-        flushDeferredSuggestions()
+        endSuggestionPacing(flush: true)
     }
 
     // MARK: Swipe (gesture) typing
@@ -720,6 +754,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.view?.setPressed(false)
                     if playsHaptics { haptics.impactOccurred(intensity: 0.5) }
                     onTouchDebug?("KB swipe armed")
+                    beginSuggestionPacing(.swipe)
                     // Start clean (a previous trail may still be fading) and
                     // lay down the travel that armed this one, so the trail
                     // does not appear to begin mid-stroke.
@@ -773,6 +808,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // An armed swipe resolves as a word and types no key.
             if state.inSwipeMode {
                 fadeSwipeTrail()
+                endSuggestionPacing(flush: false)
                 let committed = onGesture?(gestureStroke(state)) ?? false
                 // Confirm the word landed. Stronger than the arming tap, since
                 // this is the event that actually changed the text — and with a
@@ -846,6 +882,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // happened to stop on.
             if state.inSwipeMode {
                 fadeSwipeTrail()
+                endSuggestionPacing(flush: false)
                 onGestureAborted?()
                 continue
             }
@@ -903,6 +940,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let carried { activeTouches[carried.touch] = carried.state }
         stopBackspaceRepeat()
         endCursorMode()
+        // A swipe dropped here would otherwise leave the bar paced for good.
+        endSuggestionPacing(flush: true)
     }
 
     private func press(_ view: KeyView) {
@@ -948,7 +987,7 @@ final class SuggestionBarView: UIView {
         didSet { restyle() }
     }
 
-    private var suggestions: [Suggestion] = []
+    private(set) var suggestions: [Suggestion] = []
 
     /// Non-nil while the bar is asking "remove this word?" — the three slots
     /// are repurposed as [word] [remove] [cancel]. An in-bar prompt rather
