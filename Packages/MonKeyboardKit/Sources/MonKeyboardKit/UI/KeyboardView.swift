@@ -374,9 +374,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
 
-    /// Points of finger travel per character step, 1:1 — no amplification,
-    /// so movement always tracks the finger predictably.
-    private static let cursorCharStride: CGFloat = 9
+    /// Finger travel → characters: 1:1 when slow, amplified when quick.
+    private var cursorAcceleration = CursorAcceleration()
     /// Within this fraction of the keyboard's width from either edge the
     /// drag becomes a seeker: the cursor keeps stepping in that direction
     /// until the finger pulls back — how long text is crossed without
@@ -390,9 +389,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let cursorSeekBaseSpeed: CGFloat = 3
     private static let cursorSeekAcceleration: CGFloat = 3
     private static let cursorSeekMaxSpeed: CGFloat = 18
-    /// Last seen point plus the fractional step remainder (movement between
-    /// emitted steps must accumulate or slow drags lose sub-step motion).
+    /// Last seen point and its time, plus the fractional step remainder
+    /// (movement between emitted steps must accumulate or slow drags lose
+    /// sub-step motion).
     private var cursorLast = CGPoint.zero
+    private var cursorLastTime: TimeInterval = 0
     private var cursorCharRemainder: CGFloat = 0
     private var cursorSeekTimer: Timer?
     private var cursorSeekDirection = 0
@@ -575,7 +576,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.inCursorMode = true
                     state.view?.setPressed(false)
                     self.cursorLast = touch.location(in: self)
+                    self.cursorLastTime = touch.timestamp
                     self.cursorCharRemainder = 0
+                    self.cursorAcceleration.reset()
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -653,12 +656,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
             if state.inCursorMode {
                 let delta = point.x - cursorLast.x
+                let interval = touch.timestamp - cursorLastTime
                 cursorLast = point
+                cursorLastTime = touch.timestamp
                 if let direction = cursorSeekDirection(at: point) {
                     startCursorSeek(direction)
                 } else {
                     stopCursorSeek()
-                    cursorCharRemainder += delta / Self.cursorCharStride
+                    cursorCharRemainder += cursorAcceleration.characters(
+                        forTravel: delta, over: interval
+                    )
                     let chars = Int(cursorCharRemainder.rounded(.towardZero))
                     if chars != 0 {
                         cursorCharRemainder -= CGFloat(chars)
