@@ -28,7 +28,7 @@ gone missing more than once. A canonical copy is checked in at
 ```sh
 cd ~/Developer/MonKeyboard
 
-# 0. Full test suite first (unit + UI on a booted iOS 26 iPhone sim — see
+# 0. Full test suite first (unit + UI on a booted iPhone sim — see
 #    "Environment facts" for the current sim id): swift test in
 #    Packages/MonKeyboardKit, then xcodebuild test with CODE_SIGNING_ALLOWED=NO.
 # 1. Commit (this determines the build number).
@@ -147,8 +147,9 @@ issue is an active typing blocker). One build per batch.
   xcodebuild destination `id=00008130-000E082A343A001C`, iOS 26.5.x.
 - Simulator for tests: the dedicated `MonKeyboard-Test` device
   (`3C9F46F9-ACF6-4020-B9A1-0814F1384838`) was wiped by an Xcode/CoreSimulator
-  update — use any booted iOS 26 iPhone sim instead, e.g. `iPhone 17 Pro` =
-  `AE045A44-AF58-4570-A506-EFA67A5E3899`. If xcodebuild reports CoreSimulator
+  update — use any booted iPhone sim instead. Since Xcode 27 that is the
+  iOS 27.0 `iPhone 17` = `1031DF64-AC2D-41B0-97CA-7DB040A71687` (full UI
+  suite green there 2026-10-14). If xcodebuild reports CoreSimulator
   "out of date," run any `simctl` command once (it swaps in the current
   service), then retry.
 - Dev signing: personal team `CGTZ9XF7KN`. For TestFlight/App Store switch
