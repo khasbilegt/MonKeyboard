@@ -17,12 +17,12 @@ struct SuggestionPacing {
 
     /// The caret runs over word after word: wait until it rests.
     static let cursor = SuggestionPacing(settle: 0.3, maxWait: nil)
-    /// The swipe preview stays live, just not 25 changes a second. The cap
-    /// leaves each letter morph (0.22 s) room to finish before the next
-    /// begins — about four changes a second while the finger travels.
-    /// (0.15 s settle / 0.35 s cap, build 126, felt sluggish; 0.06 / 0.15
-    /// with crossfades cut morphs short.)
-    static let swipe = SuggestionPacing(settle: 0.1, maxWait: 0.25, minInterval: 0.22)
+    /// The swipe preview stays live, just not 25 changes a second: at most
+    /// ten. Letter morphs retarget mid-flight, so a change need not wait
+    /// for the last one to finish — the system bar changes every 33–66 ms
+    /// during a swipe. (0.15 s settle / 0.35 s cap, build 126, felt
+    /// sluggish; build 142's 0.25 s cap waited out non-interruptible morphs.)
+    static let swipe = SuggestionPacing(settle: 0.05, maxWait: 0.12, minInterval: 0.1)
 
     /// When the oldest list still waiting arrived.
     private var waitingSince: TimeInterval?

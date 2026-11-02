@@ -45,12 +45,10 @@ import Testing
         #expect(shown.last.map { $0 > 1.5 } == true)
     }
 
-    @Test func swipeChangesNeverCutAMorphShort() {
-        // MorphingLabel.duration (UIKit-only, so restated here).
-        let morph: TimeInterval = 0.22
+    @Test func swipeChangesAtMostTenASecond() {
         let shown = shows(.swipe, every: 0.04, for: 1.5)
         for (a, b) in zip(shown, shown.dropFirst()) {
-            #expect(b - a >= morph - 1e-9, "changes \(b - a) s apart")
+            #expect(b - a >= 0.1 - 1e-9, "changes \(b - a) s apart")
         }
     }
 
