@@ -531,6 +531,8 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         let point = touch.location(in: categoryBar)
         guard categoryBar.bounds.insetBy(dx: 0, dy: -6).contains(point) else { return }
         barTouchStart = point
+        scrubLastX = point.x
+        lastTickedIcon = iconIndex(at: point.x) // the icon under the finger already counts
         collectionView.setContentOffset(collectionView.contentOffset, animated: false) // stop a fling
     }
 
@@ -601,11 +603,31 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         collectionView.setContentOffset(CGPoint(x: offset, y: 0), animated: false)
         // Near the end the grid can't scroll far enough for the last section
         // to own the left edge; the finger decides the section instead.
-        if index != lastSection {
-            lastSection = index
-            tick()
-        }
+        lastSection = index
+        tickIfCrossingIconCentre(to: x)
     }
+
+    /// One tick as the finger reaches the middle of an icon, once per icon
+    /// (owner, build 144): not at the boundaries between icons, and not
+    /// again for the same icon until another one has ticked.
+    private func tickIfCrossingIconCentre(to x: CGFloat) {
+        defer { scrubLastX = x }
+        guard let previous = scrubLastX else { return }
+        let low = min(previous, x), high = max(previous, x)
+        // Moving right, the rightmost centre crossed is the one reached last.
+        let crossed = categoryIcons.indices.filter {
+            let mid = categoryIcons[$0].frame.midX
+            return low < mid && mid <= high
+        }
+        guard let reached = x >= previous ? crossed.last : crossed.first,
+              reached != lastTickedIcon else { return }
+        lastTickedIcon = reached
+        tick()
+    }
+
+    /// Scrub state for the centre ticks.
+    private var scrubLastX: CGFloat?
+    private var lastTickedIcon: Int?
 
     // MARK: Buttons
 
