@@ -5,7 +5,7 @@ import Foundation
 /// Latin layer from a Latin-spelled Mongolian one.
 public enum EnglishWords {
     public static let bundled: MemoryLexicon? = {
-        guard let url = Bundle.module.url(forResource: "english-words", withExtension: "tsv"),
+        guard let url = SharedData.url("english-words", "tsv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return MemoryLexicon(tsv: text)
     }()

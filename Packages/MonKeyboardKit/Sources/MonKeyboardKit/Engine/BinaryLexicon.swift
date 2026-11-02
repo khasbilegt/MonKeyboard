@@ -242,7 +242,7 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
 /// when present, the seed list otherwise.
 public enum Dictionaries {
     public static func bundled() -> any Lexicon {
-        if let url = Bundle.module.url(forResource: "main", withExtension: "dict"),
+        if let url = SharedData.url("main", "dict"),
            let lexicon = try? BinaryLexicon(url: url) {
             return lexicon
         }

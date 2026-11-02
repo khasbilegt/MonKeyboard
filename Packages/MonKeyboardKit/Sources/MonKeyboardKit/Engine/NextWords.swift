@@ -10,8 +10,7 @@ public enum NextWords {
     /// previous word → up to three successors, best first. Loaded lazily —
     /// first touched when the bar renders for an empty composition.
     public static let bundled: [String: [String]] = {
-        guard let url = Bundle.module.url(forResource: "next-words",
-                                          withExtension: "tsv"),
+        guard let url = SharedData.url("next-words", "tsv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
             return [:]
         }

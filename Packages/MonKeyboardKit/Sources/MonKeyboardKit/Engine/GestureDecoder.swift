@@ -468,7 +468,7 @@ public struct GestureDecoder: Sendable {
         let cached = cachedBundledEntries
         cacheLock.unlock()
         if let cached { return cached }
-        guard let url = Bundle.module.url(forResource: "swipe-words", withExtension: "tsv"),
+        guard let url = SharedData.url("swipe-words", "tsv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var entries: [(word: String, frequency: Int)] = []
         entries.reserveCapacity(40_000)

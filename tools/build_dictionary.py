@@ -347,8 +347,8 @@ def main(paths):
     # tail forms swipe badly anyway. Coverage for the tail comes from offering
     # inflected siblings of the matched stem, not from swiping them directly.
     ranked = sorted(top.items(), key=lambda kv: -kv[1])[:SWIPE_WORDS]
-    swipe_path = (out_dir.parent / "Packages/MonKeyboardKit/Sources"
-                  "/MonKeyboardKit/Resources/swipe-words.tsv")
+    # Large data ships once, from the app bundle (see SharedData.swift).
+    swipe_path = out_dir.parent / "Packages/MonKeyboardKit/SharedData/swipe-words.tsv"
     with open(swipe_path, "w", encoding="utf-8") as f:
         for w, c in ranked:
             f.write(f"{w}\t{c}\n")
@@ -365,7 +365,7 @@ def main(paths):
         offsets.append(len(blob))
         freqs.append(min(c, 0xFFFFFFFF))
 
-    dict_path = out_dir.parent / "Packages/MonKeyboardKit/Sources/MonKeyboardKit/Resources/main.dict"
+    dict_path = out_dir.parent / "Packages/MonKeyboardKit/SharedData/main.dict"
     with open(dict_path, "wb") as f:
         f.write(b"MKD1")
         f.write(struct.pack("<III", len(entries), len(blob), 0))

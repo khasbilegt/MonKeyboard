@@ -116,7 +116,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        MemoryProbe.mark("launch")
+        MemoryProbe.mark("launch shared-data=" + (SharedData.url("main", "dict") != nil ? "found" : "MISSING"))
 
         input = InputController(
             proxy: TextDocumentProxyAdapter(controller: self),
