@@ -65,8 +65,11 @@ import UIKit
 
     @Test func backButtonShowsOnlyInSearchAndLeaves() {
         let (container, keyboard, panel) = searchStack()
-        let back = panel.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "back" }!
+        let back = panel.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "keyboard" }!
         #expect(!back.isHidden)
+        // A circle at the field's right end, like the system's Genmoji button.
+        #expect(back.frame.width == back.frame.height)
+        #expect(abs(back.frame.maxX - (panel.bounds.width - 9.3)) < 0.5)
         var left = false
         panel.onBack = { left = true }
         // Package tests run without a UIApplication, which sendActions needs:

@@ -24,9 +24,11 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     public var onSearch: (() -> Void)?
     /// The ✕ in the search field.
     public var onClearSearch: (() -> Void)?
-    /// The ‹ in front of the search field: back to the letters. A custom
-    /// keyboard can't see the user tap the text field (owner, build 148), so
-    /// this is the way out of search to the regular layout.
+    /// The keyboard button at the search field's right end: back to the
+    /// letters. A custom keyboard can't see the user tap the text field
+    /// (owner, build 148), so this is the way out of search to the regular
+    /// layout. Styled like the system's Genmoji button, as a circle with
+    /// only an icon (owner, build 149).
     public var onBack: (() -> Void)?
 
     /// Put `keyboard` and this panel (siblings) in their search-mode or
@@ -279,10 +281,11 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         searchField.addSubview(clearButton)
         addSubview(searchField)
         backButton.setImage(UIImage(
-            systemName: "chevron.left",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+            systemName: "keyboard",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
         ), for: .normal)
-        backButton.accessibilityLabel = "back"
+        backButton.layer.cornerCurve = .continuous
+        backButton.accessibilityLabel = "keyboard"
         backButton.addTarget(self, action: #selector(buttonPressed), for: .touchDown)
         backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
         addSubview(backButton)
@@ -367,6 +370,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         queryLabel.textColor = ink
         clearButton.tintColor = ink.withAlphaComponent(0.4)
         backButton.tintColor = ink
+        backButton.backgroundColor = searchField.backgroundColor // the field's own fill
         lettersButton.setTitleColor(ink, for: .normal)
         deleteButton.tintColor = ink
         for icon in categoryIcons { icon.tintColor = ink.withAlphaComponent(dark ? 0.9 : 0.75) }
@@ -400,12 +404,18 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
             ? CGRect(x: 0, y: 0, width: width, height: Self.searchKeysTop)
             : bounds
         // Same height in both modes (owner, 2026-11-03), though iOS drops it
-        // 7 pt when searching. In search the ‹ takes the field's left end.
-        let backWidth: CGFloat = isSearching ? 40 : 0
-        backButton.frame = CGRect(x: 4, y: Self.searchTop, width: backWidth, height: Self.searchHeight)
-        let fieldX = isSearching ? backButton.frame.maxX + 2 : 9.3
+        // 7 pt when searching. In search the keyboard button sits at the
+        // right end where the system's Genmoji button is: 9.3 pt from the
+        // field and from the edge (measured), a 40 pt circle.
+        let margin: CGFloat = 9.3
+        let circle = Self.searchHeight
+        backButton.frame = CGRect(
+            x: width - margin - circle, y: Self.searchTop, width: circle, height: circle
+        )
+        backButton.layer.cornerRadius = circle / 2
+        let fieldRight = isSearching ? backButton.frame.minX - margin : width - margin
         searchField.frame = CGRect(
-            x: fieldX, y: Self.searchTop, width: width - fieldX - 9.3, height: Self.searchHeight
+            x: margin, y: Self.searchTop, width: fieldRight - margin, height: Self.searchHeight
         )
         let fieldWidth = searchField.bounds.width
         clearButton.frame = CGRect(x: fieldWidth - 40, y: 0, width: 40, height: Self.searchHeight)
