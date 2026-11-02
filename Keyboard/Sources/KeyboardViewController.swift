@@ -11,6 +11,25 @@ final class KeyboardViewController: UIInputViewController {
     /// the priciest thing the keyboard does); stale results are dropped.
     private let suggestionScheduler = SuggestionScheduler()
     private var heightConstraint: NSLayoutConstraint?
+    /// Built on first use: most sessions never open emoji.
+    private var emojiPanel: EmojiPanelView?
+    private var showingEmoji = false
+    /// Emoji search: the keys type into the panel's field, not the host.
+    private var emojiSearchInput: EmojiSearchInput?
+    /// Built on first search; dropped when the user's keywords or Latin
+    /// table change (reloadSharedData), so edits in Settings apply.
+    private var emojiSearchCache: EmojiSearch?
+    private var emojiUserKeywords = EmojiUserKeywords()
+    private var emojiSearch: EmojiSearch {
+        if let cached = emojiSearchCache { return cached }
+        let search = EmojiSearch.bundled(catalog: Self.emojiCatalog, latin: latinMap, user: emojiUserKeywords)
+        emojiSearchCache = search
+        return search
+    }
+    /// The keys' top edge: 0, or under the search field in emoji search.
+    private var keyboardTop: NSLayoutConstraint?
+    /// Only what this OS can draw; computed once, on first open.
+    private static let emojiCatalog = EmojiCatalog.bundled.drawable()
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
     private var appearancePoll: Timer?
 
@@ -146,15 +165,26 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.usesHostMaterial = true
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardView)
+        let top = keyboardView.topAnchor.constraint(equalTo: view.topAnchor)
+        keyboardTop = top
         NSLayoutConstraint.activate([
             keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            keyboardView.topAnchor.constraint(equalTo: view.topAnchor),
+            top,
             keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
 
         keyboardView.onKey = { [weak self] key in
-            self?.input.handle(key.action)
+            guard let self else { return }
+            if self.emojiSearchInput != nil {
+                self.handleEmojiSearchKey(key.action)
+                return
+            }
+            if key.action == .emoji {
+                self.showEmojiPanel()
+                return
+            }
+            self.input.handle(key.action)
         }
         keyboardView.onCapsLock = { [weak self] in
             self?.input.engageCapsLock()
@@ -245,7 +275,8 @@ final class KeyboardViewController: UIInputViewController {
             self?.input.clearGesturePreview()
         }
         keyboardView.onCursorMove = { [weak self] steps in
-            self?.input.moveCursor(by: steps)
+            guard let self, self.emojiSearchInput == nil else { return }
+            self.input.moveCursor(by: steps)
         }
         input.onStateChange = { [weak self] in
             self?.refresh()
@@ -341,7 +372,13 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        latinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        let newLatinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        let newKeywords = EmojiUserKeywords.load(from: AppGroup.sharedDefaults)
+        if newLatinMap != latinMap || newKeywords != emojiUserKeywords {
+            emojiSearchCache = nil
+        }
+        latinMap = newLatinMap
+        emojiUserKeywords = newKeywords
         syncInputModeViews()
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()
@@ -498,6 +535,124 @@ final class KeyboardViewController: UIInputViewController {
             contentType: textDocumentProxy.textContentType
         )
         keyboardView.numpadSymbols = kind.numpadSymbols
+        keyboardView.showsEmojiKey = FieldKind.acceptsEmoji(keyboardType: textDocumentProxy.keyboardType)
+    }
+
+    // MARK: - Emoji
+
+    /// Recents live in the shared defaults when the keyboard can reach them
+    /// (so the app's "clear" works), else in the extension's own.
+    private var emojiRecents: EmojiRecents {
+        let shared = hasFullAccess ? AppGroup.sharedDefaults : nil
+        return EmojiRecents(defaults: shared ?? .standard)
+    }
+
+    private func showEmojiPanel() {
+        let panel = emojiPanel ?? makeEmojiPanel()
+        panel.appearance = keyboardView.appearance
+        panel.playsHaptics = keyboardView.playsHaptics
+        panel.playsSounds = keyboardView.playsSounds
+        panel.lettersTitle = input.settings.inputMode == .latin ? "ABC" : "АБВ"
+        panel.isHidden = false
+        keyboardView.isHidden = true
+        showingEmoji = true
+        updateHeight()
+        view.layoutIfNeeded()
+        let catalog = Self.emojiCatalog
+        panel.reload(catalog: catalog, recents: emojiRecents.shown(fallback: catalog.defaultRecents))
+    }
+
+    private func hideEmojiPanel() {
+        guard showingEmoji else { return }
+        endEmojiSearch()
+        showingEmoji = false
+        emojiPanel?.isHidden = true
+        keyboardView.isHidden = false
+        updateHeight()
+        refresh()
+    }
+
+    /// The panel's field is tapped: its top stays, our keys come up under it.
+    private func beginEmojiSearch() {
+        guard let panel = emojiPanel, emojiSearchInput == nil else { return }
+        emojiSearchInput = EmojiSearchInput()
+        panel.beginSearch()
+        EmojiPanelView.arrange(keyboard: keyboardView, under: panel, searching: true)
+        keyboardView.swipeTypingEnabled = false // a swipe would type into the host
+        keyboardTop?.constant = EmojiPanelView.searchKeysTop
+        keyboardView.isHidden = false
+        updateEmojiSearch()
+    }
+
+    private func endEmojiSearch() {
+        guard emojiSearchInput != nil else { return }
+        emojiSearchInput = nil
+        emojiPanel?.endSearch()
+        if let panel = emojiPanel {
+            EmojiPanelView.arrange(keyboard: keyboardView, under: panel, searching: false)
+        }
+        syncInputModeViews() // swipe typing back as the settings say
+        keyboardTop?.constant = 0
+        keyboardView.isHidden = true // the panel is showing again
+        refresh()
+    }
+
+    private func handleEmojiSearchKey(_ action: Key.Action) {
+        guard var search = emojiSearchInput else { return }
+        let outcome = search.handle(action)
+        emojiSearchInput = search
+        switch outcome {
+        case .changed: updateEmojiSearch()
+        case .done: endEmojiSearch()
+        case .ignored: break
+        }
+    }
+
+    /// Redraw the keys for the search's layer/shift and show its results;
+    /// nothing matching (or nothing typed yet) shows the recents.
+    private func updateEmojiSearch() {
+        guard let search = emojiSearchInput, let panel = emojiPanel else { return }
+        keyboardView.update(layer: search.layer, shift: search.shift)
+        let recents = emojiRecents.shown(fallback: Self.emojiCatalog.defaultRecents)
+        let found = emojiSearch.search(search.query, boost: recents)
+        panel.showSearch(query: search.query, results: found.isEmpty ? recents : found)
+    }
+
+    private func makeEmojiPanel() -> EmojiPanelView {
+        let panel = EmojiPanelView()
+        panel.usesHostMaterial = true
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        panel.onEmoji = { [weak self] emoji in
+            guard let self else { return }
+            self.input.insertEmoji(emoji)
+            self.emojiRecents.record(emoji)
+        }
+        panel.onDelete = { [weak self] in
+            self?.input.handle(.backspace)
+        }
+        panel.onDismiss = { [weak self] in
+            self?.hideEmojiPanel()
+        }
+        panel.onBack = { [weak self] in
+            self?.hideEmojiPanel() // search and panel both go: the letters
+        }
+        panel.onSearch = { [weak self] in
+            self?.beginEmojiSearch()
+        }
+        panel.onClearSearch = { [weak self] in
+            guard let self, self.emojiSearchInput != nil else { return }
+            self.emojiSearchInput?.clear()
+            self.updateEmojiSearch()
+        }
+        emojiPanel = panel
+        return panel
     }
 
     /// Assign only on change: KeyboardView re-renders every key on
@@ -507,6 +662,7 @@ final class KeyboardViewController: UIInputViewController {
         if keyboardView.appearance != resolved {
             keyboardView.appearance = resolved
         }
+        emojiPanel?.appearance = resolved
     }
 
     /// Hosts usually report .default, which must resolve against the actual
@@ -522,6 +678,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func refresh() {
+        // Emoji search owns the keys while it is up.
+        guard emojiSearchInput == nil else { return }
         // Keys re-render immediately; the suggestion bar follows when the
         // engine answers. Typing stays responsive however slow the query is.
         keyboardView.update(layer: input.layer, shift: input.shiftState)
@@ -536,10 +694,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateHeight(forWidth width: CGFloat? = nil) {
         let metrics = KeyboardMetrics.forWidth(width ?? view.bounds.width)
+        let height = showingEmoji ? metrics.emojiPanelHeight : metrics.keyboardHeight
         if let heightConstraint {
-            heightConstraint.constant = metrics.keyboardHeight
+            heightConstraint.constant = height
         } else {
-            let constraint = view.heightAnchor.constraint(equalToConstant: metrics.keyboardHeight)
+            let constraint = view.heightAnchor.constraint(equalToConstant: height)
             constraint.priority = .init(999)
             constraint.isActive = true
             heightConstraint = constraint

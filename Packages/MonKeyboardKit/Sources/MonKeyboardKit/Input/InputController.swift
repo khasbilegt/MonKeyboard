@@ -257,7 +257,7 @@ public final class InputController {
         switch action {
         case .input, .space, .return, .backspace:
             finishedWord = nil // the text changes; backspace re-marks it below
-        case .shift, .switchLayer, .nextKeyboard:
+        case .shift, .switchLayer, .nextKeyboard, .emoji:
             break // the next swipe may still need to know
         }
         switch action {
@@ -266,7 +266,7 @@ public final class InputController {
             endGestureAlternatives()
             pendingSpace = false
             autoSpaceTrailing = false
-        case .shift, .switchLayer, .nextKeyboard:
+        case .shift, .switchLayer, .nextKeyboard, .emoji:
             // Navigation, not text. Reaching a digit means switching layers
             // first, and clearing the owed space there is why a digit after a
             // swipe arrived unspaced while a letter did not.
@@ -317,9 +317,33 @@ public final class InputController {
             toggleShift()
         case .switchLayer(let target):
             layer = target
-        case .nextKeyboard:
-            break // handled by the UI layer (UIKit API)
+        case .nextKeyboard, .emoji:
+            break // handled by the UI layer
         }
+        onStateChange?()
+    }
+
+    /// Type an emoji picked from the emoji panel. It ends the word being
+    /// composed like punctuation does, but takes an owed space the way a new
+    /// word would ("сайн 😊", not "сайн😊"), and leaves shift alone.
+    public func insertEmoji(_ emoji: String) {
+        lastAutocorrect = nil
+        lastKeyWasSpace = false
+        finishedWord = nil
+        if composingLatin {
+            if let word = commitLatinComposition(trailing: "") {
+                onWordCommitted?(word, .typed)
+            }
+        }
+        endGestureAlternatives()
+        if pendingSpace {
+            pendingSpace = false
+            proxy.insertText(" ")
+        }
+        autoSpaceTrailing = false // a written space stays: the emoji follows it
+        proxy.insertText(emoji)
+        currentWord = ""
+        composedLetters = 0
         onStateChange?()
     }
 

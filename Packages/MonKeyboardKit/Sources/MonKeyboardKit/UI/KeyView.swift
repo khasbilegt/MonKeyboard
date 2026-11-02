@@ -25,6 +25,8 @@ final class KeyView: UIView {
     /// One of the pad's symbols in the suggestion bar's band: a bare glyph,
     /// keycap only while pressed.
     var stripStyle = false
+    /// Return as the system's blue ✓ (emoji search).
+    var doneStyle = false
 
     private let label = UILabel()
     /// Caption of the key that returns to the letter layer: the letter
@@ -138,6 +140,7 @@ final class KeyView: UIView {
             case .switchLayer(.letters): "АБВ"
             case .switchLayer(.numpad): "numpad"
             case .nextKeyboard: "Next keyboard"
+            case .emoji: "emoji"
             }
         }
         set {}
@@ -225,6 +228,13 @@ final class KeyView: UIView {
             versionWatermark.isHidden = false
             versionWatermark.text = Self.versionString
             versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
+        case .return where doneStyle:
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: "checkmark",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+            )
+            imageView.tintColor = .white
         case .return:
             imageView.isHidden = false
             imageView.image = UIImage(
@@ -264,11 +274,25 @@ final class KeyView: UIView {
                 systemName: "globe",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
+        case .emoji:
+            // A line icon, not a colour emoji, as on the system keyboard,
+            // where it is drawn 19 pt square.
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: "face.smiling",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+            )
         }
     }
 
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
+        if doneStyle, key.action == .return {
+            // The system's blue done key, sampled from the owner's
+            // screenshots: rgb(0,122,255), the same in dark and light.
+            let blue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+            return pressed ? blue.withAlphaComponent(0.7) : blue
+        }
         // The pad's controls float on the panel; pressing lights a keycap.
         if padStyle, isSpecial || stripStyle, !pressed { return .clear }
         if dark {

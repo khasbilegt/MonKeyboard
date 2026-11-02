@@ -8,6 +8,7 @@ public struct Key: Equatable, Sendable {
         case backspace
         case switchLayer(Layer)     // 123 / #+= / АБВ
         case nextKeyboard           // globe
+        case emoji                  // opens the emoji panel
         case space
         case `return`
     }

@@ -29,6 +29,8 @@ struct SettingsView: View {
     @State private var learnedWordCount = 0
     @State private var confirmingForget = false
     @State private var showingIntroduction = false
+    @State private var confirmingClearEmoji = false
+    @State private var emojiCleared = false
 
     private var isLatin: Bool { inputMode == InputMode.latin.rawValue }
 
@@ -162,6 +164,37 @@ struct SettingsView: View {
                 Text("Дуу ба чичиргээ")
             } footer: {
                 Text("Чичиргээ ажиллахад Full Access шаардлагатай.")
+            }
+
+            Section {
+                NavigationLink {
+                    EmojiKeywordsView()
+                } label: {
+                    Label("Эможи түлхүүр үг", systemImage: "text.magnifyingglass")
+                }
+                Button(role: .destructive) {
+                    confirmingClearEmoji = true
+                } label: {
+                    Label(emojiCleared ? "Цэвэрлэсэн" : "Сүүлд ашигласан эможи цэвэрлэх",
+                          systemImage: emojiCleared ? "checkmark" : "clock.arrow.circlepath")
+                }
+                .disabled(emojiCleared)
+                .confirmationDialog(
+                    "Сүүлд ашигласан эможиг цэвэрлэх үү?",
+                    isPresented: $confirmingClearEmoji,
+                    titleVisibility: .visible
+                ) {
+                    Button("Цэвэрлэх", role: .destructive) {
+                        EmojiRecents.clear(in: AppGroup.sharedDefaults)
+                        emojiCleared = true
+                    }
+                }
+            } header: {
+                Text("Эможи")
+            } footer: {
+                Text("Түлхүүр үг: эможи хайлтад өөрийн үгээ нэмнэ (жишээ нь 🙏 — баярлалаа). "
+                     + "Full Access-гүй үед гар өөрийн сүүлийн жагсаалтыг хадгалдаг тул энд "
+                     + "цэвэрлэгдэхгүй, нэмсэн түлхүүр үгээ ч уншиж чадахгүй.")
             }
 
             Section {
