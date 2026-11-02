@@ -293,7 +293,72 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Refresh the suggestion bar with an asynchronously computed list.
     public func showSuggestions(_ suggestions: [Suggestion]) {
-        suggestionBar.show(suggestions)
+        // A gesture steering the bar paces it; see `SuggestionPacing`.
+        if var pacing = suggestionPacing {
+            deferredSuggestions = suggestions
+            let delay = pacing.delay(forListArrivingAt: CACurrentMediaTime())
+            suggestionPacing = pacing
+            suggestionSettleTimer?.invalidate()
+            suggestionSettleTimer = Timer.scheduledTimer(
+                withTimeInterval: delay, repeats: false
+            ) { [weak self] _ in
+                self?.flushDeferredSuggestions()
+            }
+            return
+        }
+        // Whatever the gesture ended on lands shortly after it; let that
+        // change fade too rather than snap.
+        showOnBar(suggestions, fade: CACurrentMediaTime() < fadeSuggestionsUntil)
+    }
+
+    private var suggestionPacing: SuggestionPacing?
+    private var deferredSuggestions: [Suggestion]?
+    private var suggestionSettleTimer: Timer?
+    private var fadeSuggestionsUntil: CFTimeInterval = 0
+    /// Quick enough to read as a change, not a dissolve (0.2 s was dreamy).
+    private static let suggestionFade: TimeInterval = 0.1
+
+    private func beginSuggestionPacing(_ pacing: SuggestionPacing) {
+        suggestionPacing = pacing
+    }
+
+    /// `flush` shows the list still waiting (the caret has stopped on it);
+    /// otherwise it is dropped, because the gesture's own result supersedes
+    /// it. Either way the next list to arrive fades in.
+    private func endSuggestionPacing(flush: Bool) {
+        guard suggestionPacing != nil else { return }
+        suggestionPacing = nil
+        if flush {
+            flushDeferredSuggestions()
+        } else {
+            suggestionSettleTimer?.invalidate()
+            suggestionSettleTimer = nil
+            deferredSuggestions = nil
+        }
+        fadeSuggestionsUntil = CACurrentMediaTime() + 0.3
+    }
+
+    private func flushDeferredSuggestions() {
+        suggestionSettleTimer?.invalidate()
+        suggestionSettleTimer = nil
+        suggestionPacing?.reset()
+        guard let list = deferredSuggestions else { return }
+        deferredSuggestions = nil
+        showOnBar(list, fade: true)
+    }
+
+    private func showOnBar(_ list: [Suggestion], fade: Bool) {
+        // An unchanged list is a no-op; fading it would only blink the bar.
+        guard fade, list != suggestionBar.suggestions else {
+            suggestionBar.show(list)
+            return
+        }
+        UIView.transition(
+            with: suggestionBar, duration: Self.suggestionFade,
+            options: [.transitionCrossDissolve, .allowUserInteraction]
+        ) {
+            self.suggestionBar.show(list)
+        }
     }
 
     private func rebuildKeys(for layer: Layer) {
@@ -503,9 +568,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
 
-    /// Points of finger travel per character step, 1:1 — no amplification,
-    /// so movement always tracks the finger predictably.
-    private static let cursorCharStride: CGFloat = 9
+    /// Finger travel → characters: 1:1 when slow, amplified when quick.
+    private var cursorAcceleration = CursorAcceleration()
     /// Within this fraction of the keyboard's width from either edge the
     /// drag becomes a seeker: the cursor keeps stepping in that direction
     /// until the finger pulls back — how long text is crossed without
@@ -519,12 +583,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let cursorSeekBaseSpeed: CGFloat = 3
     private static let cursorSeekAcceleration: CGFloat = 3
     private static let cursorSeekMaxSpeed: CGFloat = 18
-    /// Last seen point plus the fractional step remainder (movement between
-    /// emitted steps must accumulate or slow drags lose sub-step motion).
+    /// Last seen point and its time, plus the fractional step remainder
+    /// (movement between emitted steps must accumulate or slow drags lose
+    /// sub-step motion).
     private var cursorLast = CGPoint.zero
+    private var cursorLastTime: TimeInterval = 0
     private var cursorCharRemainder: CGFloat = 0
     private var cursorSeekTimer: Timer?
     private var cursorSeekDirection = 0
+    private var cursorActive = false
 
     /// ±1 inside an edge seek zone, nil in the middle of the keyboard.
     private func cursorSeekDirection(at point: CGPoint) -> Int? {
@@ -555,6 +622,42 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         cursorSeekTimer?.invalidate()
         cursorSeekTimer = nil
         cursorSeekDirection = 0
+    }
+
+    private func beginCursorMode(at point: CGPoint, time: TimeInterval) {
+        cursorActive = true
+        cursorLast = point
+        cursorLastTime = time
+        cursorCharRemainder = 0
+        cursorAcceleration.reset()
+        beginSuggestionPacing(.cursor)
+    }
+
+    private func moveCursorFinger(to point: CGPoint, time: TimeInterval) {
+        let delta = point.x - cursorLast.x
+        let interval = time - cursorLastTime
+        cursorLast = point
+        cursorLastTime = time
+        if let direction = cursorSeekDirection(at: point) {
+            startCursorSeek(direction)
+        } else {
+            stopCursorSeek()
+            cursorCharRemainder += cursorAcceleration.characters(
+                forTravel: delta, over: interval
+            )
+            let chars = Int(cursorCharRemainder.rounded(.towardZero))
+            if chars != 0 {
+                cursorCharRemainder -= CGFloat(chars)
+                onCursorMove?(chars)
+            }
+        }
+    }
+
+    private func endCursorMode() {
+        stopCursorSeek()
+        guard cursorActive else { return }
+        cursorActive = false
+        endSuggestionPacing(flush: true)
     }
 
     // MARK: Swipe (gesture) typing
@@ -703,8 +806,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     guard let self, let state else { return }
                     state.inCursorMode = true
                     state.view?.setPressed(false)
-                    self.cursorLast = touch.location(in: self)
-                    self.cursorCharRemainder = 0
+                    self.beginCursorMode(at: touch.location(in: self), time: touch.timestamp)
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -781,19 +883,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let point = touch.location(in: self)
 
             if state.inCursorMode {
-                let delta = point.x - cursorLast.x
-                cursorLast = point
-                if let direction = cursorSeekDirection(at: point) {
-                    startCursorSeek(direction)
-                } else {
-                    stopCursorSeek()
-                    cursorCharRemainder += delta / Self.cursorCharStride
-                    let chars = Int(cursorCharRemainder.rounded(.towardZero))
-                    if chars != 0 {
-                        cursorCharRemainder -= CGFloat(chars)
-                        onCursorMove?(chars)
-                    }
-                }
+                moveCursorFinger(to: point, time: touch.timestamp)
                 continue
             }
             // Long-press alternate locks onto its key.
@@ -810,6 +900,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     state.view?.setPressed(false)
                     if playsHaptics { haptics.impactOccurred(intensity: 0.5) }
                     onTouchDebug?("KB swipe armed")
+                    beginSuggestionPacing(.swipe)
                     // Start clean (a previous trail may still be fading) and
                     // lay down the travel that armed this one, so the trail
                     // does not appear to begin mid-stroke.
@@ -857,12 +948,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 stopBackspaceRepeat()
             }
             if state.inCursorMode {
-                stopCursorSeek()
+                endCursorMode()
                 setCursorMode(false)
             }
             // An armed swipe resolves as a word and types no key.
             if state.inSwipeMode {
                 fadeSwipeTrail()
+                endSuggestionPacing(flush: false)
                 let committed = onGesture?(gestureStroke(state)) ?? false
                 // Confirm the word landed. Stronger than the arming tap, since
                 // this is the event that actually changed the text — and with a
@@ -927,7 +1019,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 stopBackspaceRepeat()
             }
             if state.inCursorMode {
-                stopCursorSeek()
+                endCursorMode()
                 setCursorMode(false)
                 continue
             }
@@ -936,6 +1028,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // happened to stop on.
             if state.inSwipeMode {
                 fadeSwipeTrail()
+                endSuggestionPacing(flush: false)
                 onGestureAborted?()
                 continue
             }
@@ -992,7 +1085,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         activeTouches.removeAll()
         if let carried { activeTouches[carried.touch] = carried.state }
         stopBackspaceRepeat()
-        stopCursorSeek()
+        endCursorMode()
+        // A swipe dropped here would otherwise leave the bar paced for good.
+        endSuggestionPacing(flush: true)
     }
 
     private func press(_ view: KeyView) {
@@ -1038,7 +1133,7 @@ final class SuggestionBarView: UIView {
         didSet { restyle() }
     }
 
-    private var suggestions: [Suggestion] = []
+    private(set) var suggestions: [Suggestion] = []
 
     /// Non-nil while the bar is asking "remove this word?" — the three slots
     /// are repurposed as [word] [remove] [cancel]. An in-bar prompt rather

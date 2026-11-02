@@ -94,10 +94,11 @@ import Testing
         #expect(with.rows[3].contains { $0.action == .nextKeyboard })
     }
 
-    @Test func tugrikSignOnDollarLongPress() {
+    @Test func dollarSignOnTugrikLongPress() {
         let keys = MongolianLayout.numbers().rows.flatMap { $0 }
-        let dollar = keys.first { $0.action == .input("$") }
-        #expect(dollar?.alternates.first == "₮")
+        let tugrik = keys.first { $0.action == .input("₮") }
+        #expect(tugrik?.alternates.first == "$")
+        #expect(!keys.contains { $0.action == .input("$") })
         #expect(MongolianLayout.symbols().inputCharacters.contains("•"))
     }
 
