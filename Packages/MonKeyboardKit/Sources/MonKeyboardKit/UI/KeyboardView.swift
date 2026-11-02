@@ -168,6 +168,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// Room above this view that top-row callouts may rise into. In emoji
+    /// search the keys sit under the panel's results row, which the
+    /// balloons may cover while pressed, as on iOS.
+    public var calloutHeadroom: CGFloat = 0 {
+        didSet { if calloutHeadroom != oldValue { setNeedsLayout() } }
+    }
+
     /// Return drawn as the system's blue ✓ (emoji search: "done").
     public var returnKeyIsDone = false {
         didSet {
@@ -550,7 +557,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 )
                 // Custom keyboards cannot draw above their window: top-row
                 // callouts compress to the available rise.
-                view.calloutMaxRise = y - 2
+                view.calloutMaxRise = y - 2 + calloutHeadroom
                 x += w + m.keyGap + (keyIndex == 0 ? flankSlack : 0)
             }
             y += rowHeight + m.rowGap

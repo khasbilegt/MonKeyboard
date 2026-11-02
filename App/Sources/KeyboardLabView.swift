@@ -164,8 +164,9 @@ final class LabKeyboardHost: UIView {
         emoji.beginSearch()
         keyboard.hidesSuggestionBar = true
         keyboard.returnKeyIsDone = true
+        keyboard.calloutHeadroom = EmojiPanelView.searchKeysTop
         keyboard.isHidden = false
-        bringSubviewToFront(emoji)
+        bringSubviewToFront(keyboard)
         setNeedsLayout()
     }
 
@@ -173,7 +174,9 @@ final class LabKeyboardHost: UIView {
         emoji.endSearch()
         keyboard.hidesSuggestionBar = false
         keyboard.returnKeyIsDone = false
+        keyboard.calloutHeadroom = 0
         keyboard.isHidden = true
+        bringSubviewToFront(emoji)
         setNeedsLayout()
     }
 }

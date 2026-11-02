@@ -22,6 +22,31 @@ final class KeyboardViewController: UIInputViewController {
     /// When the keyboard itself last wrote into the host, so the selection
     /// change that write causes isn't taken for the user tapping the field.
     private var lastOwnEdit: CFTimeInterval = 0
+    /// The host's text around the caret while emoji search is up. iOS tells
+    /// a keyboard nothing when the user taps the field, so a change here
+    /// that the keyboard didn't make is how that tap is noticed.
+    private var searchContext: String?
+
+    private func hostContext() -> String {
+        let proxy = textDocumentProxy
+        return (proxy.documentContextBeforeInput ?? "") + "\u{1}"
+            + (proxy.selectedText ?? "") + "\u{1}" + (proxy.documentContextAfterInput ?? "")
+    }
+
+    /// The user went back to the text (tapped the field, moved the caret):
+    /// leave search and the panel for the letters, as iOS does (owner,
+    /// builds 146–147). Our own inserts are allowed half a second to settle.
+    private func leaveEmojiSearchIfHostMoved() {
+        guard emojiSearchInput != nil else { return }
+        let context = hostContext()
+        if CACurrentMediaTime() - lastOwnEdit <= 0.5 {
+            searchContext = context
+            return
+        }
+        guard context != searchContext else { return }
+        appendDebug("EMOJI SEARCH: host moved → letters")
+        hideEmojiPanel()
+    }
     /// Only what this OS can draw; computed once, on first open.
     private static let emojiCatalog = EmojiCatalog.bundled.drawable()
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
@@ -266,6 +291,7 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll?.invalidate()
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
+            self?.leaveEmojiSearchIfHostMoved() // the tap iOS doesn't report
         }
     }
 
@@ -400,16 +426,23 @@ final class KeyboardViewController: UIInputViewController {
     /// the caret has left, so re-derive from the document instead.
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
-        // Tapping the text field during emoji search leaves search and the
-        // panel for the letters, as the system keyboard does (owner, build 146).
-        if emojiSearchInput != nil, CACurrentMediaTime() - lastOwnEdit > 0.5 {
-            hideEmojiPanel()
-        }
+        leaveEmojiSearchIfHostMoved()
         input.synchronize()
+    }
+
+    override func selectionWillChange(_ textInput: UITextInput?) {
+        super.selectionWillChange(textInput)
+        leaveEmojiSearchIfHostMoved()
+    }
+
+    override func textWillChange(_ textInput: UITextInput?) {
+        super.textWillChange(textInput)
+        leaveEmojiSearchIfHostMoved()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        leaveEmojiSearchIfHostMoved()
         syncAppearance()
         syncFieldKind() // moving to another field arrives here too
         neuterSystemGestureInterference()
@@ -470,8 +503,13 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.returnKeyIsDone = true
         keyboardView.swipeTypingEnabled = false // a swipe would type into the host
         keyboardTop?.constant = EmojiPanelView.searchKeysTop
+        keyboardView.calloutHeadroom = EmojiPanelView.searchKeysTop
         keyboardView.isHidden = false
-        view.bringSubviewToFront(panel)
+        // Keys in front, so top-row callouts draw over the results row. The
+        // keys' own bounds start below the panel's controls, so touches up
+        // there still reach the panel.
+        view.bringSubviewToFront(keyboardView)
+        searchContext = hostContext()
         updateEmojiSearch()
     }
 
@@ -483,7 +521,9 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.returnKeyIsDone = false
         syncInputModeViews() // swipe typing back as the settings say
         keyboardTop?.constant = 0
+        keyboardView.calloutHeadroom = 0
         keyboardView.isHidden = true // the panel is showing again
+        if let panel = emojiPanel { view.bringSubviewToFront(panel) }
         refresh()
     }
 
@@ -523,6 +563,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             self.lastOwnEdit = CACurrentMediaTime()
             self.input.insertEmoji(emoji)
+            self.searchContext = self.hostContext()
             self.emojiRecents.record(emoji)
         }
         panel.onDelete = { [weak self] in
