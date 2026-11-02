@@ -46,7 +46,7 @@ Measured geometry, also in the mock:
   - **The grid fills by column**: top to bottom, then the next column (😇🙂🙃😉 make up the first column).
   - Tapping a category icon jumps to its section.
   - While you scroll, the category highlight is a capsule that stretches from icon to icon.
-  - **Haptic tick at each section start** (owner). Scrolling across a section
+  - **Haptic tick only when scrubbing the category bar**, once per section (owner, build 143: grid scrolling never vibrates; emoji taps tick on lift). Scrolling across a section
     boundary, in either direction, plays one light tap, at the same moment
     the category highlight moves to the next icon. It fires once per crossing
     and doesn't repeat while you hover near a boundary. Taps on a category

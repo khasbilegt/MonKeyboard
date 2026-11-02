@@ -343,6 +343,9 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     private static let barCenterFromBottom: CGFloat = 24.2
     private static let gridBottomGap: CGFloat = 17.7
     private static let sideInset: CGFloat = 7.1
+    /// How far past the line between two icons the scrubbing finger must go
+    /// before the section changes.
+    private static let scrubHysteresis: CGFloat = 4
     /// Extra space after each section, the gap column on iOS.
     private static let sectionGap: CGFloat = 23
 
@@ -354,9 +357,10 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         backdrop.frame = isSearching
             ? CGRect(x: 0, y: 0, width: width, height: Self.searchKeysTop)
             : bounds
-        // Search mode drops the field 7 pt (measured: y 17 against 10).
+        // Same place in both modes (owner, 2026-11-03), though iOS drops it
+        // 7 pt when searching.
         searchField.frame = CGRect(
-            x: 9.3, y: isSearching ? 17 : Self.searchTop, width: width - 18.6, height: Self.searchHeight
+            x: 9.3, y: Self.searchTop, width: width - 18.6, height: Self.searchHeight
         )
         let fieldWidth = searchField.bounds.width
         clearButton.frame = CGRect(x: fieldWidth - 40, y: 0, width: 40, height: Self.searchHeight)
@@ -432,13 +436,12 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         return cell
     }
 
-    public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
+    /// Feedback on the tap's lift, never on touch-down: every swipe of the
+    /// grid starts on some emoji, and must not buzz (owner, build 143).
+    public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
         if playsSounds { UIDevice.current.playInputClick() }
         haptics.prepare()
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: false)
         onEmoji?(sections[indexPath.section].emoji[indexPath.item])
     }
@@ -479,21 +482,17 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         let maxOffset = max(collectionView.contentSize.width - collectionView.bounds.width
                             + collectionView.contentInset.right, -collectionView.contentInset.left)
         let x = min(start - collectionView.contentInset.left, maxOffset)
-        suppressSectionTick = true
         collectionView.setContentOffset(CGPoint(x: x, y: 0), animated: false)
-        suppressSectionTick = false
         lastSection = currentSection()
     }
 
     private var lastSection = 0
-    private var suppressSectionTick = false
 
+    /// Scrolling the grid only moves the highlight; it never vibrates
+    /// (owner, build 143). While scrubbing, the finger owns the section.
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        let section = currentSection()
-        if section != lastSection {
-            lastSection = section
-            if !suppressSectionTick { tick() }
-        }
+        guard !scrubbing else { return }
+        lastSection = currentSection()
         updateHighlight()
     }
 
@@ -582,8 +581,14 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         guard let first = categoryIcons.first?.frame, let last = categoryIcons.last?.frame else { return }
         let clamped = min(max(x, first.minX), last.maxX - 0.5)
         let pitch = first.width
-        let index = min(Int((clamped - first.minX) / pitch), sections.count - 1)
-        let fraction = (clamped - first.minX) / pitch - CGFloat(index)
+        var index = min(Int((clamped - first.minX) / pitch), sections.count - 1)
+        // Hysteresis: a finger resting on the line between two icons must
+        // not flip between them (each flip was a tick: "feels stuck").
+        if index != lastSection, abs(index - lastSection) == 1 {
+            let boundary = first.minX + CGFloat(max(index, lastSection)) * pitch
+            if abs(clamped - boundary) < Self.scrubHysteresis { index = lastSection }
+        }
+        let fraction = min(max((clamped - first.minX) / pitch - CGFloat(index), 0), 1)
         let starts = sectionStarts
         guard starts[index].isFinite else { return }
         let end = index + 1 < starts.count && starts[index + 1].isFinite
