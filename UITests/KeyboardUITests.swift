@@ -473,6 +473,9 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(edited.hasPrefix("хавсарсан гарын алга") && edited.hasSuffix(", баярлалаа"),
                       "keyword not appended to the defaults: \(edited)")
         attach(app, name: "emoji-keywords-1-added")
+        // «Болсон» above the keyboard puts it away (owner, build 156).
+        app.buttons["Болсон"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "keyboard did not go away")
 
         // Fresh launch: the Lab reads the saved keywords.
         app.terminate()

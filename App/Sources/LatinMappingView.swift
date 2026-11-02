@@ -34,7 +34,7 @@ struct LatinMappingView: View {
                      + "бичихгүй орхиж болно гэсэн үг (болъё → bolyo).")
             }
             Section {
-                Button("Анхны байдалд оруулах", role: .destructive) {
+                Button("Тохиргоог буцаах", role: .destructive) {
                     map = .default
                     drafts = [:]
                     map.save(to: AppGroup.sharedDefaults)

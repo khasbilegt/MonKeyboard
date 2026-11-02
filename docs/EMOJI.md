@@ -208,7 +208,7 @@ explicit opt-in.
 ## Decisions (owner, 2026-11-03)
 
 1. Skin tones: yellow only in the MVP.
-2. Emoji in the suggestion bar while typing: yes, the first thing after the MVP.
+2. Emoji in the suggestion bar while typing: yes, after the MVP; DEFERRED by the owner (2026-11-03).
 3. Search: offline only (option A) plus the Apple on-device model spike (B). No cloud.
 4. Settings gets "clear recent emoji".
 5. (screenshot review) The emoji key and the category bar use line icons, not emoji.

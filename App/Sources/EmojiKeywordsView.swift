@@ -11,6 +11,9 @@ struct EmojiKeywordsView: View {
     @State private var drafts: [String: String] = [:]
     @State private var query = ""
     @State private var confirmingReset = false
+    /// The row being edited. Cleared to put the keyboard away (owner, build
+    /// 156: it was hard to dismiss).
+    @FocusState private var editing: String?
     /// The emoji the user changed, taken when the screen opens. Not live: a
     /// row being typed into must not jump into this section mid-edit.
     @State private var mine: [String] = []
@@ -62,6 +65,14 @@ struct EmojiKeywordsView: View {
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Эможи хайх")
+        // Scrolling the list puts the keyboard away, and so does «Болсон».
+        .scrollDismissesKeyboard(.immediately)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Болсон") { editing = nil }
+            }
+        }
         // The user's emoji first, in catalog order: the ones they come back to.
         .onAppear { mine = Self.all.filter(user.isChanged) }
         .navigationTitle("Эможи түлхүүр үг")
@@ -85,6 +96,8 @@ struct EmojiKeywordsView: View {
             TextField("түлхүүр үг", text: binding(for: emoji), axis: .vertical)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .submitLabel(.done)
+                .focused($editing, equals: emoji)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("emoji-keywords-\(emoji)")
@@ -102,7 +115,13 @@ struct EmojiKeywordsView: View {
     private func binding(for emoji: String) -> Binding<String> {
         Binding(
             get: { drafts[emoji] ?? user.text(for: emoji, defaults: Self.search.defaultKeywords(of: emoji)) },
-            set: { text in
+            set: { typed in
+                // The field wraps, but return means done, not a new line.
+                var text = typed
+                if text.contains("\n") {
+                    text = text.replacingOccurrences(of: "\n", with: "")
+                    editing = nil
+                }
                 drafts[emoji] = text
                 user.setText(text, for: emoji, defaults: Self.search.defaultKeywords(of: emoji))
                 user.save(to: AppGroup.sharedDefaults)
