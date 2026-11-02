@@ -47,6 +47,18 @@ public final class UserStore {
             word TEXT PRIMARY KEY,
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS learned_words (
+            word TEXT PRIMARY KEY,
+            count INTEGER NOT NULL,
+            last_used REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS learned_bigrams (
+            previous TEXT NOT NULL,
+            word TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            last_used REAL NOT NULL,
+            PRIMARY KEY (previous, word)
+        );
         """)
         resolveWordsInBothLists()
     }
@@ -140,6 +152,14 @@ public final class UserStore {
         run("DELETE FROM user_words WHERE word = ?") { statement in
             sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
         }
+        // And everything learned about it from typing, or it would come back
+        // as a promoted word or a next-word suggestion.
+        run("DELETE FROM learned_words WHERE word = ?") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+        }
+        run("DELETE FROM learned_bigrams WHERE word = ?1 OR previous = ?1") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+        }
         exec("COMMIT")
     }
 
@@ -153,6 +173,78 @@ public final class UserStore {
         !query("SELECT 1 FROM excluded_words WHERE word = ?", bind: { statement in
             sqlite3_bind_text(statement, 1, word.lowercased(), -1, Self.transient)
         }, row: { _ in true }).isEmpty
+    }
+
+    // MARK: - Learned from typing (see PersonalModel)
+
+    /// Caps on what is kept; the least used rows go first.
+    public static let learnedWordLimit = 20_000
+    public static let learnedBigramLimit = 50_000
+
+    /// Add finished words (each with the word finished before it, if any) to
+    /// the learned counts, in one transaction.
+    public func recordUsage(_ events: [(word: String, previous: String?)]) {
+        guard !events.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
+        exec("BEGIN")
+        for event in events {
+            run("""
+            INSERT INTO learned_words (word, count, last_used) VALUES (?1, 1, ?2)
+            ON CONFLICT(word) DO UPDATE SET count = count + 1, last_used = ?2
+            """) { statement in
+                sqlite3_bind_text(statement, 1, event.word, -1, Self.transient)
+                sqlite3_bind_double(statement, 2, now)
+            }
+            guard let previous = event.previous else { continue }
+            run("""
+            INSERT INTO learned_bigrams (previous, word, count, last_used) VALUES (?1, ?2, 1, ?3)
+            ON CONFLICT(previous, word) DO UPDATE SET count = count + 1, last_used = ?3
+            """) { statement in
+                sqlite3_bind_text(statement, 1, previous, -1, Self.transient)
+                sqlite3_bind_text(statement, 2, event.word, -1, Self.transient)
+                sqlite3_bind_double(statement, 3, now)
+            }
+        }
+        prune("learned_words", limit: Self.learnedWordLimit)
+        prune("learned_bigrams", limit: Self.learnedBigramLimit)
+        exec("COMMIT")
+    }
+
+    private func prune(_ table: String, limit: Int) {
+        let rows = query("SELECT COUNT(*) FROM \(table)") { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
+        guard rows > limit else { return }
+        exec("""
+        DELETE FROM \(table) WHERE rowid IN (
+            SELECT rowid FROM \(table) ORDER BY count ASC, last_used ASC LIMIT \(rows - limit)
+        )
+        """)
+    }
+
+    /// Most used learned words, most used first.
+    public func learnedWords(limit: Int) -> [(word: String, count: Int)] {
+        query("SELECT word, count FROM learned_words ORDER BY count DESC LIMIT ?",
+              bind: { sqlite3_bind_int64($0, 1, Int64(limit)) }) { statement in
+            (String(cString: sqlite3_column_text(statement, 0)), Int(sqlite3_column_int64(statement, 1)))
+        }
+    }
+
+    /// Most used learned word pairs, most used first.
+    public func learnedBigrams(limit: Int) -> [(previous: String, word: String, count: Int)] {
+        query("SELECT previous, word, count FROM learned_bigrams ORDER BY count DESC LIMIT ?",
+              bind: { sqlite3_bind_int64($0, 1, Int64(limit)) }) { statement in
+            (String(cString: sqlite3_column_text(statement, 0)),
+             String(cString: sqlite3_column_text(statement, 1)),
+             Int(sqlite3_column_int64(statement, 2)))
+        }
+    }
+
+    public func learnedWordCount() -> Int {
+        query("SELECT COUNT(*) FROM learned_words") { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
+    }
+
+    /// Forget everything learned from typing (the app's reset button).
+    public func clearLearned() {
+        exec("BEGIN; DELETE FROM learned_words; DELETE FROM learned_bigrams; COMMIT;")
     }
 
     // MARK: - Shortcuts

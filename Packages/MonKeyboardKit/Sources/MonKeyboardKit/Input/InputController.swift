@@ -28,6 +28,10 @@ public struct InputSettings: Equatable, Sendable {
     /// falls back to writing the letters and replacing them on commit, for
     /// fields that ignore marked text.
     public var latinMarkedText: Bool = true
+    /// Learn from what the user types (PersonalModel): their frequent words
+    /// rank higher, their own next words come first, and an unknown word
+    /// they keep typing stops being corrected. On-device only.
+    public var learnFromTyping: Bool = true
 
     public init() {}
 
@@ -43,6 +47,7 @@ public struct InputSettings: Equatable, Sendable {
         public static let inputMode = "settings.inputMode"
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
         public static let latinMarkedText = "settings.latinMarkedText"
+        public static let learnFromTyping = "settings.learnFromTyping"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -62,6 +67,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.swipeRecordCorrections, &settings.swipeRecordCorrections)
         flag(Keys.latinLiveCyrillic, &settings.latinLiveCyrillic)
         flag(Keys.latinMarkedText, &settings.latinMarkedText)
+        flag(Keys.learnFromTyping, &settings.learnFromTyping)
         if let raw = defaults.string(forKey: Keys.inputMode),
            let mode = InputMode(rawValue: raw) {
             settings.inputMode = mode
@@ -108,6 +114,11 @@ public final class InputController {
     /// the caret (re-derived from the document, e.g. the word a whole-word
     /// delete leaves behind) does not count: nothing was composed.
     public var onWordCommitted: ((String, WordCommitSource) -> Void)?
+    /// A word was finished, with the word finished right before it in the
+    /// same sentence (nil at a sentence start). Feeds on-device learning
+    /// (PersonalModel); fires wherever `onWordCommitted` does, and also for a
+    /// word ended by punctuation.
+    public var onWordFinished: ((_ word: String, _ previous: String?) -> Void)?
     /// Observation only — a swiped word was removed whole by backspace.
     public var onGestureDeleted: ((String) -> Void)?
     /// Observation only — a swiped word was swapped for one of the bar's
@@ -293,10 +304,10 @@ public final class InputController {
         case .return:
             if composingLatin {
                 if let word = commitLatinComposition(trailing: "") {
-                    onWordCommitted?(word, .typed)
+                    finished(word, .typed)
                 }
             } else if composedLetters > 0, !currentWord.isEmpty {
-                onWordCommitted?(currentWord, .typed)
+                finished(currentWord, .typed)
             }
             composedLetters = 0
             proxy.insertText("\n")
@@ -381,7 +392,7 @@ public final class InputController {
         currentWord = ""
         composedLetters = 0
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-        onWordCommitted?(suggestion.text, .suggestion)
+        finished(suggestion.text, .suggestion)
         onStateChange?()
     }
 
@@ -438,7 +449,7 @@ public final class InputController {
         pendingSpace = true
         autoSpaceTrailing = false
         if shiftState == .shifted { shiftState = .lowercase }
-        onWordCommitted?(cased, .gesture)
+        finished(cased, .gesture)
         onStateChange?()
     }
 
@@ -572,6 +583,13 @@ public final class InputController {
             insertLatinLetter(text)
             return
         }
+        // Punctuation or a digit after a composed word finishes it. Reported
+        // before the mark is written, so a full stop doesn't hide the word
+        // before it.
+        if !MongolianLayout.alphabet.contains(text.lowercased()),
+           composedLetters > 0, !currentWord.isEmpty {
+            finished(currentWord, .typed, reportCommit: false)
+        }
         let output = shiftState.isUppercased ? text.uppercased() : text
         proxy.insertText(output)
 
@@ -600,7 +618,7 @@ public final class InputController {
             lastKeyWasSpace = true
             lastSpaceAt = now()
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-            if composed { onWordCommitted?(word, .typed) }
+            if composed { finished(word, .typed) }
             return
         }
         // Shortcuts expand first and win over autocorrect (system behavior).
@@ -626,10 +644,10 @@ public final class InputController {
             lastKeyWasSpace = true
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-            if composed { onWordCommitted?(correction.text, .typed) }
+            if composed { finished(correction.text, .typed) }
             return
         }
-        if composed { onWordCommitted?(currentWord, .typed) }
+        if composed { finished(currentWord, .typed) }
         // Two space PRESSES make a full stop — not "the text happens to end with
         // a space". Testing the text alone meant a single press turned into a
         // period whenever a space was already there for some other reason:
@@ -837,6 +855,29 @@ public final class InputController {
             word.append(ch)
         }
         return String(word.reversed())
+    }
+
+    /// A composed word is finished: tell the observers. `reportCommit: false`
+    /// keeps a punctuation-ended word out of `onWordCommitted`, whose swipe
+    /// recorder semantics predate it.
+    private func finished(_ word: String, _ source: WordCommitSource, reportCommit: Bool = true) {
+        if reportCommit { onWordCommitted?(word, source) }
+        guard let onWordFinished else { return }
+        onWordFinished(word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))
+    }
+
+    /// The word before `word` in the same sentence, read from the document.
+    /// Commit points report either just after the word is written followed
+    /// by a space (the text ends with a breaker: the word is the last token)
+    /// or with the caret still touching it (precedingWords skips the word
+    /// under the caret, so its last token is the one before).
+    static func previousWord(before word: String, in text: String) -> String? {
+        let tokens = precedingWords(of: text)
+        guard let lastCharacter = text.last, wordBreakers.contains(lastCharacter) else {
+            return tokens.last
+        }
+        guard tokens.last == word.lowercased(), tokens.count >= 2 else { return nil }
+        return tokens[tokens.count - 2]
     }
 
     /// The words preceding the current composition within the same sentence

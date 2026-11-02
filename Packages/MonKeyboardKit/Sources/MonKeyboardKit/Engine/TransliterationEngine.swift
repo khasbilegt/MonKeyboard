@@ -68,7 +68,9 @@ public struct TransliterationEngine: SuggestionEngine {
                 map: TransliterationMap = .default,
                 abbreviations: [String: String] = Abbreviations.bundled,
                 contextModel: ContextModel? = ContextModel.bundled,
-                excludedWords: Set<String> = []) {
+                excludedWords: Set<String> = [],
+                personal: PersonalModel? = nil,
+                habitual: (any Lexicon)? = nil) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.english = english
@@ -77,7 +79,8 @@ public struct TransliterationEngine: SuggestionEngine {
         self.excludedWords = excludedWords
         self.cyrillic = CorrectionEngine(
             lexicon: lexicon, userLexicon: userLexicon, abbreviations: abbreviations,
-            contextModel: contextModel, excludedWords: excludedWords
+            contextModel: contextModel, excludedWords: excludedWords,
+            personal: personal, habitual: habitual
         )
     }
 
