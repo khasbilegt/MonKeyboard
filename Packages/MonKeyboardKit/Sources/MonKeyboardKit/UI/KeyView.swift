@@ -69,6 +69,14 @@ final class KeyView: UIView {
     /// measured 1.2 pt high where a centred label lands 0.3 pt low.
     static let letterLift: CGFloat = 1.5
 
+    /// The system's space-bar "МО": SF Pro compressed, regular weight. Size
+    /// fitted to its device-measured 9.67 pt cap height (and the pair's
+    /// 12.67 pt ink width); the glyphs' ink ends 5.67 pt from the key's
+    /// right edge, baseline 6 pt above its bottom.
+    static let watermarkFont = UIFont.systemFont(ofSize: 13.7, weight: .regular, width: .compressed)
+    private static let watermarkRightInset: CGFloat = 5
+    private static let watermarkBaselineInset: CGFloat = 6
+
     init(key: Key) {
         self.key = key
         super.init(frame: .zero)
@@ -85,7 +93,7 @@ final class KeyView: UIView {
         label.adjustsFontSizeToFitWidth = false
         label.clipsToBounds = false
         imageView.contentMode = .center
-        watermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
+        watermark.font = Self.watermarkFont
         watermark.textAlignment = .right
         watermark.isHidden = true
         versionWatermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
@@ -152,9 +160,12 @@ final class KeyView: UIView {
             )
         }
         imageView.frame = background.bounds
+        let font = Self.watermarkFont
         watermark.frame = CGRect(
-            x: 0, y: background.bounds.height - 20,
-            width: background.bounds.width - 7, height: 14
+            x: 0,
+            y: background.bounds.height - Self.watermarkBaselineInset - font.ascender,
+            width: background.bounds.width - Self.watermarkRightInset,
+            height: font.lineHeight
         )
         versionWatermark.frame = CGRect(
             x: 7, y: background.bounds.height - 20,
@@ -204,7 +215,7 @@ final class KeyView: UIView {
         case .space:
             watermark.isHidden = false
             watermark.text = "МО"
-            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
+            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
             versionWatermark.isHidden = false
             versionWatermark.text = Self.versionString
             versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
