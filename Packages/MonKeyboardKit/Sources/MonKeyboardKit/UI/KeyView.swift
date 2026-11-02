@@ -29,6 +29,9 @@ final class KeyView: UIView {
     var stripStyle = false
 
     private let label = UILabel()
+    /// Caption of the key that returns to the letter layer: the letter
+    /// layer's own alphabet (АБВ, or ABC on the Latin layer).
+    var lettersTitle = "АБВ"
     /// The pad's phone letters under a digit ("ABC" under 2).
     private let subtitle = UILabel()
     private let imageView = UIImageView()
@@ -226,7 +229,7 @@ final class KeyView: UIView {
             label.isHidden = false
             label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
             label.text = switch layer {
-            case .letters: "АБВ"
+            case .letters: lettersTitle
             case .numbers, .numpad: "123"
             case .symbols: "#+="
             }

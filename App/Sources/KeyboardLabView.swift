@@ -31,15 +31,24 @@ final class KeyboardLabModel: ObservableObject {
             self?.reloadSharedData()
         }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
-        if let store = UserStore.shared() {
-            let userWords = store.words().map { (word: $0, frequency: 40_000) }
-            input.engine = CorrectionEngine(
-                lexicon: Dictionaries.bundled(),
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+        inputMode = input.settings.inputMode
+        let userWords = UserStore.shared()?.words().map { (word: $0, frequency: 40_000) } ?? []
+        let userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+        switch input.settings.inputMode {
+        case .cyrillic:
+            input.engine = CorrectionEngine(lexicon: Dictionaries.bundled(), userLexicon: userLexicon)
+        case .latin:
+            input.engine = TransliterationEngine(
+                lexicon: Dictionaries.bundled(), userLexicon: userLexicon,
+                map: TransliterationMap.load(from: AppGroup.sharedDefaults)
             )
+        }
+        if let store = UserStore.shared() {
             input.shortcuts = store.shortcutMap()
         }
     }
+    /// Mirrors the setting so the Lab keyboard draws the chosen layer.
+    @Published var inputMode: InputMode = .cyrillic
 }
 
 struct KeyboardLabView: View {
@@ -137,6 +146,12 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)
         }
+        view.onSelectInputMode = { [weak model] mode in
+            guard let model else { return }
+            AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
+            model.reloadSharedData() // re-reads the mode and rebuilds the engine
+            model.input.onStateChange?()
+        }
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }
             model.text = model.proxy.buffer
@@ -162,6 +177,7 @@ private struct LabKeyboard: UIViewRepresentable {
     private func apply(to view: KeyboardView) {
         view.appearance = dark ? .dark : .light
         view.numpadSymbols = model.fieldKind.numpadSymbols
+        view.inputMode = model.inputMode
     }
 }
 

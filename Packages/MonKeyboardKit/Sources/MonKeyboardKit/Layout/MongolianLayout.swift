@@ -91,7 +91,7 @@ public enum MongolianLayout {
     /// On Face ID iPhones the system draws globe/mic below the keyboard, so
     /// the layout only includes a globe key when the host asks for one
     /// (`needsInputModeSwitchKey`).
-    private static func bottomRow(switchTo layer: Layer, globe: Bool) -> [Key] {
+    static func bottomRow(switchTo layer: Layer, globe: Bool) -> [Key] {
         if globe {
             return [
                 Key(.switchLayer(layer), width: 2.0),

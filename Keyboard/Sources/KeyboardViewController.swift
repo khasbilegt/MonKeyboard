@@ -32,6 +32,9 @@ final class KeyboardViewController: UIInputViewController {
     /// rebuilding the engine. Refreshed in `reloadSharedData`.
     private var excludedWords: Set<String> = []
     private var userWordSet: Set<String> = []
+    /// Personal words as the engine takes them, kept so a mode switch can
+    /// rebuild the engine without re-reading the store.
+    private var userLexicon: MemoryLexicon?
     /// Only touched when the overlay is on, so the mmap stays unopened for
     /// everyone else.
     private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
@@ -143,6 +146,14 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let store = UserStore.shared() else { return }
             store.addWord(word)
             self.reloadSharedData() // engine now knows the word
+        }
+        keyboardView.onSelectInputMode = { [weak self] mode in
+            guard let self else { return }
+            // Persist so the app's setting follows and the next appearance
+            // keeps the choice (silently stays in-session without Full Access).
+            AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
+            self.applyInputMode(mode)
+            self.appendDebug("MODE \(mode.rawValue)")
         }
         keyboardView.onExcludeWord = { [weak self] suggestion in
             guard let self else { return }
@@ -285,7 +296,8 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        keyboardView.swipeTypingEnabled = input.settings.swipeTyping
+        latinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        syncInputModeViews()
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()
         SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
@@ -305,12 +317,50 @@ final class KeyboardViewController: UIInputViewController {
             }
             excludedWords = newExcluded
             userWordSet = newUserWords
-            input.engine = CorrectionEngine(
+            userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+            input.engine = makeEngine(userLexicon: userLexicon)
+            input.shortcuts = store.shortcutMap()
+        } else {
+            userLexicon = nil
+            input.engine = makeEngine(userLexicon: nil)
+        }
+    }
+
+    /// Switch layers in place: controller state, engine, keys.
+    private func applyInputMode(_ mode: InputMode) {
+        input.setInputMode(mode)
+        input.engine = makeEngine(userLexicon: userLexicon)
+        syncInputModeViews()
+        refresh()
+    }
+
+    /// Swipe decodes against the Cyrillic letter geometry; the Latin layer
+    /// has none to offer yet.
+    private func syncInputModeViews() {
+        let latin = input.settings.inputMode == .latin
+        keyboardView.inputMode = input.settings.inputMode
+        keyboardView.swipeTypingEnabled = input.settings.swipeTyping && !latin
+    }
+
+    /// The user's Latin→Cyrillic table, refreshed with the settings.
+    private var latinMap: TransliterationMap = .default
+
+    /// The engine for the current input mode over the same dictionary.
+    private func makeEngine(userLexicon: MemoryLexicon?) -> any SuggestionEngine {
+        switch input.settings.inputMode {
+        case .cyrillic:
+            return CorrectionEngine(
                 lexicon: Dictionaries.bundled(),
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords),
+                userLexicon: userLexicon,
                 excludedWords: excludedWords
             )
-            input.shortcuts = store.shortcutMap()
+        case .latin:
+            return TransliterationEngine(
+                lexicon: Dictionaries.bundled(),
+                userLexicon: userLexicon,
+                map: latinMap,
+                excludedWords: excludedWords
+            )
         }
     }
 

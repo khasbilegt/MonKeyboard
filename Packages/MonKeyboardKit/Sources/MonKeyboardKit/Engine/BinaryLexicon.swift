@@ -151,6 +151,14 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
         find(word.lowercased()).map(frequency(id:))
     }
 
+    public func hasWords(withPrefix prefix: String) -> Bool {
+        let key = Array(prefix.lowercased().utf8)
+        let id = lowerBound(key)
+        guard id < wordCount else { return false }
+        let bytes = wordBytes(id)
+        return bytes.count >= key.count && bytes.prefix(key.count).elementsEqual(key)
+    }
+
     public func completions(of prefix: String, limit: Int) -> [String] {
         guard !prefix.isEmpty else { return [] }
         let p = prefix.lowercased()

@@ -47,6 +47,37 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// The user chose a letter layer (Cyrillic ↔ Latin) on the suggestion
+    /// bar. No key — the bar is the one strip with room for a gesture: a
+    /// sideways drag. From the first movement the keys and the bar's words
+    /// fade out and the layout names fade in, the selection following the
+    /// finger; lifting commits. A quick flick is the same gesture ended
+    /// early — the fade just completes into the new layout. A stationary
+    /// hold is a different gesture (remove-word prompt) and never collides.
+    /// The host applies the mode (it owns settings and engine) and sets
+    /// `inputMode`, which rebuilds the keys; the fades are handled here.
+    public var onSelectInputMode: ((InputMode) -> Void)? {
+        didSet {
+            if modePan == nil {
+                let pan = UIPanGestureRecognizer(target: self, action: #selector(modePanChanged(_:)))
+                pan.delegate = self
+                suggestionBar.addGestureRecognizer(pan)
+                modePan = pan
+            }
+        }
+    }
+    private var modePan: UIPanGestureRecognizer?
+    private lazy var modePicker = InputModePickerView()
+    private var modePanStartX: CGFloat = 0
+    /// The picker is on screen (a drag is under way).
+    private var pickingMode = false
+    private var pickedMode: InputMode = .cyrillic
+    /// Sideways travel that moves the selection to the neighbouring layer.
+    private static let pickerSelectDistance: CGFloat = 24
+    /// A flick released before travelling that far still means "the other
+    /// one" when it was clearly going somewhere.
+    private static let flickVelocity: CGFloat = 250
+
     /// The user held a suggestion and confirmed removing that word from the
     /// dictionary. The prompt itself lives in the bar; this fires only on
     /// confirmation.
@@ -111,6 +142,14 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Include a globe key in the bottom row. False on Face ID devices,
     /// where the system draws globe/mic below the keyboard.
+    /// Which letter layer to draw. Changing it rebuilds the keys.
+    public var inputMode: InputMode = .cyrillic {
+        didSet {
+            guard inputMode != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+        }
+    }
+
     public var showsGlobeKey = true {
         didSet {
             guard showsGlobeKey != oldValue, let layer = currentLayer else { return }
@@ -151,6 +190,92 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         generator.prepare() // keep the Taptic Engine warm from the start
         return generator
     }()
+
+    // MARK: - Input mode gestures
+
+    @objc private func modePanChanged(_ recognizer: UIPanGestureRecognizer) {
+        let x = recognizer.location(in: self).x
+        switch recognizer.state {
+        case .began:
+            modePanStartX = x
+            pickedMode = inputMode
+            openModePicker()
+        case .changed:
+            guard pickingMode else { return }
+            select(forTravel: x - modePanStartX)
+        case .ended:
+            guard pickingMode else { return }
+            let dx = x - modePanStartX
+            let vx = recognizer.velocity(in: self).x
+            // A flick that ended short of the selection distance still picks
+            // the layer it was heading for.
+            if pickedMode == inputMode, abs(vx) >= Self.flickVelocity {
+                select(forTravel: vx > 0 ? Self.pickerSelectDistance : -Self.pickerSelectDistance)
+            } else {
+                select(forTravel: dx)
+            }
+            closeModePicker(applying: pickedMode)
+        case .cancelled, .failed:
+            guard pickingMode else { return }
+            closeModePicker(applying: nil)
+        default:
+            break
+        }
+    }
+
+    /// Slide right for the layer to the right, left for the left; the names
+    /// sit in `InputMode.allCases` order.
+    private func select(forTravel dx: CGFloat) {
+        let modes = InputMode.allCases
+        let current = modes.firstIndex(of: inputMode) ?? 0
+        let step = dx >= Self.pickerSelectDistance ? 1 : dx <= -Self.pickerSelectDistance ? -1 : 0
+        let candidate = modes[min(max(current + step, 0), modes.count - 1)]
+        if candidate != pickedMode {
+            pickedMode = candidate
+            if playsHaptics { haptics.impactOccurred(intensity: 0.7) }
+            haptics.prepare()
+        }
+        modePicker.select(pickedMode, animated: true)
+    }
+
+    private func openModePicker() {
+        pickingMode = true
+        if modePicker.superview == nil {
+            addSubview(modePicker)
+        }
+        modePicker.frame = bounds
+        modePicker.appearance = appearance
+        modePicker.alpha = 0
+        modePicker.select(inputMode, animated: false)
+        bringSubviewToFront(modePicker)
+        UIView.animate(withDuration: 0.3) {
+            self.setKeysAlpha(0)
+            self.suggestionBar.alpha = 0
+            self.modePicker.alpha = 1
+        }
+    }
+
+    private func closeModePicker(applying mode: InputMode?) {
+        pickingMode = false
+        if let mode, mode != inputMode {
+            if playsHaptics { haptics.impactOccurred(intensity: 1.0) }
+            haptics.prepare()
+            onSelectInputMode?(mode)
+            setKeysAlpha(0) // the rebuilt keys start invisible and fade in
+        }
+        UIView.animate(withDuration: 0.25, animations: {
+            self.modePicker.alpha = 0
+            self.setKeysAlpha(1)
+            self.suggestionBar.alpha = 1
+        }, completion: { _ in
+            if !self.pickingMode { self.modePicker.removeFromSuperview() }
+        })
+    }
+
+    private func setKeysAlpha(_ alpha: CGFloat) {
+        for view in keyViews.flatMap({ $0 }) { view.alpha = alpha }
+        for line in stripSeparators { line.alpha = alpha }
+    }
 
     // MARK: - State updates
 
@@ -247,9 +372,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // there, so the bar goes. The field's few useful characters take its
         // place, or with none, the pad's keys take its height.
         suggestionBar.isHidden = layer == .numpad
-        let layout = MongolianLayout.layout(
-            for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols
-        )
+        let layout = switch inputMode {
+        case .cyrillic:
+            MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+        case .latin:
+            LatinLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+        }
         hasSymbolStrip = layout.hasSymbolStrip
         stripSeparators.forEach { $0.removeFromSuperview() }
         stripSeparators = hasSymbolStrip
@@ -264,6 +392,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
                 let view = KeyView(key: key)
+                view.lettersTitle = inputMode == .latin ? "ABC" : "АБВ"
                 view.showsPopup = popups
                 // The pad paints its digits like letters, the way the system
                 // pad does; the other non-letter layers go all special gray.
@@ -1077,6 +1206,10 @@ final class SuggestionBarView: UIView {
         restyle()
     }
 
+    /// Drop the remove-word prompt (the held finger went on to do something
+    /// else, e.g. slide into the layout picker).
+    func dismissPrompt() { cancelPrompt() }
+
     private func cancelPrompt() {
         promptTimeout?.invalidate()
         promptTimeout = nil
@@ -1216,6 +1349,103 @@ final class SuggestionBarView: UIView {
                 height: pillHeight - 10
             )
         }
+    }
+}
+
+
+/// Full-keyboard overlay while a held finger slides between letter layers:
+/// the layout names side by side, the one under selection on a pill.
+final class InputModePickerView: UIView {
+
+    var appearance: UIKeyboardAppearance = .light {
+        didSet { restyle() }
+    }
+
+    /// The layout names, small, under the codes.
+    private let labels: [UILabel] = InputMode.allCases.map { mode in
+        let label = UILabel()
+        label.text = mode.displayName
+        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.textAlignment = .center
+        return label
+    }
+    /// MN / EN — the mark people recognise without reading.
+    private let codes: [UILabel] = InputMode.allCases.map { mode in
+        let label = UILabel()
+        label.attributedText = NSAttributedString(string: mode.shortCode, attributes: [
+            .font: UIFont.systemFont(ofSize: 44, weight: .bold),
+            .kern: 2,
+        ])
+        label.textAlignment = .center
+        return label
+    }
+    private let pill = UIView()
+    private var selected: InputMode = .cyrillic
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false // the bar's gesture keeps driving
+        pill.layer.cornerCurve = .continuous
+        addSubview(pill)
+        labels.forEach(addSubview)
+        codes.forEach(addSubview)
+        restyle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func select(_ mode: InputMode, animated: Bool) {
+        selected = mode
+        guard animated else { layoutPill(); restyle(); return }
+        UIView.animate(withDuration: 0.15) {
+            self.layoutPill()
+            self.restyle()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let count = CGFloat(labels.count)
+        let slotWidth = bounds.width / count
+        let centerY = bounds.midY
+        for (index, label) in labels.enumerated() {
+            codes[index].frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 40, width: slotWidth, height: 52)
+            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY + 12, width: slotWidth, height: 20)
+        }
+        layoutPill()
+    }
+
+    private func layoutPill() {
+        guard let index = InputMode.allCases.firstIndex(of: selected) else { return }
+        let label = labels[index]
+        let width = max(codes[index].intrinsicContentSize.width, label.intrinsicContentSize.width) + 64
+        // Wraps the code and the name together.
+        pill.frame = CGRect(x: label.frame.midX - width / 2, y: codes[index].frame.minY - 8,
+                            width: width, height: label.frame.maxY - codes[index].frame.minY + 18)
+        pill.layer.cornerRadius = 26
+    }
+
+    private func restyle() {
+        let dark = appearance == .dark
+        pill.backgroundColor = dark ? UIColor(white: 1, alpha: 0.24) : .white
+        for (index, label) in labels.enumerated() {
+            let isSelected = InputMode.allCases[index] == selected
+            codes[index].textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 1 : 0.4)
+            label.textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 0.75 : 0.35)
+        }
+    }
+}
+
+
+extension KeyboardView: UIGestureRecognizerDelegate {
+    /// The layer picker's drag must be sideways; anything steeper is not it.
+    public override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard recognizer === modePan, let pan = recognizer as? UIPanGestureRecognizer else {
+            return super.gestureRecognizerShouldBegin(recognizer)
+        }
+        let v = pan.velocity(in: self)
+        return abs(v.x) > abs(v.y) * 1.5
     }
 }
 #endif
