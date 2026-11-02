@@ -1299,7 +1299,7 @@ final class SuggestionBarView: UIView {
         let alpha: CGFloat = visible ? 1 : 0
         guard pills[index].alpha != alpha else { return }
         if animated {
-            UIView.animate(withDuration: MorphingLabel.duration, delay: 0,
+            UIView.animate(withDuration: MorphingLabel.fadeInDuration, delay: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.pills[index].alpha = alpha
             }

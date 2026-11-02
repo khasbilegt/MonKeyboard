@@ -54,6 +54,24 @@ final class KeyboardViewController: UIInputViewController {
     /// Personal words as the engine takes them, kept so a mode switch can
     /// rebuild the engine without re-reading the store.
     private var userLexicon: MemoryLexicon?
+
+    // MARK: On-device learning (PersonalModel)
+
+    /// What this person's typing taught; nil when learning is off or the
+    /// shared store is unreachable (no Full Access).
+    private var personal: PersonalModel?
+    /// Their most used words, searched unpruned by the engine.
+    private var habitual: MemoryLexicon?
+    /// Finished words not yet written to the store; flushed in batches and
+    /// whenever the keyboard goes away.
+    private var pendingUsage: [(word: String, previous: String?)] = []
+    private static let usageFlushBatch = 20
+    /// How much of the learned data is held in memory.
+    private static let personalWordLimit = 3_000
+    private static let personalPairLimit = 10_000
+    private static let habitualLimit = 2_000
+    /// Learned unknown words join the personal words at this frequency.
+    private static let promotedWordFrequency = 20_000
     /// Only touched when the overlay is on, so the mmap stays unopened for
     /// everyone else.
     private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
@@ -68,12 +86,17 @@ final class KeyboardViewController: UIInputViewController {
 
     private var gestureDecoder: GestureDecoder? {
         if let cached = gestureDecoderCache { return cached }
+        MemoryProbe.mark("decoder-build-begin")
         let decoder = GestureDecoder.bundled(
             extraWords: Array(userWordSet), excluding: excludedWords
         )
         gestureDecoderCache = decoder
+        MemoryProbe.mark("decoder-build-end")
         return decoder
     }
+
+    /// Footprint sampling while visible (see MemoryProbe).
+    private var memoryPoll: Timer?
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
@@ -130,6 +153,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        MemoryProbe.mark("launch shared-data=" + (SharedData.url("main", "dict") != nil ? "found" : "MISSING"))
 
         input = InputController(
             proxy: TextDocumentProxyAdapter(controller: self),
@@ -195,6 +219,8 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             store.excludeWord(word)
+            self.personal?.forget(word)
+            self.pendingUsage.removeAll { $0.word == word || $0.previous == word }
             self.reloadSharedData() // engine now filters the word out
             self.appendDebug("EXCLUDED \(word)")
             self.refresh()
@@ -209,6 +235,7 @@ final class KeyboardViewController: UIInputViewController {
             // Four, so three alternatives remain after the best one is
             // committed — the bar has three columns to fill.
             let candidates = decoder.decode(stroke, limit: 4)
+            MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
@@ -233,6 +260,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         input.onWordCommitted = { [weak self] word, source in
             self?.swipeRecorder.wordCommitted(word, source: source)
+        }
+        input.onWordFinished = { [weak self] word, previous in
+            self?.learn(word, after: previous)
         }
         keyboardView.onGesturePreview = { [weak self] stroke in
             guard let self, let decoder = self.gestureDecoder else { return }
@@ -273,12 +303,26 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
+        MemoryProbe.mark("appear")
+        memoryPoll?.invalidate()
+        memoryPoll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MemoryProbe.mark("tick")
+        }
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        MemoryProbe.mark("MEMORY-WARNING")
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appearancePoll?.invalidate()
         appearancePoll = nil
+        memoryPoll?.invalidate()
+        memoryPoll = nil
+        if let store = UserStore.shared() { flushUsage(to: store) }
+        MemoryProbe.mark("disappear")
     }
 
     override func viewWillLayoutSubviews() {
@@ -324,6 +368,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Without Full Access the store is unreachable and the keyboard simply
     /// runs on the bundled dictionary.
     private func reloadSharedData() {
+        defer { MemoryProbe.mark("reload-shared-data") }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
@@ -341,10 +386,23 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.swipeTrailStyle = SwipeTrailStyle.load(from: AppGroup.sharedDefaults)
         configureDebugOverlay(enabled: input.settings.debugOverlay)
         if let store = UserStore.shared() {
-            let userWords = store.words().map {
+            flushUsage(to: store)
+            let newExcluded = store.excludedWords()
+            loadPersonal(from: store, excluded: newExcluded)
+            // Unknown words the user kept typing (PersonalModel.promotionCount
+            // times, never corrected away) count as their words: known, and
+            // swipeable.
+            let dictionary = Dictionaries.bundled()
+            let promoted = (personal?.frequentWords(minimumCount: PersonalModel.promotionCount,
+                                                    limit: Self.personalWordLimit) ?? [])
+                .map(\.word)
+                .filter { !dictionary.contains($0) && !newExcluded.contains($0) }
+            var userWords = store.words().map {
                 (word: $0, frequency: GestureDecoder.userWordFrequency)
             }
-            let newExcluded = store.excludedWords()
+            let taught = Set(userWords.map(\.word))
+            userWords += promoted.filter { !taught.contains($0) }
+                .map { (word: $0, frequency: Self.promotedWordFrequency) }
             let newUserWords = Set(userWords.map(\.word))
             // Only rebuild when the word lists actually moved: reloadSharedData
             // runs on every appearance, and rebuilding the gesture index on each
@@ -361,6 +419,48 @@ final class KeyboardViewController: UIInputViewController {
             userLexicon = nil
             input.engine = makeEngine(userLexicon: nil)
         }
+    }
+
+    /// Load what was learned, capped for memory.
+    private func loadPersonal(from store: UserStore, excluded: Set<String>) {
+        guard input.settings.learnFromTyping else {
+            personal = nil
+            habitual = nil
+            return
+        }
+        let model = PersonalModel(
+            unigrams: store.learnedWords(limit: Self.personalWordLimit)
+                .filter { !excluded.contains($0.word) },
+            bigrams: store.learnedBigrams(limit: Self.personalPairLimit)
+                .filter { !excluded.contains($0.word) && !excluded.contains($0.previous) }
+        )
+        personal = model
+        let frequent = model.frequentWords(minimumCount: 2, limit: Self.habitualLimit)
+        habitual = frequent.isEmpty ? nil : MemoryLexicon(
+            entries: frequent.map { (word: $0.word, frequency: Self.promotedWordFrequency) }
+        )
+    }
+
+    /// Record a finished word (and the one before it) unless learning is off
+    /// or the field is one whose words aren't language (addresses).
+    private func learn(_ word: String, after previous: String?) {
+        guard let personal, input.settings.learnFromTyping,
+              textDocumentProxy.keyboardType != .URL,
+              textDocumentProxy.keyboardType != .emailAddress,
+              let normalized = PersonalModel.normalize(word),
+              !excludedWords.contains(normalized) else { return }
+        let before = previous.flatMap(PersonalModel.normalize)
+        personal.record(normalized, after: before)
+        pendingUsage.append((normalized, before))
+        if pendingUsage.count >= Self.usageFlushBatch, let store = UserStore.shared() {
+            flushUsage(to: store)
+        }
+    }
+
+    private func flushUsage(to store: UserStore) {
+        guard !pendingUsage.isEmpty else { return }
+        store.recordUsage(pendingUsage)
+        pendingUsage.removeAll()
     }
 
     /// Switch layers in place: controller state, engine, keys.
@@ -389,14 +489,18 @@ final class KeyboardViewController: UIInputViewController {
             return CorrectionEngine(
                 lexicon: Dictionaries.bundled(),
                 userLexicon: userLexicon,
-                excludedWords: excludedWords
+                excludedWords: excludedWords,
+                personal: personal,
+                habitual: habitual
             )
         case .latin:
             return TransliterationEngine(
                 lexicon: Dictionaries.bundled(),
                 userLexicon: userLexicon,
                 map: latinMap,
-                excludedWords: excludedWords
+                excludedWords: excludedWords,
+                personal: personal,
+                habitual: habitual
             )
         }
     }

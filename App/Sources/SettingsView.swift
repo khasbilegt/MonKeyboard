@@ -24,6 +24,10 @@ struct SettingsView: View {
     private var latinLiveCyrillic = false
     @AppStorage(InputSettings.Keys.latinMarkedText, store: AppGroup.sharedDefaults)
     private var latinMarkedText = true
+    @AppStorage(InputSettings.Keys.learnFromTyping, store: AppGroup.sharedDefaults)
+    private var learnFromTyping = true
+    @State private var learnedWordCount = 0
+    @State private var confirmingForget = false
     @State private var showingIntroduction = false
     @State private var confirmingClearEmoji = false
     @State private var emojiCleared = false
@@ -78,6 +82,41 @@ struct SettingsView: View {
                 Toggle(isOn: $doubleSpacePeriod) {
                     Label("Давхар зай → цэг", systemImage: "space")
                 }
+            }
+
+            Section {
+                Toggle(isOn: $learnFromTyping) {
+                    Label("Бичсэнээс суралцах", systemImage: "brain")
+                }
+                if learnedWordCount > 0 {
+                    LabeledContent("Сурсан үг", value: "\(learnedWordCount)")
+                    Button(role: .destructive) {
+                        confirmingForget = true
+                    } label: {
+                        Label("Сурсан зүйлсийг арилгах", systemImage: "trash")
+                    }
+                }
+            } header: {
+                Text("Суралцах")
+            } footer: {
+                Text("Таны байнга бичдэг үгийг түрүүлж санал болгож, нэг үгийн "
+                     + "араас ихэвчлэн бичдэг үг тань дараагийн үгээр гарч ирнэ. "
+                     + "Толь бичигт байхгүй үгийг гурван удаа засуулалгүй бичвэл "
+                     + "засахаа болино. Бүгд зөвхөн энэ утсан дээр хадгалагдана.")
+            }
+            .confirmationDialog(
+                "Бичсэнээс сурсан бүх зүйл устана.",
+                isPresented: $confirmingForget,
+                titleVisibility: .visible
+            ) {
+                Button("Арилгах", role: .destructive) {
+                    UserStore.shared()?.clearLearned()
+                    learnedWordCount = 0
+                }
+                Button("Болих", role: .cancel) {}
+            }
+            .onAppear {
+                learnedWordCount = UserStore.shared()?.learnedWordCount() ?? 0
             }
 
             Section {

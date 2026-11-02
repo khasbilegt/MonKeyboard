@@ -101,11 +101,14 @@ public struct GestureDecoder: Sendable {
     /// Collapsed key sequence per word, as letter ids rather than Characters.
     /// The hot loop touches these once per candidate per letter, and hashing
     /// Characters there dominated the decode; ids index a flat array instead.
-    private let keySequences: [[Int]]
+    /// Packed: word i's ids are `letters[sequenceStarts[i]..<sequenceStarts[i+1]]`
+    /// (40K separate [Int] arrays cost ~3 MB of keyboard memory).
+    private let letters: [UInt8]
+    private let sequenceStarts: [UInt32]
     /// Letter → id, assigned once over the vocabulary's alphabet.
     private let letterIds: [Character: Int]
     /// (first letter id, last letter id) → word indices.
-    private let buckets: [Pair: [Int]]
+    private let buckets: [Pair: [UInt32]]
 
     struct Pair: Hashable { let first: Int; let last: Int }
 
@@ -148,10 +151,6 @@ public struct GestureDecoder: Sendable {
     }
 
     public let weights: Weights
-    /// Every word in the vocabulary, for "could this label have been decoded
-    /// at all" — a miss on an out-of-vocabulary word is a vocabulary problem,
-    /// not a scoring one, and the replay report keeps them apart.
-    private let wordSet: Set<String>
 
     /// A candidate's endpoints must lie within this many key widths of the
     /// stroke's endpoints. Treated as a heuristic, not a lossless filter: the
@@ -164,8 +163,9 @@ public struct GestureDecoder: Sendable {
         self.weights = weights
         var words: [String] = []
         var logs: [Double] = []
-        var sequences: [[Int]] = []
-        var buckets: [Pair: [Int]] = [:]
+        var letters: [UInt8] = []
+        var starts: [UInt32] = [0]
+        var buckets: [Pair: [UInt32]] = [:]
         var letterIds: [Character: Int] = [:]
         words.reserveCapacity(entries.count)
         for (word, frequency) in entries {
@@ -177,23 +177,36 @@ public struct GestureDecoder: Sendable {
                 letterIds[letter] = id
                 return id
             }
+            // Letter ids are packed as bytes; a vocabulary with more than 256
+            // distinct letters (only possible via odd personal words) skips
+            // the words past that point rather than overflow.
+            guard ids.allSatisfy({ $0 < 256 }) else { continue }
             buckets[Pair(first: ids[0], last: ids[ids.count - 1]), default: []]
-                .append(words.count)
+                .append(UInt32(words.count))
             words.append(word)
             logs.append(log(Double(max(frequency, 1))))
-            sequences.append(ids)
+            letters.append(contentsOf: ids.map { UInt8($0) })
+            starts.append(UInt32(letters.count))
         }
         self.words = words
-        self.wordSet = Set(words)
         self.logFrequency = logs
-        self.keySequences = sequences
+        self.letters = letters
+        self.sequenceStarts = starts
         self.letterIds = letterIds
         self.buckets = buckets
     }
 
-    /// Whether the decoder could ever produce `word`.
+    /// Whether the decoder could ever produce `word` — for the replay
+    /// report, which keeps out-of-vocabulary misses apart from scoring ones.
+    /// A linear scan: the keyboard never asks, and a set of 40K words would
+    /// sit in its memory for nothing.
     public func contains(_ word: String) -> Bool {
-        wordSet.contains(word.lowercased())
+        words.contains(word.lowercased())
+    }
+
+    /// Word `index`'s letter ids.
+    private func sequence(_ index: Int) -> ArraySlice<UInt8> {
+        letters[Int(sequenceStarts[index])..<Int(sequenceStarts[index + 1])]
     }
 
     /// Consecutive duplicates removed: a repeated letter cannot bend the path.
@@ -259,7 +272,7 @@ public struct GestureDecoder: Sendable {
                 guard let indices = buckets[Pair(first: first, last: last)] else { continue }
                 for index in indices {
                     guard let candidate = evaluate(
-                        index: index, stroke: stroke, centers: centers, sampled: sampled,
+                        index: Int(index), stroke: stroke, centers: centers, sampled: sampled,
                         normalized: normalized, strokeLength: strokeLength
                     ) else { continue }
                     best.append(candidate)
@@ -306,9 +319,10 @@ public struct GestureDecoder: Sendable {
         // keys. Jitter at the ends affects every candidate alike, so what
         // survives is the real difference — a word ending one key over pays for
         // it instead of buying its way past on frequency.
-        let sequence = keySequences[index]
+        let sequence = self.sequence(index)
         var endpoints: CGFloat = 0
-        if let head = centers[sequence[0]], let tail = centers[sequence[sequence.count - 1]] {
+        if let first = sequence.first, let last = sequence.last,
+           let head = centers[Int(first)], let tail = centers[Int(last)] {
             endpoints = (sampled[0].distance(to: head)
                          + sampled[Self.sampleCount - 1].distance(to: tail))
                 / stroke.keyWidth
@@ -357,15 +371,18 @@ public struct GestureDecoder: Sendable {
         var shape: CGFloat = 0
         for i in 0..<Self.sampleCount { shape += normalized[i].distance(to: templateShape[i]) }
         shape /= CGFloat(Self.sampleCount)
-        let sequence = keySequences[index]
+        let sequence = self.sequence(index)
         var endpoints: CGFloat = 0
-        if let head = centers[sequence[0]], let tail = centers[sequence[sequence.count - 1]] {
+        if let first = sequence.first, let last = sequence.last,
+           let head = centers[Int(first)], let tail = centers[Int(last)] {
             endpoints = (sampled[0].distance(to: head) + sampled[Self.sampleCount - 1].distance(to: tail)) / stroke.keyWidth
         }
         let ratio = strokeLength > 0 ? templateLength / strokeLength : 0
         let tolerance = endpointRadius * stroke.keyWidth
-        let passesEndpoints = centers[sequence[0]].map { sampled[0].distance(to: $0) <= tolerance } ?? false
-            && centers[sequence[sequence.count - 1]].map { sampled[Self.sampleCount - 1].distance(to: $0) <= tolerance } ?? false
+        let passesEndpoints = sequence.first.flatMap { centers[Int($0)] }
+            .map { sampled[0].distance(to: $0) <= tolerance } ?? false
+            && sequence.last.flatMap { centers[Int($0)] }
+            .map { sampled[Self.sampleCount - 1].distance(to: $0) <= tolerance } ?? false
         let score = weights.frequency * logFrequency[index]
             - weights.location * Double(location)
             - weights.shape * Double(shape)
@@ -393,12 +410,12 @@ public struct GestureDecoder: Sendable {
     /// rejection test, so it must not allocate. Nil when a letter has no
     /// base-layer key.
     private func templateLength(_ index: Int, centers: [CGPoint?]) -> CGFloat? {
-        let sequence = keySequences[index]
-        guard let firstId = sequence.first, let start = centers[firstId] else { return nil }
+        let sequence = self.sequence(index)
+        guard let firstId = sequence.first, let start = centers[Int(firstId)] else { return nil }
         var previous = start
         var total: CGFloat = 0
         for id in sequence.dropFirst() {
-            guard let centre = centers[id] else { return nil }
+            guard let centre = centers[Int(id)] else { return nil }
             total += previous.distance(to: centre)
             previous = centre
         }
@@ -409,11 +426,11 @@ public struct GestureDecoder: Sendable {
     /// Nil when the word uses a letter with no base-layer key (щ, ъ are
     /// long-press only, so they cannot be swiped at all).
     private func trace(_ index: Int, centers: [CGPoint?]) -> [CGPoint]? {
-        let sequence = keySequences[index]
+        let sequence = self.sequence(index)
         var points: [CGPoint] = []
         points.reserveCapacity(sequence.count)
         for id in sequence {
-            guard let centre = centers[id] else { return nil }
+            guard let centre = centers[Int(id)] else { return nil }
             points.append(centre)
         }
         return points.count >= 2 ? points : nil
@@ -468,14 +485,37 @@ public struct GestureDecoder: Sendable {
         let cached = cachedBundledEntries
         cacheLock.unlock()
         if let cached { return cached }
-        guard let url = Bundle.module.url(forResource: "swipe-words", withExtension: "tsv"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        guard let url = SharedData.url("swipe-words", "tsv"),
+              let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
+        // Parsed straight from the mapped bytes: no whole-file String and no
+        // per-line split arrays, which left ~5 MB of the keyboard's heap
+        // dirty after a parse that only keeps the entries.
         var entries: [(word: String, frequency: Int)] = []
         entries.reserveCapacity(40_000)
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            let parts = line.split(separator: "\t")
-            guard parts.count == 2, let frequency = Int(parts[1]) else { continue }
-            entries.append((String(parts[0]), frequency))
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            var lineStart = 0
+            while lineStart < bytes.count {
+                var tab = -1, end = lineStart
+                while end < bytes.count, bytes[end] != 0x0A {
+                    if bytes[end] == 0x09, tab < 0 { tab = end }
+                    end += 1
+                }
+                if tab > lineStart, tab + 1 < end {
+                    var frequency = 0, valid = true
+                    for i in (tab + 1)..<end {
+                        let digit = Int(bytes[i]) - 0x30
+                        guard digit >= 0, digit <= 9 else { valid = false; break }
+                        frequency = frequency * 10 + digit
+                    }
+                    if valid {
+                        let word = String(decoding: UnsafeBufferPointer(rebasing: bytes[lineStart..<tab]),
+                                          as: UTF8.self)
+                        entries.append((word, frequency))
+                    }
+                }
+                lineStart = end + 1
+            }
         }
         guard !entries.isEmpty else { return nil }
         cacheLock.lock()

@@ -96,7 +96,7 @@ print("files: \(files.count)   samples: \(before)   after source filter (\(optio
 guard !samples.isEmpty else { exit(0) }
 
 guard let entries = GestureDecoder.bundledEntries() else {
-    FileHandle.standardError.write("swipe-words.tsv not found in the resource bundle\n".data(using: .utf8)!)
+    FileHandle.standardError.write("swipe-words.tsv not found in SharedData\n".data(using: .utf8)!)
     exit(1)
 }
 

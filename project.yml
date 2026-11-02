@@ -32,6 +32,11 @@ targets:
     sources:
       - App/Sources
       - App/Resources
+      # Dictionary, language model and word lists: shipped once, here; the
+      # keyboard extension reads this copy (MonKeyboardKit SharedData.swift).
+      - path: Packages/MonKeyboardKit/SharedData
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: MonKeyboardKeyboard
         embed: true

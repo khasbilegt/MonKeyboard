@@ -44,8 +44,7 @@ public final class ContextModel: @unchecked Sendable {
     public static let bundled: ContextModel? = {
         // .klm, not .lm — Xcode's build system treats .lm files as Lex
         // sources and tries to run the lexer on the binary.
-        guard let url = Bundle.module.url(forResource: "context",
-                                          withExtension: "klm") else { return nil }
+        guard let url = SharedData.url("context", "klm") else { return nil }
         return ContextModel(url: url)
     }()
 }

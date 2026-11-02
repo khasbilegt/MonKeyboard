@@ -4,11 +4,11 @@ import Foundation
 /// ~29K lowercase a–z words), for telling an English word typed on the
 /// Latin layer from a Latin-spelled Mongolian one.
 public enum EnglishWords {
-    public static let bundled: MemoryLexicon? = {
-        guard let url = Bundle.module.url(forResource: "english-words", withExtension: "tsv"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return MemoryLexicon(tsv: text)
-    }()
+    /// Memory-mapped MKD1 (tools/encode_lexicon.py from
+    /// tools/lists/english-words.tsv); parsed into a MemoryLexicon it cost
+    /// the keyboard 1.6 MB of resident memory.
+    public static let bundled: (any Lexicon)? = SharedData.url("english", "dict")
+        .flatMap { try? BinaryLexicon(url: $0) }
 }
 
 /// Suggestion engine for the Latin layer: the composed word is Latin, the
@@ -68,7 +68,9 @@ public struct TransliterationEngine: SuggestionEngine {
                 map: TransliterationMap = .default,
                 abbreviations: [String: String] = Abbreviations.bundled,
                 contextModel: ContextModel? = ContextModel.bundled,
-                excludedWords: Set<String> = []) {
+                excludedWords: Set<String> = [],
+                personal: PersonalModel? = nil,
+                habitual: (any Lexicon)? = nil) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.english = english
@@ -77,7 +79,8 @@ public struct TransliterationEngine: SuggestionEngine {
         self.excludedWords = excludedWords
         self.cyrillic = CorrectionEngine(
             lexicon: lexicon, userLexicon: userLexicon, abbreviations: abbreviations,
-            contextModel: contextModel, excludedWords: excludedWords
+            contextModel: contextModel, excludedWords: excludedWords,
+            personal: personal, habitual: habitual
         )
     }
 
