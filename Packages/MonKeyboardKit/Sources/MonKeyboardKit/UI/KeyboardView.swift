@@ -306,17 +306,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
             return
         }
-        // Whatever the gesture ended on lands shortly after it; let that
-        // change fade too rather than snap.
-        showOnBar(suggestions, fade: CACurrentMediaTime() < fadeSuggestionsUntil)
+        suggestionBar.show(suggestions, animated: true)
     }
 
     private var suggestionPacing: SuggestionPacing?
     private var deferredSuggestions: [Suggestion]?
     private var suggestionSettleTimer: Timer?
-    private var fadeSuggestionsUntil: CFTimeInterval = 0
-    /// Quick enough to read as a change, not a dissolve (0.2 s was dreamy).
-    private static let suggestionFade: TimeInterval = 0.1
 
     private func beginSuggestionPacing(_ pacing: SuggestionPacing) {
         suggestionPacing = pacing
@@ -335,30 +330,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             suggestionSettleTimer = nil
             deferredSuggestions = nil
         }
-        fadeSuggestionsUntil = CACurrentMediaTime() + 0.3
     }
 
     private func flushDeferredSuggestions() {
         suggestionSettleTimer?.invalidate()
         suggestionSettleTimer = nil
-        suggestionPacing?.reset()
-        guard let list = deferredSuggestions else { return }
-        deferredSuggestions = nil
-        showOnBar(list, fade: true)
-    }
-
-    private func showOnBar(_ list: [Suggestion], fade: Bool) {
-        // An unchanged list is a no-op; fading it would only blink the bar.
-        guard fade, list != suggestionBar.suggestions else {
-            suggestionBar.show(list)
+        guard let list = deferredSuggestions else {
+            suggestionPacing?.reset()
             return
         }
-        UIView.transition(
-            with: suggestionBar, duration: Self.suggestionFade,
-            options: [.transitionCrossDissolve, .allowUserInteraction]
-        ) {
-            self.suggestionBar.show(list)
-        }
+        suggestionPacing?.reset(shownAt: CACurrentMediaTime())
+        deferredSuggestions = nil
+        suggestionBar.show(list, animated: true)
     }
 
     private func rebuildKeys(for layer: Layer) {
@@ -1176,13 +1159,11 @@ final class SuggestionBarView: UIView {
         return view
     }
 
-    private let labels: [UILabel] = (0..<3).map { _ in
-        let label = UILabel()
+    /// Each slot's word changes letter by letter (see `MorphingLabel`).
+    private let labels: [MorphingLabel] = (0..<3).map { _ in
+        let label = MorphingLabel()
         label.font = .systemFont(ofSize: 18)
-        label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
-        label.isUserInteractionEnabled = false
         return label
     }
 
@@ -1253,14 +1234,29 @@ final class SuggestionBarView: UIView {
     // it fires harmlessly at most once after the bar goes away. (A nonisolated
     // deinit cannot touch the non-Sendable Timer under Swift 6 anyway.)
 
-    func show(_ suggestions: [Suggestion]) {
+    /// `animated` morphs each slot's word into its new one and fades the
+    /// capsule; the system bar animates every change this way.
+    func show(_ suggestions: [Suggestion], animated: Bool = false) {
         self.suggestions = suggestions
         // Typing on dismisses a pending prompt — the candidate it referred to
         // is already gone.
         promptTimeout?.invalidate()
         promptTimeout = nil
         pendingExclusion = nil
-        restyle()
+        restyle(animated: animated)
+    }
+
+    private func setPill(_ index: Int, visible: Bool, animated: Bool) {
+        let alpha: CGFloat = visible ? 1 : 0
+        guard pills[index].alpha != alpha else { return }
+        if animated {
+            UIView.animate(withDuration: MorphingLabel.duration, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.pills[index].alpha = alpha
+            }
+        } else {
+            pills[index].alpha = alpha
+        }
     }
 
     /// `[“word”] [Хасах] [Болих]` in place of the candidates.
@@ -1268,11 +1264,11 @@ final class SuggestionBarView: UIView {
         let titles = ["\u{201C}\(pending.text)\u{201D}", "Хасах", "Болих"]
         let pillColor = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
         for index in 0..<3 {
-            labels[index].text = titles[index]
+            labels[index].setText(titles[index], animated: false)
             labels[index].textColor = index == 1
                 ? .systemRed
                 : (dark ? .white : .black)
-            pills[index].isHidden = index == 0
+            setPill(index, visible: index != 0, animated: false)
             pills[index].backgroundColor = pillColor
             buttons[index].isEnabled = true
             buttons[index].accessibilityLabel = titles[index]
@@ -1280,7 +1276,7 @@ final class SuggestionBarView: UIView {
         separators.forEach { $0.isHidden = true }
     }
 
-    private func restyle() {
+    private func restyle(animated: Bool = false) {
         let dark = appearance == .dark
         let textColor: UIColor = dark ? .white : .black
         if let pending = pendingExclusion {
@@ -1293,7 +1289,7 @@ final class SuggestionBarView: UIView {
             if suggestion?.isQuoted == true {
                 title = "\u{201C}\(title)\u{201D}"
             }
-            labels[index].text = title
+            labels[index].setText(title, animated: animated)
             labels[index].textColor = textColor
             // The would-be-applied candidate sits on a capsule, like iOS —
             // and any candidate lights up with the pill while pressed.
@@ -1302,9 +1298,9 @@ final class SuggestionBarView: UIView {
                 pills[index].backgroundColor = dark
                     ? UIColor(white: 1, alpha: 0.32)
                     : UIColor(white: 1, alpha: 0.85)
-                pills[index].isHidden = false
+                setPill(index, visible: true, animated: false)
             } else {
-                pills[index].isHidden = suggestion?.isAutocorrect != true
+                setPill(index, visible: suggestion?.isAutocorrect == true, animated: animated)
                 pills[index].backgroundColor = pillColor
             }
             // A blank slot is a spacer, not a target: gesture previews put the
