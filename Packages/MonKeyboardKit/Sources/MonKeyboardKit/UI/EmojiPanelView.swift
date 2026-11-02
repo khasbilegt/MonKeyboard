@@ -121,27 +121,23 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         resultButtons = results.enumerated().map { index, emoji in
             let button = UIButton(type: .custom)
             button.setTitle(emoji, for: .normal)
-            // ~38 pt of ink, as measured on the system's results row.
-            button.titleLabel?.font = .systemFont(ofSize: 41)
+            // The grid's glyph size (owner, build 153: results looked bigger).
+            button.titleLabel?.font = EmojiCell.font(forPitch: cellPitch)
             button.tag = index
             button.accessibilityLabel = emoji
             button.accessibilityTraits = .keyboardKey
             button.addTarget(self, action: #selector(resultTapped(_:)), for: .touchUpInside)
-            button.addTarget(self, action: #selector(resultDown), for: .touchDown)
             resultsStrip.addSubview(button)
             return button
         }
         resultsStrip.contentOffset = CGPoint(x: -resultsStrip.contentInset.left, y: 0)
     }
 
-    @objc private func resultDown() {
-        if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
-        if playsSounds { UIDevice.current.playInputClick() }
-        haptics.prepare()
-    }
-
+    /// Feedback on the tap's lift only, like the grid: a scroll of the
+    /// strip starts on some emoji and must not buzz (owner, build 153).
     @objc private func resultTapped(_ sender: UIButton) {
         guard sender.tag < results.count else { return }
+        buttonPressed()
         onEmoji?(results[sender.tag])
     }
 
@@ -426,8 +422,9 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         )
         queryLabel.frame = CGRect(x: 40, y: 0, width: textWidth, height: Self.searchHeight)
         caret.frame = CGRect(x: 40 + textWidth + 1, y: 10, width: 2, height: Self.searchHeight - 20)
-        // Results: centre y 82.7, 56 pt pitch, first glyph 21 pt in.
-        let stripPitch: CGFloat = 56
+        // Results: centre y 82.7, spaced like the grid's columns (owner,
+        // build 153), so a result looks exactly like the same emoji there.
+        let stripPitch = cellPitch
         resultsStrip.frame = CGRect(x: 0, y: 82.7 - stripPitch / 2, width: width, height: stripPitch)
         resultsStrip.contentInset = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         for (index, button) in resultButtons.enumerated() {
@@ -742,11 +739,16 @@ final class EmojiCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// ~35 pt of ink in a 54.2 pt cell, as on the system keyboard; Apple
+    /// Color Emoji inks ~0.92 of its point size (measured in the sim).
+    /// Shared with the search results so both draw the same size.
+    static func font(forPitch pitch: CGFloat) -> UIFont {
+        .systemFont(ofSize: (pitch * 0.70).rounded())
+    }
+
     func configure(_ emoji: String, pitch: CGFloat, dark: Bool) {
         label.text = emoji
-        // ~35 pt of ink in a 54.2 pt cell on the system keyboard; Apple
-        // Color Emoji inks ~0.92 of its point size (measured in the sim).
-        label.font = .systemFont(ofSize: (pitch * 0.70).rounded())
+        label.font = Self.font(forPitch: pitch)
         accessibilityLabel = emoji
         pressed.backgroundColor = dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.08)
     }

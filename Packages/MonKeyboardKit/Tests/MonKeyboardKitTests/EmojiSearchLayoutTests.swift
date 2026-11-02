@@ -63,6 +63,18 @@ import UIKit
         #expect(letter?.isDescendant(of: keyboard) == true)
     }
 
+    /// Owner, build 153: results were drawn bigger than the grid's emoji.
+    @Test func resultsDrawAtTheGridsSize() {
+        let (_, _, panel) = searchStack()
+        panel.showSearch(query: "гал", results: ["🔥", "🚒"])
+        panel.layoutIfNeeded()
+        let strip = panel.subviews.compactMap { $0 as? ResultsStrip }.first!
+        let result = strip.subviews.compactMap { $0 as? UIButton }.first!
+        let gridFont = EmojiCell.font(forPitch: result.frame.width)
+        #expect(result.titleLabel?.font.pointSize == gridFont.pointSize)
+        #expect(abs(result.frame.width - 54.2) < 0.5, "results not spaced like the grid")
+    }
+
     @Test func backButtonShowsOnlyInSearchAndLeaves() {
         let (container, keyboard, panel) = searchStack()
         let back = panel.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "keyboard" }!
