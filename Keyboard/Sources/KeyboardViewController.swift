@@ -49,12 +49,17 @@ final class KeyboardViewController: UIInputViewController {
 
     private var gestureDecoder: GestureDecoder? {
         if let cached = gestureDecoderCache { return cached }
+        MemoryProbe.mark("decoder-build-begin")
         let decoder = GestureDecoder.bundled(
             extraWords: Array(userWordSet), excluding: excludedWords
         )
         gestureDecoderCache = decoder
+        MemoryProbe.mark("decoder-build-end")
         return decoder
     }
+
+    /// Footprint sampling while visible (see MemoryProbe).
+    private var memoryPoll: Timer?
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
@@ -111,6 +116,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        MemoryProbe.mark("launch")
 
         input = InputController(
             proxy: TextDocumentProxyAdapter(controller: self),
@@ -179,6 +185,7 @@ final class KeyboardViewController: UIInputViewController {
             // Four, so three alternatives remain after the best one is
             // committed — the bar has three columns to fill.
             let candidates = decoder.decode(stroke, limit: 4)
+            MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
@@ -242,12 +249,25 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
+        MemoryProbe.mark("appear")
+        memoryPoll?.invalidate()
+        memoryPoll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MemoryProbe.mark("tick")
+        }
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        MemoryProbe.mark("MEMORY-WARNING")
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appearancePoll?.invalidate()
         appearancePoll = nil
+        memoryPoll?.invalidate()
+        memoryPoll = nil
+        MemoryProbe.mark("disappear")
     }
 
     override func viewWillLayoutSubviews() {
@@ -293,6 +313,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Without Full Access the store is unreachable and the keyboard simply
     /// runs on the bundled dictionary.
     private func reloadSharedData() {
+        defer { MemoryProbe.mark("reload-shared-data") }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
