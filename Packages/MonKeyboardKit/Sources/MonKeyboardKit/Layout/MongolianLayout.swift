@@ -26,7 +26,9 @@ public enum MongolianLayout {
         var rows: [[Key]] = letterRows.map { row in
             row.map { Key(.input($0), alternates: alternates[$0] ?? []) }
         }
-        rows[2] = [Key(.shift, width: 1.5)] + rows[2] + [Key(.backspace, width: 1.5)]
+        // 1.37 letter widths: the system Mongolian keyboard's shift and
+        // delete (35.8 pt beside 26.2 pt letters on a 393 pt iPhone).
+        rows[2] = [Key(.shift, width: 1.37)] + rows[2] + [Key(.backspace, width: 1.37)]
         rows.append(bottomRow(switchTo: .numbers, globe: globe))
         return LayerLayout(rows: rows)
     }

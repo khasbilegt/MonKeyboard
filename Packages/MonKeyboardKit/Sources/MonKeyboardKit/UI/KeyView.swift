@@ -18,8 +18,6 @@ final class KeyView: UIView {
     }
 
     var visualFrameInSelf: CGRect { bounds.inset(by: visualInsets) }
-    /// Non-letter layers paint every key in the special gray (system does).
-    var forceSpecialColor = false
     /// Drawn as the iOS number pad: big digits with their phone letters
     /// underneath, and the pad's controls (delete, АБВ) as bare glyphs with no
     /// keycap until pressed. Pad keys never raise a callout, like the system's.
@@ -64,12 +62,19 @@ final class KeyView: UIView {
         return "v\(short) (\(build))"
     }()
 
+    /// Keycap corner, continuous curve; matched to the system keys' corner
+    /// profile on device screenshots (9 was visibly rounder).
+    static let cornerRadius: CGFloat = 7.5
+    /// The system draws letters a little above the keycap's centre:
+    /// measured 1.2 pt high where a centred label lands 0.3 pt low.
+    static let letterLift: CGFloat = 1.5
+
     init(key: Key) {
         self.key = key
         super.init(frame: .zero)
         isUserInteractionEnabled = false // KeyboardView orchestrates touches
 
-        background.layer.cornerRadius = 9
+        background.layer.cornerRadius = Self.cornerRadius
         background.layer.cornerCurve = .continuous
         // iOS 26 keys are flat — no drop shadow.
         addSubview(background)
@@ -132,6 +137,9 @@ final class KeyView: UIView {
         super.layoutSubviews()
         background.frame = visualFrameInSelf
         label.frame = background.bounds
+        if !padStyle, !stripStyle, case .input = key.action {
+            label.frame = background.bounds.offsetBy(dx: 0, dy: -Self.letterLift)
+        }
         subtitle.frame = .zero
         if padStyle, !stripStyle, case .input = key.action {
             // Digit in the upper part, letters below it. Every digit sits at
@@ -244,13 +252,14 @@ final class KeyView: UIView {
 
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
-        let special = isSpecial || forceSpecialColor
         // The pad's controls float on the panel; pressing lights a keycap.
         if padStyle, isSpecial || stripStyle, !pressed { return .clear }
         if dark {
-            // Device-sampled: letters ≈0.20, specials ≈0.16 over the blur.
+            // Device-sampled against the system Mongolian keyboard in the
+            // same host (2026-11-03): letters and specials share one fill,
+            // gray 69 over the panel's 33 — our old 0.20 letters read 77.
             if pressed { return UIColor(white: 1, alpha: 0.32) }
-            return UIColor(white: 1, alpha: special ? 0.16 : 0.20)
+            return UIColor(white: 1, alpha: 0.16)
         }
         // iOS 26 light mode: every key is white; pressed turns gray
         // (sampled rgb 205,206,207). No more two-tone.

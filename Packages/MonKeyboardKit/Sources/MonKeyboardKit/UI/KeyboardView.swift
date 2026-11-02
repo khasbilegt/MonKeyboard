@@ -394,9 +394,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 let view = KeyView(key: key)
                 view.lettersTitle = inputMode == .latin ? "ABC" : "АБВ"
                 view.showsPopup = popups
-                // The pad paints its digits like letters, the way the system
-                // pad does; the other non-letter layers go all special gray.
-                view.forceSpecialColor = layer != .letters && layer != .numpad
                 view.padStyle = layer == .numpad
                 view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
                 addSubview(view)
@@ -431,9 +428,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let grid = hasSymbolStrip ? Array(keyViews.dropFirst()) : keyViews
         // The bottom row (space bar etc.) always fills the width; only the
         // letter/symbol rows define the shared key unit.
-        let maxUnits = grid.dropLast()
-            .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
-            .max() ?? 1
+        let units: ([KeyView]) -> CGFloat = { $0.reduce(CGFloat(0)) { $0 + $1.key.width } }
+        // Ties go to the row with more keys: its gaps bound the key width.
+        let widest = grid.dropLast().max {
+            (units($0), $0.count) < (units($1), $1.count)
+        }
+        let maxUnits = widest.map(units) ?? 1
+        // A letter row keeps the widest row's key width, as on the system
+        // keyboard: shift and delete sit at the margins and the letters stay
+        // centred between them, the slack going to the two gaps beside the
+        // letters (the system's wider gap around shift).
+        let letterUnit = widest.map {
+            (contentWidth - CGFloat($0.count - 1) * m.keyGap) / maxUnits
+        } ?? 1
 
         // The pad's symbol strip stands in for the bar: same band, its
         // characters spread evenly across it, touch tiles meeting the first
@@ -472,7 +479,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let barless = suggestionBar.isHidden && !hasSymbolStrip
         var y = barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
         let rowHeight = barless
-            ? (bounds.height - y - Self.barlessBottomInset
+            ? (bounds.height - y - m.bottomInset
                 - CGFloat(grid.count - 1) * m.rowGap) / CGFloat(grid.count)
             : m.rowHeight
         // Where the first row's touch tiles begin: inside the bar's lower
@@ -481,12 +488,21 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             ? m.suggestionBarHeight - 8
             : (hasSymbolStrip ? m.suggestionBarHeight + 1 : 0)
         for (rowIndex, row) in grid.enumerated() {
-            let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
+            let rowUnits = units(row)
             let gaps = CGFloat(row.count - 1) * m.keyGap
             let isBottomRow = rowIndex == grid.count - 1
-            let unitWidth = (contentWidth - gaps) / (isBottomRow ? units : maxUnits)
-            let rowWidth = units * unitWidth + gaps
-            var x = m.horizontalInset + (contentWidth - rowWidth) / 2
+            let isLetterRow = !isBottomRow && row.count > 2
+                && row.dropFirst().dropLast().allSatisfy { $0.key.width == 1 }
+            let flanked = isLetterRow
+                && !Self.typesText(row.first) && !Self.typesText(row.last)
+            let unitWidth = isLetterRow
+                ? letterUnit
+                : (contentWidth - gaps) / (isBottomRow ? rowUnits : maxUnits)
+            let rowWidth = rowUnits * unitWidth + gaps
+            // Flanked letter rows put their slack beside the flanking keys;
+            // every other row is centred.
+            let flankSlack = flanked ? max(contentWidth - rowWidth, 0) / 2 : 0
+            var x = m.horizontalInset + (flanked ? 0 : (contentWidth - rowWidth) / 2)
 
             // Touch tiles are contiguous: each key's frame absorbs half of
             // every surrounding gap (edge keys absorb the margins) and the
@@ -496,9 +512,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
             let extendBottom = isBottomRow ? bounds.height - y - rowHeight : m.rowGap / 2
             for (keyIndex, view) in row.enumerated() {
+                if keyIndex == row.count - 1 { x += flankSlack }
                 let w = view.key.width * unitWidth
-                let tileLeft = keyIndex == 0 ? 0 : x - m.keyGap / 2
-                let tileRight = keyIndex == row.count - 1 ? bounds.width : x + w + m.keyGap / 2
+                // The slack beside a flanking key belongs to that key's tile.
+                let gapBefore = keyIndex == row.count - 1 ? m.keyGap + flankSlack : m.keyGap
+                let gapAfter = keyIndex == 0 ? m.keyGap + flankSlack : m.keyGap
+                let tileLeft = keyIndex == 0 ? 0 : x - gapBefore / 2
+                let tileRight = keyIndex == row.count - 1 ? bounds.width : x + w + gapAfter / 2
                 view.frame = CGRect(
                     x: tileLeft,
                     y: y - extendTop,
@@ -514,18 +534,20 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 // Custom keyboards cannot draw above their window: top-row
                 // callouts compress to the available rise.
                 view.calloutMaxRise = y - 2
-                x += w + m.keyGap
+                x += w + m.keyGap + (keyIndex == 0 ? flankSlack : 0)
             }
             y += rowHeight + m.rowGap
         }
     }
 
-    /// Margins of a layer drawn without the suggestion bar. The bottom one
-    /// matches the lettered layers' (the keyboard height formula leaves 6 pt
-    /// under the last row); the top is a touch more, clear of the rounded
-    /// container.
+    private static func typesText(_ view: KeyView?) -> Bool {
+        if case .input = view?.key.action { return true }
+        return false
+    }
+
+    /// Top margin of a layer drawn without the suggestion bar, clear of the
+    /// rounded container. Its bottom margin is the lettered layers'.
     private static let barlessTopInset: CGFloat = 8
-    private static let barlessBottomInset: CGFloat = 6
 
     // MARK: - Touch orchestration
 
