@@ -24,6 +24,24 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     public var onSearch: (() -> Void)?
     /// The ✕ in the search field.
     public var onClearSearch: (() -> Void)?
+    /// The ‹ in front of the search field: back to the letters. A custom
+    /// keyboard can't see the user tap the text field (owner, build 148), so
+    /// this is the way out of search to the regular layout.
+    public var onBack: (() -> Void)?
+
+    /// Put `keyboard` and this panel (siblings) in their search-mode or
+    /// panel-mode arrangement. Shared by the extension and the Lab.
+    ///
+    /// In search the keys come in front of the panel, so a top-row key's
+    /// callout draws over the results row instead of under it, and they may
+    /// rise into it. The keys' bounds start below the panel's controls, so
+    /// touches up there still reach the panel.
+    public static func arrange(keyboard: KeyboardView, under panel: EmojiPanelView, searching: Bool) {
+        keyboard.hidesSuggestionBar = searching
+        keyboard.returnKeyIsDone = searching
+        keyboard.calloutHeadroom = searching ? searchKeysTop : 0
+        keyboard.superview?.bringSubviewToFront(searching ? keyboard : panel)
+    }
 
     // MARK: Search mode
 
@@ -35,6 +53,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     private let queryLabel = UILabel()
     private let caret = UIView()
     private let clearButton = UIButton(type: .custom)
+    private let backButton = UIButton(type: .custom)
     private let resultsStrip = ResultsStrip()
     private var resultButtons: [UIButton] = []
     private var results: [String] = []
@@ -68,6 +87,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         lettersButton.isHidden = isSearching
         deleteButton.isHidden = isSearching
         resultsStrip.isHidden = !isSearching
+        backButton.isHidden = !isSearching
         queryLabel.isHidden = !isSearching
         caret.isHidden = !isSearching
         clearButton.isHidden = !isSearching || (queryLabel.text ?? "").isEmpty
@@ -121,6 +141,10 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     @objc private func resultTapped(_ sender: UIButton) {
         guard sender.tag < results.count else { return }
         onEmoji?(results[sender.tag])
+    }
+
+    @objc private func backTapped() {
+        onBack?()
     }
 
     @objc private func clearTapped() {
@@ -254,6 +278,14 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         clearButton.addTarget(self, action: #selector(clearTapped), for: .touchUpInside)
         searchField.addSubview(clearButton)
         addSubview(searchField)
+        backButton.setImage(UIImage(
+            systemName: "chevron.left",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+        ), for: .normal)
+        backButton.accessibilityLabel = "back"
+        backButton.addTarget(self, action: #selector(buttonPressed), for: .touchDown)
+        backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        addSubview(backButton)
         resultsStrip.showsHorizontalScrollIndicator = false
         resultsStrip.alwaysBounceHorizontal = true
         resultsStrip.delaysContentTouches = false
@@ -334,6 +366,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         searchPlaceholder.textColor = ink.withAlphaComponent(0.5)
         queryLabel.textColor = ink
         clearButton.tintColor = ink.withAlphaComponent(0.4)
+        backButton.tintColor = ink
         lettersButton.setTitleColor(ink, for: .normal)
         deleteButton.tintColor = ink
         for icon in categoryIcons { icon.tintColor = ink.withAlphaComponent(dark ? 0.9 : 0.75) }
@@ -366,10 +399,13 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         backdrop.frame = isSearching
             ? CGRect(x: 0, y: 0, width: width, height: Self.searchKeysTop)
             : bounds
-        // Same place in both modes (owner, 2026-11-03), though iOS drops it
-        // 7 pt when searching.
+        // Same height in both modes (owner, 2026-11-03), though iOS drops it
+        // 7 pt when searching. In search the ‹ takes the field's left end.
+        let backWidth: CGFloat = isSearching ? 40 : 0
+        backButton.frame = CGRect(x: 4, y: Self.searchTop, width: backWidth, height: Self.searchHeight)
+        let fieldX = isSearching ? backButton.frame.maxX + 2 : 9.3
         searchField.frame = CGRect(
-            x: 9.3, y: Self.searchTop, width: width - 18.6, height: Self.searchHeight
+            x: fieldX, y: Self.searchTop, width: width - fieldX - 9.3, height: Self.searchHeight
         )
         let fieldWidth = searchField.bounds.width
         clearButton.frame = CGRect(x: fieldWidth - 40, y: 0, width: 40, height: Self.searchHeight)

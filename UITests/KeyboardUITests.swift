@@ -428,6 +428,15 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "буцах").tap() // the blue ✓
         XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5), "✓ did not return to the panel")
         attach(app, name: "emoji-search-3-back")
+
+        // ‹ in front of the field: out of search and the panel, to the letters.
+        key(in: app, "Эможи хайх").tap()
+        let back = key(in: app, "back")
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "no back button in search")
+        back.tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "back did not return to the letters")
+        XCTAssertFalse(app.collectionViews["emoji-grid"].exists, "emoji panel still up after back")
+        XCTAssertTrue(key(in: app, "буцах").exists, "the letters' return key should be back")
     }
 
     @MainActor

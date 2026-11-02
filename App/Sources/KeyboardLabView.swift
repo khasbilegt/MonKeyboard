@@ -162,21 +162,15 @@ final class LabKeyboardHost: UIView {
     /// Same steps as the extension controller's begin/endEmojiSearch.
     func beginSearch() {
         emoji.beginSearch()
-        keyboard.hidesSuggestionBar = true
-        keyboard.returnKeyIsDone = true
-        keyboard.calloutHeadroom = EmojiPanelView.searchKeysTop
+        EmojiPanelView.arrange(keyboard: keyboard, under: emoji, searching: true)
         keyboard.isHidden = false
-        bringSubviewToFront(keyboard)
         setNeedsLayout()
     }
 
     func endSearch() {
         emoji.endSearch()
-        keyboard.hidesSuggestionBar = false
-        keyboard.returnKeyIsDone = false
-        keyboard.calloutHeadroom = 0
+        EmojiPanelView.arrange(keyboard: keyboard, under: emoji, searching: false)
         keyboard.isHidden = true
-        bringSubviewToFront(emoji)
         setNeedsLayout()
     }
 }
@@ -237,6 +231,15 @@ private struct LabKeyboard: UIViewRepresentable {
             guard let model, let host, model.emojiSearchInput != nil else { return }
             model.emojiSearchInput?.clear()
             Self.updateSearch(model: model, host: host)
+        }
+        host.emoji.onBack = { [weak model, weak host] in
+            guard let model, let host else { return }
+            model.emojiSearchInput = nil
+            host.endSearch()
+            host.emoji.isHidden = true
+            host.keyboard.isHidden = false
+            model.showingEmoji = false
+            host.keyboard.update(layer: model.input.layer, shift: model.input.shiftState)
         }
         host.emoji.onDismiss = { [weak model, weak host] in
             host?.emoji.isHidden = true
