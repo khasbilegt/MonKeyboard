@@ -12,19 +12,19 @@ struct WelcomeView: View {
                 VStack(spacing: 6) {
                     Image("BrandIcon")
                         .resizable()
-                        .frame(width: 72, height: 72)
+                        .frame(width: 116, height: 116)
                         .shadow(color: .red.opacity(0.3), radius: 18, y: 12)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 16)
                         .accessibilityHidden(true)
                     Text("MonKeyboard")
-                        .font(.title.bold())
+                        .font(.largeTitle.bold())
                     Text("Бич. Дар. Чир.")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color("BrandRed"))
                 }
-                .padding(.top, 8)
+                .padding(.top, 64)
 
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 24) {
                     feature("wand.and.sparkles", .orange, "Ухаалаг автозасвар",
                             "Монгол үг, дагаврыг ойлгож засна.")
                     feature("hand.draw", .blue, "Чирж бичих",
@@ -41,7 +41,7 @@ struct WelcomeView: View {
                             "Бичсэн зүйл тань төхөөрөмжөөс гарахгүй.")
                 }
                 .padding(.horizontal, 36)
-                .padding(.top, 20)
+                .padding(.top, 36)
             }
 
             Button(action: onContinue) {
