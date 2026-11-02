@@ -5,7 +5,7 @@ iPhone, and reported. Follow this exactly in any session.
 
 ## Versioning
 
-- **Marketing version**: `MARKETING_VERSION` in `project.yml` (currently 0.1.0).
+- **Marketing version**: `MARKETING_VERSION` in `project.yml` (currently 0.1.2).
 - **Build number = `git rev-list --count HEAD`**, stamped automatically by
   `tools/device-build.sh` at build time. Every commit bumps it — so **always
   commit before building**, and never build device installs from a dirty tree.
