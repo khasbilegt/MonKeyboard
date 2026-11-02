@@ -158,6 +158,35 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// Emoji search: no suggestion bar, rows from the very top at their
+    /// normal height (the search field and results sit above this view).
+    public var hidesSuggestionBar = false {
+        didSet {
+            guard hidesSuggestionBar != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Return drawn as the system's blue ✓ (emoji search: "done").
+    public var returnKeyIsDone = false {
+        didSet {
+            guard returnKeyIsDone != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Include the emoji key left of the space bar. Off in fields that don't
+    /// take emoji (see `FieldKind.acceptsEmoji`).
+    public var showsEmojiKey = false {
+        didSet {
+            guard showsEmojiKey != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
     /// Characters the number pad offers in the suggestion bar's place, picked
     /// by the host field's declared type (`FieldKind.numpadSymbols`). Set by
     /// the host whenever the field may have changed.
@@ -354,12 +383,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // The pad is for numbers only: word suggestions have nothing to offer
         // there, so the bar goes. The field's few useful characters take its
         // place, or with none, the pad's keys take its height.
-        suggestionBar.isHidden = layer == .numpad
+        suggestionBar.isHidden = layer == .numpad || hidesSuggestionBar
         let layout = switch inputMode {
         case .cyrillic:
-            MongolianLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+            MongolianLayout.layout(
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+            )
         case .latin:
-            LatinLayout.layout(for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols)
+            LatinLayout.layout(
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+            )
         }
         hasSymbolStrip = layout.hasSymbolStrip
         stripSeparators.forEach { $0.removeFromSuperview() }
@@ -379,6 +412,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 view.showsPopup = popups
                 view.padStyle = layer == .numpad
                 view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
+                view.doneStyle = returnKeyIsDone
                 addSubview(view)
                 return view
             }
@@ -460,8 +494,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // keyboard keeps its size and the pad gets the tall keys of the
         // system pad.
         let barless = suggestionBar.isHidden && !hasSymbolStrip
-        var y = barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
-        let rowHeight = barless
+        var y = hidesSuggestionBar ? 0 : barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
+        let rowHeight = barless && !hidesSuggestionBar
             ? (bounds.height - y - m.bottomInset
                 - CGFloat(grid.count - 1) * m.rowGap) / CGFloat(grid.count)
             : m.rowHeight
@@ -557,6 +591,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         /// switcher key. Set means the layer is only being held: a character
         /// picked off it springs back, a lift in place latches.
         var momentaryReturn: Layer?
+        /// The press raised a new layer under the finger. Lifting without
+        /// travelling only latches it: whatever key of the new layer happens
+        /// to sit under the finger (the emoji key under the pad's wide АБВ)
+        /// must not fire.
+        var raisedLayer = false
 
         init(view: KeyView) {
             self.view = view
@@ -840,6 +879,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 // without travelling latches the layer, which is all a tap ever
                 // did, so the old behavior is the no-travel case of this one.
                 state.firedOnDown = true
+                state.raisedLayer = true
                 state.momentaryReturn = currentLayer
                 momentaryTouch = touch
                 onKey?(view.key) // rebuilds the grid under the finger
@@ -866,6 +906,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                         state.timer = nil
                         state.momentaryReturn = nil
                         state.firedOnDown = true
+                        state.raisedLayer = true
                         state.view?.setPressed(false)
                         if self.playsHaptics { self.haptics.impactOccurred() }
                         self.momentaryTouch = touch
@@ -971,6 +1012,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 continue
             }
             guard let view = state.view, !state.inCursorMode else { continue }
+            if state.raisedLayer, !state.glided { continue } // a latch, see raisedLayer
 
             switch view.key.action {
             case .backspace:
@@ -1057,7 +1099,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 onKey?(state.alternateEngaged
                     ? Key(.input(view.key.alternates.first ?? ""))
                     : view.key)
-            case .space, .return, .switchLayer:
+            case .space, .return, .switchLayer, .emoji:
                 onKey?(view.key)
             default:
                 break

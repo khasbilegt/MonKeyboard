@@ -19,6 +19,14 @@ public struct KeyboardMetrics {
         suggestionBarHeight + 2 + 4 * rowHeight + 3 * rowGap + bottomInset
     }
 
+    /// The emoji panel (and emoji search) stand taller than the letters, as
+    /// on iOS, whose panel measures 316.7 pt (its letters 256.7). On iPhone
+    /// portrait ours is the same 317 (owner-approved 2026-11-03): 74 pt over
+    /// our 243 pt keyboard. Landscape has no room for that, so it grows less.
+    public var emojiPanelHeight: CGFloat {
+        rowHeight < 60 && suggestionBarHeight == 36 ? 317 : keyboardHeight + 30
+    }
+
     public static func forWidth(_ width: CGFloat) -> KeyboardMetrics {
         if width >= 768 {
             // iPad-class width (full refinement lands in v1.1)

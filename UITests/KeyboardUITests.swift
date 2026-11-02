@@ -347,6 +347,79 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForNonExistence(timeout: 5), "sheet did not close")
     }
 
+    /// Emoji key → panel → pick an emoji → swipe between sections → scrub
+    /// the category bar → back to letters. Screenshots for review.
+    @MainActor
+    func testEmojiPanel() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        attach(app, name: "emoji-0-key")
+
+        key(in: app, "emoji").tap()
+        let grid = app.collectionViews["emoji-grid"]
+        XCTAssertTrue(grid.waitForExistence(timeout: 5), "emoji panel did not open")
+        attach(app, name: "emoji-1-panel")
+
+        // Cells are keyboard keys to accessibility, like the system's.
+        let first = grid.keys.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let picked = first.label
+        first.tap()
+        XCTAssertTrue(output.label.contains(picked), "emoji not typed: \(output.label)")
+
+        grid.swipeLeft()
+        attach(app, name: "emoji-2-swiped")
+
+        // Drag along the category bar: the grid follows the finger.
+        let people = key(in: app, "people")
+        let flags = key(in: app, "flags")
+        XCTAssertTrue(people.exists && flags.exists, "category bar icons missing")
+        people.press(forDuration: 0.05, thenDragTo: flags)
+        attach(app, name: "emoji-3-scrubbed-to-flags")
+
+        key(in: app, "delete").tap()
+        XCTAssertFalse(output.label.contains(picked), "delete left the emoji: \(output.label)")
+
+        key(in: app, "АБВ").tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "letters did not come back")
+        attach(app, name: "emoji-4-back")
+    }
+
+    /// Search field → our keys type the query → results → pick one; a query
+    /// matching nothing shows the recents; ✓ returns to the panel.
+    @MainActor
+    func testEmojiSearch() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        key(in: app, "emoji").tap()
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5))
+
+        key(in: app, "Эможи хайх").tap()
+        for letter in ["г", "а", "л"] { key(in: app, letter).tap() }
+        let fire = app.scrollViews["emoji-results"].keys["🔥"]
+        XCTAssertTrue(fire.waitForExistence(timeout: 5), "🔥 not among the results for гал")
+        attach(app, name: "emoji-search-1-gal")
+        XCTAssertEqual(output.label, "…", "search typed into the text")
+        fire.tap()
+        XCTAssertTrue(output.label.contains("🔥"), "result not typed: \(output.label)")
+
+        key(in: app, "clear search").tap()
+        for letter in ["ш", "ж", "ф", "к"] { key(in: app, letter).tap() }
+        XCTAssertTrue(app.scrollViews["emoji-results"].keys["🔥"].waitForExistence(timeout: 5),
+                      "no-match search should show recents, which now hold 🔥")
+        attach(app, name: "emoji-search-2-no-match")
+
+        key(in: app, "буцах").tap() // the blue ✓
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5), "✓ did not return to the panel")
+        attach(app, name: "emoji-search-3-back")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()

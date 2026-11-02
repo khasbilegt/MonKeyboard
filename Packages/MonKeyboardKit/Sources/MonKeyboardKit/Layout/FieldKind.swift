@@ -29,6 +29,18 @@ public enum FieldKind: String, Equatable, Sendable, CaseIterable {
 
 #if canImport(UIKit)
 extension FieldKind {
+    /// Whether the field takes emoji: not addresses, URLs or ASCII-only
+    /// fields, where the system keyboard leaves its emoji key out too.
+    public static func acceptsEmoji(keyboardType: UIKeyboardType?) -> Bool {
+        switch keyboardType ?? .default {
+        case .URL, .emailAddress, .asciiCapable, .asciiCapableNumberPad,
+             .numberPad, .decimalPad, .phonePad, .namePhonePad:
+            false
+        default:
+            true
+        }
+    }
+
     /// The content type is the finer hint, so it decides first; the keyboard
     /// type covers fields that only set that. Phone-pad fields never reach a
     /// custom keyboard (iOS always shows its own there), but a plain field

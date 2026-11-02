@@ -25,6 +25,8 @@ struct SettingsView: View {
     @AppStorage(InputSettings.Keys.latinMarkedText, store: AppGroup.sharedDefaults)
     private var latinMarkedText = true
     @State private var showingIntroduction = false
+    @State private var confirmingClearEmoji = false
+    @State private var emojiCleared = false
 
     private var isLatin: Bool { inputMode == InputMode.latin.rawValue }
 
@@ -123,6 +125,30 @@ struct SettingsView: View {
                 Text("Дуу ба чичиргээ")
             } footer: {
                 Text("Чичиргээ ажиллахад Full Access шаардлагатай.")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmingClearEmoji = true
+                } label: {
+                    Label(emojiCleared ? "Цэвэрлэсэн" : "Сүүлд ашигласан эможи цэвэрлэх",
+                          systemImage: emojiCleared ? "checkmark" : "clock.arrow.circlepath")
+                }
+                .disabled(emojiCleared)
+                .confirmationDialog(
+                    "Сүүлд ашигласан эможиг цэвэрлэх үү?",
+                    isPresented: $confirmingClearEmoji,
+                    titleVisibility: .visible
+                ) {
+                    Button("Цэвэрлэх", role: .destructive) {
+                        EmojiRecents.clear(in: AppGroup.sharedDefaults)
+                        emojiCleared = true
+                    }
+                }
+            } header: {
+                Text("Эможи")
+            } footer: {
+                Text("Full Access-гүй үед гар өөрийн жагсаалтыг хадгалдаг тул энд цэвэрлэгдэхгүй.")
             }
 
             Section {
