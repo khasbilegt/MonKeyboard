@@ -385,12 +385,10 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "7-landscape")
     }
 
-    /// KeyViews are UIControls; match by label regardless of element type.
-    /// Space-bar cursor mode is a joystick: holding the finger off to one
-    /// side keeps the caret running that way until the finger lifts, faster
-    /// toward the edge — no dragging back and forth to cross a word.
+    /// Space-bar cursor mode: holding the finger in an edge seek zone keeps
+    /// the caret stepping that way until the finger pulls back or lifts.
     @MainActor
-    func testSpaceBarJoystickRunsTheCaretToEitherEnd() throws {
+    func testSpaceBarEdgeSeekRunsTheCaretToEitherEnd() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
         app.openKeyboardLab()
@@ -424,9 +422,10 @@ final class KeyboardUITests: XCTestCase {
                    thenHoldForDuration: 1.0)
         key(in: app, "ы").tap()
         XCTAssertEqual(output.label.lowercased(), "бсайн ууы", "caret did not reach the end")
-        attach(app, name: "17-cursor-joystick")
+        attach(app, name: "17-cursor-edge-seek")
     }
 
+    /// KeyViews are UIControls; match by label regardless of element type.
     private func key(in app: XCUIApplication, _ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", label)
