@@ -12,30 +12,36 @@ struct WelcomeView: View {
                 VStack(spacing: 6) {
                     Image("BrandIcon")
                         .resizable()
-                        .frame(width: 116, height: 116)
+                        .frame(width: 72, height: 72)
                         .shadow(color: .red.opacity(0.3), radius: 18, y: 12)
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 12)
                         .accessibilityHidden(true)
                     Text("MonKeyboard")
-                        .font(.largeTitle.bold())
+                        .font(.title.bold())
                     Text("Бич. Дар. Чир.")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color("BrandRed"))
                 }
-                .padding(.top, 64)
+                .padding(.top, 8)
 
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 12) {
                     feature("wand.and.sparkles", .orange, "Ухаалаг автозасвар",
                             "Монгол үг, дагаврыг ойлгож засна.")
                     feature("hand.draw", .blue, "Чирж бичих",
                             "Хуруугаа товчлуур дээгүүр чирээд үгээ бичнэ.")
+                    feature("brain", .pink, "Бичсэнээс суралцана",
+                            "Байнга бичдэг үгийг тань түрүүлж санал болгоно.")
                     feature("character.book.closed", .green, "Таны үгс",
                             "Нэр, хэллэг, товчлолоо гартаа сургана.")
+                    feature("translate", .purple, "Латинаар бичих",
+                            "Латин үсгээр бичихэд кирилл болж хувирна.")
+                    feature("face.smiling", .yellow, "Эможи",
+                            "Эможиг монголоор хайж, өөрийн түлхүүр үгээ нэмнэ.")
                     feature("lock.shield", .gray, "Нууцлалтай",
                             "Бичсэн зүйл тань төхөөрөмжөөс гарахгүй.")
                 }
                 .padding(.horizontal, 36)
-                .padding(.top, 36)
+                .padding(.top, 20)
             }
 
             Button(action: onContinue) {

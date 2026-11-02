@@ -495,6 +495,25 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "emoji-keywords-2-search")
     }
 
+    /// The introduction scrolls when its features don't fit: here with the
+    /// largest text size, its last item is reached by swiping.
+    @MainActor
+    func testIntroductionScrolls() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let intro = app.buttons["Танилцуулга"].firstMatch
+        for _ in 0..<8 where !(intro.exists && intro.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        intro.tap()
+        let last = app.staticTexts["Нууцлалтай"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertFalse(last.isHittable, "expected the last feature below the fold at this text size")
+        for _ in 0..<4 where !last.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(last.isHittable, "the introduction did not scroll to its last feature")
+        attach(app, name: "intro-scrolled")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()
