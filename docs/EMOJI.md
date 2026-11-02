@@ -147,7 +147,21 @@ You type a description, e.g. «маргааш төрсөн өдөр чинь б�
 | **B. Apple on-device model** (Foundation Models, iOS 26) | The model picks from our candidate list | Potentially better | **Unknown** whether it runs inside a keyboard extension. Only on Apple Intelligence phones (your 15 Pro qualifies). Apple Intelligence doesn't officially support Mongolian. Needs a ~1-day spike to find out. |
 | **C. Cloud model** (Claude via our own backend) | Only the search query is sent | Best | Needs Full Access and network, a privacy policy change, a backend, per-query cost, and a keyboard that sends text off-device (sensitive for trust) |
 
-**Recommendation:** ship **A** in the MVP and run **B** as a parallel spike.
+**Outcome of the B spike (builds 153–154, 2026-11-03): rejected, removed.**
+On the owner's iPhone 15 Pro, a keyboard extension *can* use the on-device
+model: it was available and answered in 475–834 ms. But the quality for
+Mongolian descriptions was poor. The model has 23 languages and Mongolian
+is not one of them, and it returned one or two mostly wrong emoji:
+- «маргааш төрсөн өдөр чинь баяр хүргэе» → 😮😢
+- «ядарч байна унтмаар байна» → 😢
+- «хоол идмээр байна» → 😟
+
+The offline search (A) gave the useful results (🎂, 🍲 🍱). The owner
+said "AI is not helpful here". Don't re-propose it unless Apple adds
+Mongolian. The spike is commit "SPIKE: on-device model suggestions"
+(reverted), if it's ever needed again.
+
+**Recommendation (original):** ship **A** in the MVP and run **B** as a parallel spike.
 If B works inside the extension, it becomes a re-ranker for long
 descriptions in a later version. **C** is deferred, and could at most be an
 explicit opt-in.
@@ -189,7 +203,7 @@ explicit opt-in.
 - [ ] Skin-tone long-press (decided: yellow only in the MVP)
 - [ ] Emoji suggestions in the suggestion bar while typing normally (agreed, the first thing after the MVP)
 - [x] Settings: "clear recent emoji"
-- [ ] Apple on-device model: spike only · Cloud: **ruled out**
+- [x] Apple on-device model: spiked and **rejected** (poor Mongolian quality) · Cloud: **ruled out**
 
 ## Decisions (owner, 2026-11-03)
 
