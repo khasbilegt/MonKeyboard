@@ -460,7 +460,7 @@ final class KeyboardUITests: XCTestCase {
         let field = row.textFields.firstMatch
         // A row back at its defaults (swipe → Анхны) shows the Unicode
         // keywords. Earlier runs may have changed it.
-        if !((field.value as? String) ?? "").hasPrefix("хавсарсан гарын алга") {
+        if ((field.value as? String) ?? "") != "хавсарсан гарын алга, алга, гар, хавсрах" {
             row.swipeLeft()
             app.buttons["Анхны"].tap()
         }
@@ -473,9 +473,13 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(edited.hasPrefix("хавсарсан гарын алга") && edited.hasSuffix(", баярлалаа"),
                       "keyword not appended to the defaults: \(edited)")
         attach(app, name: "emoji-keywords-1-added")
-        // «Болсон» above the keyboard puts it away (owner, build 156).
-        app.buttons["Болсон"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "keyboard did not go away")
+        // Return puts the keyboard away (owner, build 156).
+        field.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "return did not put the keyboard away")
+        let after = field.value as? String ?? ""
+        XCTAssertFalse(after.contains("\n"), "return left a new line: \(after.debugDescription)")
+        XCTAssertTrue(after.hasPrefix("хавсарсан гарын алга") && after.contains("баярлалаа"),
+                      "return changed the keywords: \(after.debugDescription)")
 
         // Fresh launch: the Lab reads the saved keywords.
         app.terminate()

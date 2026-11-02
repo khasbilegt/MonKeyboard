@@ -65,14 +65,8 @@ struct EmojiKeywordsView: View {
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Эможи хайх")
-        // Scrolling the list puts the keyboard away, and so does «Болсон».
+        // Scrolling the list puts the keyboard away; so does return.
         .scrollDismissesKeyboard(.immediately)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Болсон") { editing = nil }
-            }
-        }
         // The user's emoji first, in catalog order: the ones they come back to.
         .onAppear { mine = Self.all.filter(user.isChanged) }
         .navigationTitle("Эможи түлхүүр үг")
@@ -117,12 +111,16 @@ struct EmojiKeywordsView: View {
             get: { drafts[emoji] ?? user.text(for: emoji, defaults: Self.search.defaultKeywords(of: emoji)) },
             set: { typed in
                 // The field wraps, but return means done, not a new line.
-                var text = typed
-                if text.contains("\n") {
-                    text = text.replacingOccurrences(of: "\n", with: "")
+                // The field shows what it was given until the next update,
+                // so the cleaned text is written back on the next turn.
+                let text = typed.replacingOccurrences(of: "\n", with: "")
+                if text != typed {
                     editing = nil
+                    drafts[emoji] = typed
+                    DispatchQueue.main.async { drafts[emoji] = text }
+                } else {
+                    drafts[emoji] = text
                 }
-                drafts[emoji] = text
                 user.setText(text, for: emoji, defaults: Self.search.defaultKeywords(of: emoji))
                 user.save(to: AppGroup.sharedDefaults)
             }
