@@ -58,7 +58,7 @@ async function api(method, path, body) {
 
 if (listing) {
   const recent = await api('GET', `/v1/builds?filter[app]=${APP_ID}&sort=-uploadedDate` +
-                                  '&limit=10&fields[builds]=version,processingState,uploadedDate&include=preReleaseVersion&fields[preReleaseVersions]=version')
+                                  '&limit=10&fields[builds]=version,processingState,uploadedDate,preReleaseVersion&include=preReleaseVersion&fields[preReleaseVersions]=version')
   for (const item of recent.data) {
     const b = item.attributes
     const trainId = item.relationships?.preReleaseVersion?.data?.id

@@ -29,13 +29,21 @@ struct WelcomeView: View {
                             "Монгол үг, дагаврыг ойлгож засна.")
                     feature("hand.draw", .blue, "Чирж бичих",
                             "Хуруугаа товчлуур дээгүүр чирээд үгээ бичнэ.")
+                    feature("brain", .pink, "Бичсэнээс суралцана",
+                            "Байнга бичдэг үгийг тань түрүүлж санал болгоно.")
                     feature("character.book.closed", .green, "Таны үгс",
                             "Нэр, хэллэг, товчлолоо гартаа сургана.")
+                    feature("translate", .purple, "Латинаар бичих",
+                            "Латин үсгээр бичихэд кирилл болж хувирна.")
+                    feature("face.smiling", .yellow, "Эможи",
+                            "Эможиг монголоор хайж, өөрийн түлхүүр үгээ нэмнэ.")
                     feature("lock.shield", .gray, "Нууцлалтай",
                             "Бичсэн зүйл тань төхөөрөмжөөс гарахгүй.")
                 }
                 .padding(.horizontal, 36)
                 .padding(.top, 36)
+                // Room after the last feature, clear of the button below.
+                .padding(.bottom, 64)
             }
 
             Button(action: onContinue) {
