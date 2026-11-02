@@ -4,11 +4,11 @@ import Foundation
 /// ~29K lowercase a–z words), for telling an English word typed on the
 /// Latin layer from a Latin-spelled Mongolian one.
 public enum EnglishWords {
-    public static let bundled: MemoryLexicon? = {
-        guard let url = SharedData.url("english-words", "tsv"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return MemoryLexicon(tsv: text)
-    }()
+    /// Memory-mapped MKD1 (tools/encode_lexicon.py from
+    /// tools/lists/english-words.tsv); parsed into a MemoryLexicon it cost
+    /// the keyboard 1.6 MB of resident memory.
+    public static let bundled: (any Lexicon)? = SharedData.url("english", "dict")
+        .flatMap { try? BinaryLexicon(url: $0) }
 }
 
 /// Suggestion engine for the Latin layer: the composed word is Latin, the

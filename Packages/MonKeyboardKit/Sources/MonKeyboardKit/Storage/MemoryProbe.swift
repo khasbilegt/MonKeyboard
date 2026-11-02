@@ -2,7 +2,8 @@ import Foundation
 import Darwin
 
 /// Investigation aid (2026-11): the keyboard extension's own memory
-/// footprint, logged to `memlog.tsv` in the App Group container so it can
+/// footprint, logged to `Library/memlog.tsv` in the App Group container (devicectl
+/// may only read Library, Documents and tmp there) so it can
 /// be pulled off the device with `devicectl device copy from --domain-type
 /// appGroupDataContainer`. Instruments cannot attach while Xcode lags the
 /// device's iOS, and a device report once caught the extension at 81 MB.
@@ -31,7 +32,7 @@ public enum MemoryProbe {
     /// short append; the file is cut back when it passes 512 KB.
     public static func mark(_ event: String) {
         guard let footprint = footprintMB(),
-              let url = AppGroup.containerURL?.appendingPathComponent("memlog.tsv") else { return }
+              let url = AppGroup.containerURL?.appendingPathComponent("Library/memlog.tsv") else { return }
         let line = String(format: "%.3f\t%.1f\t%@\n", Date().timeIntervalSince1970, footprint, event)
         guard let data = line.data(using: .utf8) else { return }
         if let handle = try? FileHandle(forWritingTo: url) {

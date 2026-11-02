@@ -73,7 +73,7 @@ public struct CorrectionEngine: SuggestionEngine {
             // "after Сайн there's no байна"). Unknown/rare previous words
             // fall back to the static sentence starters.
             if let previous = context.last,
-               let successors = NextWords.bundled[previous] {
+               let successors = NextWords.bundled?.successors(of: previous) {
                 return successors.prefix(3).map { Suggestion(text: $0) }
             }
             return Self.starterCandidates
