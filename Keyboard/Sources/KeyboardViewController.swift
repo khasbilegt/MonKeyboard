@@ -16,7 +16,16 @@ final class KeyboardViewController: UIInputViewController {
     private var showingEmoji = false
     /// Emoji search: the keys type into the panel's field, not the host.
     private var emojiSearchInput: EmojiSearchInput?
-    private lazy var emojiSearch = EmojiSearch.bundled(catalog: Self.emojiCatalog, latin: latinMap)
+    /// Built on first search; dropped when the user's keywords or Latin
+    /// table change (reloadSharedData), so edits in Settings apply.
+    private var emojiSearchCache: EmojiSearch?
+    private var emojiUserKeywords = EmojiUserKeywords()
+    private var emojiSearch: EmojiSearch {
+        if let cached = emojiSearchCache { return cached }
+        let search = EmojiSearch.bundled(catalog: Self.emojiCatalog, latin: latinMap, user: emojiUserKeywords)
+        emojiSearchCache = search
+        return search
+    }
     /// The keys' top edge: 0, or under the search field in emoji search.
     private var keyboardTop: NSLayoutConstraint?
     /// Only what this OS can draw; computed once, on first open.
@@ -318,7 +327,13 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        latinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        let newLatinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
+        let newKeywords = EmojiUserKeywords.load(from: AppGroup.sharedDefaults)
+        if newLatinMap != latinMap || newKeywords != emojiUserKeywords {
+            emojiSearchCache = nil
+        }
+        latinMap = newLatinMap
+        emojiUserKeywords = newKeywords
         syncInputModeViews()
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()

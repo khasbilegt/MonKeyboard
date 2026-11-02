@@ -128,6 +128,11 @@ struct SettingsView: View {
             }
 
             Section {
+                NavigationLink {
+                    EmojiKeywordsView()
+                } label: {
+                    Label("Эможи түлхүүр үг", systemImage: "text.magnifyingglass")
+                }
                 Button(role: .destructive) {
                     confirmingClearEmoji = true
                 } label: {
@@ -148,7 +153,9 @@ struct SettingsView: View {
             } header: {
                 Text("Эможи")
             } footer: {
-                Text("Full Access-гүй үед гар өөрийн жагсаалтыг хадгалдаг тул энд цэвэрлэгдэхгүй.")
+                Text("Түлхүүр үг: эможи хайлтад өөрийн үгээ нэмнэ (жишээ нь 🙏 — баярлалаа). "
+                     + "Full Access-гүй үед гар өөрийн сүүлийн жагсаалтыг хадгалдаг тул энд "
+                     + "цэвэрлэгдэхгүй, нэмсэн түлхүүр үгээ ч уншиж чадахгүй.")
             }
 
             Section {

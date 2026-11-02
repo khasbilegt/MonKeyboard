@@ -440,6 +440,54 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(key(in: app, "буцах").exists, "the letters' return key should be back")
     }
 
+    /// Settings → Эможи түлхүүр үг: a keyword added there leads the
+    /// keyboard's emoji search (CLDR has no «баярлалаа» for 🙏).
+    @MainActor
+    func testEmojiUserKeywords() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let link = app.buttons["Эможи түлхүүр үг"].firstMatch
+        for _ in 0..<6 where !(link.exists && link.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        link.tap()
+
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "keyword screen has no search")
+        search.tap()
+        search.typeText("хавсарсан")
+        let row = app.descendants(matching: .any)["emoji-keywords-🙏"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "🙏 not found by its Unicode name")
+        let field = row.textFields.firstMatch
+        // A row back at its defaults (swipe → Анхны) shows the Unicode
+        // keywords. Earlier runs may have changed it.
+        if !((field.value as? String) ?? "").hasPrefix("хавсарсан гарын алга") {
+            row.swipeLeft()
+            app.buttons["Анхны"].tap()
+        }
+        let value = field.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("хавсарсан гарын алга"), "defaults not shown: \(value)")
+        // At the end of the field, after the defaults.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.85)).tap()
+        field.typeText(", баярлалаа")
+        let edited = field.value as? String ?? ""
+        XCTAssertTrue(edited.hasPrefix("хавсарсан гарын алга") && edited.hasSuffix(", баярлалаа"),
+                      "keyword not appended to the defaults: \(edited)")
+        attach(app, name: "emoji-keywords-1-added")
+
+        // Fresh launch: the Lab reads the saved keywords.
+        app.terminate()
+        app.launch()
+        app.openKeyboardLab()
+        XCTAssertTrue(app.staticTexts["labOutput"].waitForExistence(timeout: 10))
+        key(in: app, "emoji").tap()
+        key(in: app, "Эможи хайх").tap()
+        for letter in ["б", "а", "я", "р", "л", "а", "л", "а", "а"] { key(in: app, letter).tap() }
+        let first = app.scrollViews["emoji-results"].keys.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.label, "🙏", "the user's keyword should lead the search")
+        attach(app, name: "emoji-keywords-2-search")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()

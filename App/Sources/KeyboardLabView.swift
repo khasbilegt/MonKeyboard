@@ -54,7 +54,10 @@ final class KeyboardLabModel: ObservableObject {
     /// Same store choice as the extension with Full Access.
     lazy var emojiRecents = EmojiRecents(defaults: AppGroup.sharedDefaults ?? .standard)
     static let emojiCatalog = EmojiCatalog.bundled.drawable()
-    lazy var emojiSearch = EmojiSearch.bundled(catalog: Self.emojiCatalog)
+    /// Rebuilt per Lab visit, so keywords edited in Settings apply here too.
+    lazy var emojiSearch = EmojiSearch.bundled(
+        catalog: Self.emojiCatalog, user: EmojiUserKeywords.load(from: AppGroup.sharedDefaults)
+    )
     /// Emoji search in progress: the keys type into the panel's field.
     var emojiSearchInput: EmojiSearchInput?
 }

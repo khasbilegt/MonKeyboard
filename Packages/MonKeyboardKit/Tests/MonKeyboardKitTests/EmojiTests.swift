@@ -221,3 +221,58 @@ import Testing
         #expect(input.layer == .numbers)
     }
 }
+
+@Suite struct EmojiUserKeywordsTests {
+
+    private let search = EmojiSearch.bundled(catalog: .bundled)
+
+    @Test func fieldsStartAsTheUnicodeKeywords() {
+        let defaults = search.defaultKeywords(of: "🔥")
+        #expect(defaults == ["гал", "гал хэрэгсэл"])
+        #expect(EmojiUserKeywords().text(for: "🔥", defaults: defaults) == "гал, гал хэрэгсэл")
+    }
+
+    @Test func onlyChangedEmojiAreStored() {
+        let defaults = search.defaultKeywords(of: "🙏")
+        var user = EmojiUserKeywords()
+        user.setText(defaults.joined(separator: ", ") + ",  Баярлалаа , гуйя, гуйя", for: "🙏", defaults: defaults)
+        #expect(user.overrides["🙏"] == defaults + ["баярлалаа", "гуйя"])
+        // Typed back to exactly the defaults: unchanged again.
+        user.setText(defaults.joined(separator: ","), for: "🙏", defaults: defaults)
+        #expect(user.isEmpty)
+        // Clearing the field removes every keyword, which is a change.
+        user.setText("", for: "🙏", defaults: defaults)
+        #expect(user.overrides["🙏"] == [])
+    }
+
+    @Test func savesAndLoads() {
+        let defaults = UserDefaults(suiteName: "emoji-kw-\(UUID().uuidString)")!
+        var user = EmojiUserKeywords()
+        user.setText("баярлалаа", for: "🙏", defaults: [])
+        user.save(to: defaults)
+        #expect(EmojiUserKeywords.load(from: defaults) == user)
+    }
+
+    /// CLDR has no «баярлалаа» for 🙏; adding it puts 🙏 first, inflected,
+    /// partial and Latin-typed forms included.
+    @Test func addedKeywordsLeadTheSearch() {
+        #expect(search.search("баярлалаа").first != "🙏")
+        var user = EmojiUserKeywords()
+        let defaults = search.defaultKeywords(of: "🙏")
+        user.setText((defaults + ["баярлалаа"]).joined(separator: ", "), for: "🙏", defaults: defaults)
+        let mine = EmojiSearch.bundled(catalog: .bundled, user: user)
+        #expect(mine.search("баярлалаа").first == "🙏")
+        #expect(mine.search("баярла").first == "🙏") // typed partway
+        #expect(mine.search("bayarlalaa").first == "🙏")
+        #expect(mine.search("алга").contains("🙏"), "kept defaults still match")
+    }
+
+    @Test func deletedDefaultsNoLongerMatch() {
+        #expect(search.search("гал").first == "🔥")
+        var user = EmojiUserKeywords()
+        user.setText("дөл", for: "🔥", defaults: search.defaultKeywords(of: "🔥"))
+        let mine = EmojiSearch.bundled(catalog: .bundled, user: user)
+        #expect(mine.search("гал").first != "🔥")
+        #expect(mine.search("дөл").first == "🔥")
+    }
+}

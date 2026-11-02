@@ -15,9 +15,10 @@ public final class EmojiSearch: @unchecked Sendable {
         let emoji: String
         /// Catalog position: the tie-breaker, so common faces lead.
         let rank: Int
-        /// Keyword words, lower-cased. The CLDR short name's words are
-        /// flagged: matching the name beats matching a loose keyword.
-        let words: [(word: String, isName: Bool)]
+        /// Keyword words, lower-cased, with their weight: the user's own
+        /// keywords (Settings) beat the CLDR short name, which beats a loose
+        /// CLDR keyword.
+        let words: [(word: String, weight: Double)]
         /// Whole keyword phrases, for an exact multi-word hit.
         let phrases: Set<String>
     }
@@ -27,41 +28,79 @@ public final class EmojiSearch: @unchecked Sendable {
     /// to ones that can still become a keyword.
     private let cyrillicPrefixes: Set<String>
     private let latin: TransliterationMap
+    static let nameWeight = 1.15
+    static let userWeight = 1.4
 
-    public init(tsv: String, order: [String], latin: TransliterationMap = .default) {
+    /// The CLDR Mongolian keywords per emoji, short name first: the
+    /// defaults the settings screen shows and edits.
+    private let mongolianDefaults: [String: [String]]
+
+    /// `user`: the user's own keywords (Settings). They count as much as the
+    /// emoji's CLDR name: someone who typed «баярлалаа» for 🙏 means it.
+    public init(
+        tsv: String, order: [String], latin: TransliterationMap = .default,
+        user: EmojiUserKeywords = EmojiUserKeywords()
+    ) {
         let rankOf = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         var entries: [Entry] = []
         var prefixes = Set<String>()
+        var defaults: [String: [String]] = [:]
         for line in tsv.split(separator: "\n") {
             let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard fields.count >= 3, let rank = rankOf[fields[0]] else { continue }
-            var words: [(String, Bool)] = []
+            let emoji = fields[0]
+            let cldrMongolian = fields[1].split(separator: "|").map(String.init)
+            defaults[emoji] = cldrMongolian
+            var words: [(String, Double)] = []
             var phrases = Set<String>()
-            for (column, field) in fields[1...2].enumerated() {
-                for (index, phrase) in field.split(separator: "|").enumerated() {
-                    let phrase = String(phrase)
-                    phrases.insert(phrase)
-                    for word in Self.words(of: phrase) {
-                        words.append((word, index == 0))
-                        if column == 0 {
-                            for end in word.indices.dropFirst() { prefixes.insert(String(word[..<end])) }
-                            prefixes.insert(word)
-                        }
+            func add(_ phrase: String, weight: Double, cyrillic: Bool) {
+                phrases.insert(phrase)
+                for word in Self.words(of: phrase) {
+                    words.append((word, weight))
+                    if cyrillic {
+                        for end in word.indices.dropFirst() { prefixes.insert(String(word[..<end])) }
+                        prefixes.insert(word)
                     }
                 }
             }
-            entries.append(Entry(emoji: fields[0], rank: rank, words: words, phrases: phrases))
+            // Mongolian: the user's list when they edited it (defaults they
+            // kept score as before; what they added outranks the CLDR name;
+            // what they deleted is gone), else CLDR's.
+            for phrase in user.keywords(for: emoji, defaults: cldrMongolian) {
+                let index = cldrMongolian.firstIndex(of: phrase)
+                let weight = index == nil ? Self.userWeight : index == 0 ? Self.nameWeight : 1
+                add(phrase, weight: weight, cyrillic: true)
+            }
+            for (index, phrase) in fields[2].split(separator: "|").enumerated() {
+                add(String(phrase), weight: index == 0 ? Self.nameWeight : 1, cyrillic: false)
+            }
+            entries.append(Entry(emoji: emoji, rank: rank, words: words, phrases: phrases))
         }
         self.entries = entries
+        mongolianDefaults = defaults
         cyrillicPrefixes = prefixes
         self.latin = latin
     }
 
     /// The bundled keywords over the given catalog's order.
-    public static func bundled(catalog: EmojiCatalog, latin: TransliterationMap = .default) -> EmojiSearch {
+    public static func bundled(
+        catalog: EmojiCatalog, latin: TransliterationMap = .default,
+        user: EmojiUserKeywords = EmojiUserKeywords()
+    ) -> EmojiSearch {
+        EmojiSearch(tsv: bundledTSV, order: catalog.sections.flatMap(\.emoji), latin: latin, user: user)
+    }
+
+    /// Read once: the keyboard rebuilds the index when the user's keywords
+    /// change, and must not re-read 227 KB each time.
+    private static let bundledTSV: String = {
         let url = Bundle.module.url(forResource: "emoji-keywords", withExtension: "tsv")
-        let tsv = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-        return EmojiSearch(tsv: tsv, order: catalog.sections.flatMap(\.emoji), latin: latin)
+        return url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }()
+
+    /// The emoji's Unicode (CLDR) Mongolian keywords, short name first
+    /// (🔥: гал, гал хэрэгсэл): the defaults of its settings field.
+    public func defaultKeywords(of emoji: String) -> [String] {
+        mongolianDefaults[emoji] ?? []
     }
 
     /// Best first. Empty when nothing matches (the panel then shows recents).
@@ -88,8 +127,8 @@ public final class EmojiSearch: @unchecked Sendable {
             for forms in variants {
                 var best = 0.0
                 for form in forms {
-                    for (word, isName) in entry.words {
-                        let s = Self.match(form, word) * (isName ? 1.15 : 1)
+                    for (word, weight) in entry.words {
+                        let s = Self.match(form, word) * weight
                         if s > best { best = s }
                     }
                 }
