@@ -282,7 +282,8 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         addSubview(searchField)
         backButton.setImage(UIImage(
             systemName: "keyboard",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+            // The keys' own icon style (globe, delete): 18 pt medium.
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
         ), for: .normal)
         backButton.layer.cornerCurve = .continuous
         backButton.accessibilityLabel = "keyboard"
@@ -369,7 +370,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         searchPlaceholder.textColor = ink.withAlphaComponent(0.5)
         queryLabel.textColor = ink
         clearButton.tintColor = ink.withAlphaComponent(0.4)
-        backButton.tintColor = ink
+        backButton.tintColor = ink // as the keys' icons: white / black
         backButton.backgroundColor = searchField.backgroundColor // the field's own fill
         lettersButton.setTitleColor(ink, for: .normal)
         deleteButton.tintColor = ink
