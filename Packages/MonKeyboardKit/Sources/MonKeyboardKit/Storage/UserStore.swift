@@ -48,6 +48,26 @@ public final class UserStore {
             created_at REAL NOT NULL
         );
         """)
+        resolveWordsInBothLists()
+    }
+
+    /// A word is either the user's or removed, never both. Stores written
+    /// before that rule could hold a word in both lists (a tapped-in word
+    /// later removed with a long press stayed in Миний үгс); the later of
+    /// the two actions wins.
+    private func resolveWordsInBothLists() {
+        exec("""
+        BEGIN;
+        DELETE FROM user_words WHERE word IN (
+            SELECT u.word FROM user_words u JOIN excluded_words e ON e.word = u.word
+            WHERE e.created_at >= u.created_at
+        );
+        DELETE FROM excluded_words WHERE word IN (
+            SELECT e.word FROM excluded_words e JOIN user_words u ON u.word = e.word
+            WHERE u.created_at > e.created_at
+        );
+        COMMIT;
+        """)
     }
 
     deinit {
@@ -67,13 +87,20 @@ public final class UserStore {
         }
     }
 
+    /// Teaching a word also takes it off the removed list: the user wants
+    /// it after all.
     public func addWord(_ word: String) {
         let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty, !trimmed.contains(" ") else { return }
+        exec("BEGIN")
         run("INSERT OR REPLACE INTO user_words (word, created_at) VALUES (?, ?)") { statement in
             sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
             sqlite3_bind_double(statement, 2, Date().timeIntervalSince1970)
         }
+        run("DELETE FROM excluded_words WHERE word = ?") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+        }
+        exec("COMMIT")
     }
 
     public func removeWord(_ word: String) {
@@ -99,13 +126,21 @@ public final class UserStore {
         })
     }
 
+    /// Removing a word the user taught (tapped in, or added in the app) also
+    /// drops it from their words — otherwise it stays listed in Миний үгс
+    /// and keeps feeding suggestions and swipe.
     public func excludeWord(_ word: String) {
         let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty, !trimmed.contains(" ") else { return }
+        exec("BEGIN")
         run("INSERT OR REPLACE INTO excluded_words (word, created_at) VALUES (?, ?)") { statement in
             sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
             sqlite3_bind_double(statement, 2, Date().timeIntervalSince1970)
         }
+        run("DELETE FROM user_words WHERE word = ?") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+        }
+        exec("COMMIT")
     }
 
     public func unexcludeWord(_ word: String) {
