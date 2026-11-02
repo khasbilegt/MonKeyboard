@@ -36,8 +36,9 @@ final class KeyView: UIView {
     private let background = UIView()
     /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
     private let watermark = UILabel()
-    /// Build/version watermark on the space bar's left, mirroring "МО" — a dev
-    /// aid to read the running build straight off the keyboard.
+    /// Build/version watermark on the space bar's left, mirroring "МО" in
+    /// font, colour and baseline — a dev aid to read the running build
+    /// straight off the keyboard.
     private let versionWatermark = UILabel()
     private var callout: CalloutView?
     private var appearance: UIKeyboardAppearance = .light
@@ -76,6 +77,7 @@ final class KeyView: UIView {
     static let watermarkFont = UIFont.systemFont(ofSize: 13.7, weight: .regular, width: .compressed)
     private static let watermarkRightInset: CGFloat = 5
     private static let watermarkBaselineInset: CGFloat = 6
+    private static let versionLeftInset: CGFloat = 5.4
 
     init(key: Key) {
         self.key = key
@@ -96,7 +98,7 @@ final class KeyView: UIView {
         watermark.font = Self.watermarkFont
         watermark.textAlignment = .right
         watermark.isHidden = true
-        versionWatermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
+        versionWatermark.font = Self.watermarkFont
         versionWatermark.textAlignment = .left
         versionWatermark.isHidden = true
         subtitle.textAlignment = .center
@@ -167,9 +169,13 @@ final class KeyView: UIView {
             width: background.bounds.width - Self.watermarkRightInset,
             height: font.lineHeight
         )
+        // Mirrors "МО": same baseline, ink 5.67 pt in from the left edge
+        // ("v" starts 0.28 pt inside its advance).
         versionWatermark.frame = CGRect(
-            x: 7, y: background.bounds.height - 20,
-            width: background.bounds.width / 2, height: 14
+            x: Self.versionLeftInset,
+            y: background.bounds.height - Self.watermarkBaselineInset - font.ascender,
+            width: background.bounds.width / 2,
+            height: font.lineHeight
         )
     }
 
@@ -218,7 +224,7 @@ final class KeyView: UIView {
             watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
             versionWatermark.isHidden = false
             versionWatermark.text = Self.versionString
-            versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
+            versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
         case .return:
             imageView.isHidden = false
             imageView.image = UIImage(
