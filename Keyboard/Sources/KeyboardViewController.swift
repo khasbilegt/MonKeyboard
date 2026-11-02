@@ -17,6 +17,9 @@ final class KeyboardViewController: UIInputViewController {
     /// Emoji search: the keys type into the panel's field, not the host.
     private var emojiSearchInput: EmojiSearchInput?
     private lazy var emojiSearch = EmojiSearch.bundled(catalog: Self.emojiCatalog, latin: latinMap)
+    /// SPIKE: Apple's on-device model for descriptions (EmojiModelSuggester).
+    private lazy var emojiModel = EmojiModelSuggester(catalog: Self.emojiCatalog)
+    private var emojiModelTask: Task<Void, Never>?
     /// The keys' top edge: 0, or under the search field in emoji search.
     private var keyboardTop: NSLayoutConstraint?
     /// Only what this OS can draw; computed once, on first open.
@@ -462,12 +465,16 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.swipeTypingEnabled = false // a swipe would type into the host
         keyboardTop?.constant = EmojiPanelView.searchKeysTop
         keyboardView.isHidden = false
+        appendDebug(EmojiModelSuggester.status)
+        emojiModel.prewarm()
         updateEmojiSearch()
     }
 
     private func endEmojiSearch() {
         guard emojiSearchInput != nil else { return }
         emojiSearchInput = nil
+        emojiModelTask?.cancel()
+        emojiModelTask = nil
         emojiPanel?.endSearch()
         if let panel = emojiPanel {
             EmojiPanelView.arrange(keyboard: keyboardView, under: panel, searching: false)
@@ -497,6 +504,35 @@ final class KeyboardViewController: UIInputViewController {
         let recents = emojiRecents.shown(fallback: Self.emojiCatalog.defaultRecents)
         let found = emojiSearch.search(search.query, boost: recents)
         panel.showSearch(query: search.query, results: found.isEmpty ? recents : found)
+        askEmojiModel(query: search.query, offline: found)
+    }
+
+    /// SPIKE: once the user pauses on a description of two or more words,
+    /// ask the on-device model too; its picks lead, the offline results
+    /// follow. Every outcome is written to the diagnostics overlay.
+    private func askEmojiModel(query: String, offline: [String]) {
+        emojiModelTask?.cancel()
+        emojiModelTask = nil
+        let words = query.split(separator: " ")
+        guard words.count >= 2, emojiModel.isAvailable else { return }
+        let model = emojiModel
+        emojiModelTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500)) // typing pause
+            guard !Task.isCancelled else { return }
+            let started = CACurrentMediaTime()
+            do {
+                let picks = try await model.suggest(query)
+                guard !Task.isCancelled, let self, self.emojiSearchInput?.query == query else { return }
+                let ms = Int((CACurrentMediaTime() - started) * 1000)
+                self.appendDebug("AI \(ms)ms → " + (picks.isEmpty ? "nothing" : picks.joined()))
+                guard !picks.isEmpty else { return }
+                let merged = picks + offline.filter { !picks.contains($0) }
+                self.emojiPanel?.showSearch(query: query, results: merged)
+            } catch {
+                let ms = Int((CACurrentMediaTime() - started) * 1000)
+                self?.appendDebug("AI \(ms)ms ERROR \(error)")
+            }
+        }
     }
 
     private func makeEmojiPanel() -> EmojiPanelView {
