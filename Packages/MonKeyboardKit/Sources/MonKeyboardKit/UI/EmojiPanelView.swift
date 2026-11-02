@@ -35,7 +35,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     private let queryLabel = UILabel()
     private let caret = UIView()
     private let clearButton = UIButton(type: .custom)
-    private let resultsStrip = UIScrollView()
+    private let resultsStrip = ResultsStrip()
     private var resultButtons: [UIButton] = []
     private var results: [String] = []
 
@@ -664,6 +664,14 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         deleteTimer?.invalidate()
         deleteTimer = nil
     }
+}
+
+/// The search results row. Its emoji are buttons, and a plain scroll view
+/// never cancels a touch that started on a control, so a drag starting on
+/// an emoji would not scroll (owner, build 146). Drags win here; a tap that
+/// doesn't move still reaches the button.
+final class ResultsStrip: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
 /// One emoji in the grid. Pressed, it sits on a rounded square like iOS's.

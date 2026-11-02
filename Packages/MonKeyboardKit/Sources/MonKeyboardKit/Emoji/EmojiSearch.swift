@@ -66,7 +66,7 @@ public final class EmojiSearch: @unchecked Sendable {
 
     /// Best first. Empty when nothing matches (the panel then shows recents).
     /// `boost` lifts emoji the user reaches for (their recents).
-    public func search(_ query: String, limit: Int = 40, boost: [String] = []) -> [String] {
+    public func search(_ query: String, limit: Int = 100, boost: [String] = []) -> [String] {
         let phrase = Self.words(of: query).joined(separator: " ")
         let queryWords = Self.words(of: query)
         guard !queryWords.isEmpty else { return [] }

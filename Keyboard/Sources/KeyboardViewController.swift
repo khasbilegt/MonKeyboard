@@ -19,6 +19,9 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var emojiSearch = EmojiSearch.bundled(catalog: Self.emojiCatalog, latin: latinMap)
     /// The keys' top edge: 0, or under the search field in emoji search.
     private var keyboardTop: NSLayoutConstraint?
+    /// When the keyboard itself last wrote into the host, so the selection
+    /// change that write causes isn't taken for the user tapping the field.
+    private var lastOwnEdit: CFTimeInterval = 0
     /// Only what this OS can draw; computed once, on first open.
     private static let emojiCatalog = EmojiCatalog.bundled.drawable()
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
@@ -397,6 +400,11 @@ final class KeyboardViewController: UIInputViewController {
     /// the caret has left, so re-derive from the document instead.
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        // Tapping the text field during emoji search leaves search and the
+        // panel for the letters, as the system keyboard does (owner, build 146).
+        if emojiSearchInput != nil, CACurrentMediaTime() - lastOwnEdit > 0.5 {
+            hideEmojiPanel()
+        }
         input.synchronize()
     }
 
@@ -513,6 +521,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         panel.onEmoji = { [weak self] emoji in
             guard let self else { return }
+            self.lastOwnEdit = CACurrentMediaTime()
             self.input.insertEmoji(emoji)
             self.emojiRecents.record(emoji)
         }

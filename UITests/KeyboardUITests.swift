@@ -415,6 +415,16 @@ final class KeyboardUITests: XCTestCase {
                       "no-match search should show recents, which now hold 🔥")
         attach(app, name: "emoji-search-2-no-match")
 
+        // Many results scroll sideways, even when the drag starts on one.
+        key(in: app, "clear search").tap()
+        key(in: app, "з").tap()
+        let strip = app.scrollViews["emoji-results"]
+        let firstResult = strip.keys.firstMatch
+        XCTAssertTrue(firstResult.waitForExistence(timeout: 5))
+        let before = firstResult.frame.minX
+        strip.swipeLeft()
+        XCTAssertLessThan(strip.keys.firstMatch.frame.minX, before - 50, "results strip did not scroll")
+
         key(in: app, "буцах").tap() // the blue ✓
         XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5), "✓ did not return to the panel")
         attach(app, name: "emoji-search-3-back")
