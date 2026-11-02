@@ -42,6 +42,8 @@ struct WelcomeView: View {
                 }
                 .padding(.horizontal, 36)
                 .padding(.top, 36)
+                // Room after the last feature, clear of the button below.
+                .padding(.bottom, 32)
             }
 
             Button(action: onContinue) {
