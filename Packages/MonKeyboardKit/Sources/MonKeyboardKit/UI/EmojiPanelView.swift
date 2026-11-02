@@ -124,8 +124,15 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     }
 
     @objc private func clearTapped() {
-        if playsSounds { UIDevice.current.playInputClick() }
         onClearSearch?()
+    }
+
+    /// Key-press feedback on the press of the panel's buttons (АБВ, ✕),
+    /// like a key (owner, build 145).
+    @objc private func buttonPressed() {
+        if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
+        if playsSounds { UIDevice.current.playInputClick() }
+        haptics.prepare()
     }
 
     /// In search mode the keys below belong to the keyboard view underneath.
@@ -243,6 +250,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
         ), for: .normal)
         clearButton.accessibilityLabel = "clear search"
+        clearButton.addTarget(self, action: #selector(buttonPressed), for: .touchDown)
         clearButton.addTarget(self, action: #selector(clearTapped), for: .touchUpInside)
         searchField.addSubview(clearButton)
         addSubview(searchField)
@@ -284,6 +292,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         lettersButton.setTitle(lettersTitle, for: .normal)
         lettersButton.titleLabel?.font = .systemFont(ofSize: 16)
         lettersButton.contentHorizontalAlignment = .left
+        lettersButton.addTarget(self, action: #selector(buttonPressed), for: .touchDown)
         lettersButton.addTarget(self, action: #selector(lettersTapped), for: .touchUpInside)
         lettersButton.accessibilityLabel = "АБВ"
         addSubview(lettersButton)
@@ -554,9 +563,10 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
             UIView.animate(withDuration: 0.15) { self.updateHighlight() }
             return
         }
-        // A tap jumps to the section's start, with no tick (to confirm on
-        // device against the system keyboard).
+        // A tap jumps to the section's start and ticks (owner, build 145).
         if let index = iconIndex(at: start.x) {
+            // Felt on the lift: until then it may still become a scrub.
+            buttonPressed()
             scroll(toSection: index)
             updateHighlight()
         }
@@ -634,7 +644,6 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     @objc private func searchTapped() { onSearch?() }
 
     @objc private func lettersTapped() {
-        if playsSounds { UIDevice.current.playInputClick() }
         onDismiss?()
     }
 
