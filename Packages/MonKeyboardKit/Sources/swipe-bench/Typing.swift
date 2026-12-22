@@ -92,8 +92,9 @@ func runTypos(dump: Bool) {
     nonisolated(unsafe) var results = [[Suggestion]](repeating: [], count: cases.count)
     let engine = CorrectionEngine(lexicon: lexicon)
     let lock = NSLock()
+    let queries = cases.map(\.typo)
     DispatchQueue.concurrentPerform(iterations: cases.count) { i in
-        let list = engine.suggestions(forCurrentWord: cases[i].typo, context: i % 2 == 0 ? [] : ["энэ"])
+        let list = engine.suggestions(forCurrentWord: queries[i], context: i % 2 == 0 ? [] : ["энэ"])
         lock.lock(); results[i] = list; lock.unlock()
     }
     if dump {

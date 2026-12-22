@@ -82,6 +82,20 @@ final class SwipePlaygroundModel: ObservableObject {
         finished = nil
         text = ""
         publishTarget()
+        // Keep the prompt alive through a pause to think. A suspended or
+        // killed app stops renewing, which is what lets a stale one lapse.
+        renewal = Timer.scheduledTimer(
+            withTimeInterval: SwipeRecordingStore.promptLifetime / 4, repeats: true
+        ) { [weak self] _ in
+            Task { @MainActor in self?.textChanged() }
+        }
+    }
+
+    private var renewal: Timer?
+
+    private func endRenewal() {
+        renewal?.invalidate()
+        renewal = nil
     }
 
     /// Called on every text change while recording: tell the keyboard which
@@ -96,6 +110,7 @@ final class SwipePlaygroundModel: ObservableObject {
 
     func stop() {
         guard var session, let store else { return }
+        endRenewal()
         SwipeRecordingStore.setActivePrompt(nil, in: AppGroup.sharedDefaults)
         session.endedAt = Date()
         store.save(session)
@@ -112,6 +127,7 @@ final class SwipePlaygroundModel: ObservableObject {
     /// Abandon without keeping anything.
     func cancel() {
         guard let session, let store else { return }
+        endRenewal()
         SwipeRecordingStore.setActivePrompt(nil, in: AppGroup.sharedDefaults)
         self.session = nil
         store.delete(sessionID: session.id)

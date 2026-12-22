@@ -196,4 +196,14 @@ import Testing
             #expect(within > 1_000, "the sample must exercise the interesting range")
         }
     }
+
+    /// A twin found only behind a longer tail must not un-know a form the case
+    /// grammar vouches for.
+    @Test func aValidInflectionOutranksAFallbackTwin() {
+        let lexicon = MemoryLexicon(entries: [("клуб", 44_697), ("клубууд", 2_059), ("клубуудээ", 6)])
+        let engine = CorrectionEngine(lexicon: lexicon, abbreviations: [:], contextModel: nil)
+        let suggestions = engine.suggestions(forCurrentWord: "клубуудаа")
+        #expect(!suggestions[0].isQuoted)
+        #expect(!suggestions.contains { $0.isAutocorrect }, "got \(suggestions.map(\.text))")
+    }
 }

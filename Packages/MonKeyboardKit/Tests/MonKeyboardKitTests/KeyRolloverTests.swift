@@ -100,5 +100,31 @@ import UIKit
         board.lift(b)
         #expect(board.typed == [.space])
     }
+
+    /// Nor one that has set off but not travelled far enough to arm yet.
+    @Test func aSwipeSettingOffIsLeftAlone() {
+        let board = Board()
+        var strokes = 0
+        board.view.onGesture = { _ in strokes += 1; return true }
+        let a = board.press(.input("н"))
+        board.slide(a, by: 18)
+        let b = board.press(.space)
+        board.lift(b)
+        board.slide(a, by: 120)
+        board.lift(a)
+        #expect(strokes == 1)
+        #expect(board.typed == [.space])
+    }
+
+    /// A thumb that merely rolls on its key is still typing.
+    @Test func aRollingThumbStillSettles() {
+        let board = Board()
+        let a = board.press(.input("н"))
+        board.slide(a, by: 5)
+        let b = board.press(.space)
+        board.lift(b)
+        board.lift(a)
+        #expect(board.typed == [.input("н"), .space])
+    }
 }
 #endif

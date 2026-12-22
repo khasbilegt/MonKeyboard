@@ -15,7 +15,11 @@ swiping on a phone and forming an impression. The pipeline:
    word the paragraph asked for — ground truth, no alignment guesswork: the
    app publishes the current target word through shared defaults
    (`swipeRecording.sessionID` / `swipeRecording.targetWord`) on every text
-   change and the keyboard labels the next swipe with it. Getting a word wrong
+   change and the keyboard labels the next swipe with it. The word lapses two
+   minutes after the last change (`swipeRecording.publishedAt`): an app killed
+   mid-session used to leave it standing, and every later swipe in every app
+   was recorded under it. **Drop any session file whose `.json` is missing, or
+   whose samples keep one label for days.** Getting a word wrong
    is fine — keep going, the label is already right; deleting and re-swiping
    just yields a second sample for the same word. Twenty example sentences (Жишээ өгүүлбэр, user-editable in the app) live in
    `App/Sources/SwipePrompts.swift`, every word inside the 40K swipe vocabulary.
@@ -55,7 +59,9 @@ swiping on a phone and forming an impression. The pipeline:
    swift run -c release swipe-bench ../../tools/corpus/swipes --misses --words
    swift run -c release swipe-bench ../../tools/corpus/swipes --grid     # L, F, E
    swift run -c release swipe-bench ../../tools/corpus/swipes --grid2    # coverage, turns, bulge
-   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6,1,0,0.25
+   swift run -c release swipe-bench ../../tools/corpus/swipes --adapt    # as typed live: context, revision, offset
+   swift run -c release swipe-bench fit ../../tools/corpus/swipes        # refit every weight, held out by sentence
+   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,4,0.5,0.8,1,0.5,0.25   # S,L,F,E,C,T,B[,W,V,N]
    swift run -c release swipe-bench synth /tmp/synth.jsonl --count 3000  # synthetic strokes
    ```
 
@@ -66,6 +72,43 @@ swiping on a phone and forming an impression. The pipeline:
    in `GestureDecoderTests` still pass. Recordings are personal data — keep
    them in the gitignored `tools/corpus/`; commit only a small curated fixture
    if one is ever needed.
+
+### Third fit (2026-12-22): 1,990 owner strokes, three new terms
+
+All five recorded builds (111, 116, 129, 130 eyes-free, 131), replayed the way
+the keyboard types: context rerank, post-correction and the learned touch
+offset on. `swipe-bench fit` replaces the grids: a softmax over each stroke's
+shortlist, fitted for every weight at once, so a score difference reads as
+log-odds. Folds are held out **by sentence**, not by session: the same twenty
+sentences were recorded on every build, so session folds leak the words.
+
+| decoder (1,990 strokes)                               | top-1     |
+|-------------------------------------------------------|-----------|
+| as recorded on the phone, builds 111–131              | 69.3%     |
+| September weights + context, revision, offset         | 79.5%     |
+| **third fit, on sentences it never saw**              | **84.1%** |
+
+By build, with the shipped weights (fitted on all of it, so slightly
+flattering): 87.0, 85.1, 85.6, 83.1, 79.9%.
+
+What each term is worth, held out, without post-correction:
+
+| terms                                                  | top-1 |
+|--------------------------------------------------------|-------|
+| September weights                                      | 75.3% |
+| same terms, refitted                                   | 76.3% |
+| + `warped` (location under time warping)               | 79.0% |
+| + `visits` (keys passed in order)                      | 79.5% |
+| + `length` (path length ratio), − coverage, − turns    | 79.9% |
+
+* **Warping does help — beside the index-aligned distance, not instead of it.**
+  The September test swapped one for the other and saw no gain. It costs more
+  than all other terms together, so only the first pass's top 60 pay for it.
+* Coverage and turn matching are off: `visits` and `length` say the same better.
+* Tried and worth nothing: dwell time, pauses at letters, letter count,
+  squared location, other loop bulges, a rerank deeper than 8.
+* Limits: one person, one phone, twenty sentences. The held-out number says
+  the weights carry to new *sentences*, not to new people.
 
 ### First real replay (2026-09-27): 384 owner strokes, 20 sentences
 
@@ -93,7 +136,7 @@ What the strokes taught us, against the day-before assumptions:
 * **No single channel to blame.** `--explain` on the 134 misses: frequency
   sinks 52, location 41, endpoints 41.
 * **DTW alignment** for the location channel: no gain at 3x the cost. Kept
-  behind `Weights.dtw`, off.
+  behind `Weights.dtw`, off. (Superseded: see the third fit above.)
 * **Context is the lever.** Swapping the unigram prior for the trigram's
   conditional probability on the shortlist (the same swap the typed-word
   ranking makes) fixed 38 misses and broke 3. `GestureContext.rerank`, wired

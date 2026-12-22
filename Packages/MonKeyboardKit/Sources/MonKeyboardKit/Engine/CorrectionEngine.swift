@@ -132,8 +132,14 @@ public struct CorrectionEngine: SuggestionEngine {
         // vetoes case-grammar validation below — wrong-harmony typos always
         // have their correct twin in the dictionary (the harmony shadow
         // pass guarantees it), while genuine rare inflections never do.
-        let harmonyTwins: [(word: String, frequency: Int)] = {
-            guard typed.count >= 4 else { return [] }
+        //
+        // `skippedTail`: a longer tail matched first but left no word as its
+        // stem. A twin found past one is worth offering, but is weaker
+        // evidence than the grammar (клубуудаа is a sound form of клубууд,
+        // whatever the corpus says of клубуудээ).
+        let (harmonyTwins, skippedTail): ([(word: String, frequency: Int)], Bool) = {
+            guard typed.count >= 4 else { return ([], false) }
+            var skipped = false
             // Longest tail first, but a tail whose stem isn't a word says
             // nothing about the shorter ones: иргэны ends in ны (иргэ is no
             // word) and in ы (иргэн is, and иргэний is the word meant).
@@ -144,14 +150,17 @@ public struct CorrectionEngine: SuggestionEngine {
                 let tail = String(typed.suffix(length))
                 guard let siblings = HarmonyChains.bundled[tail] else { continue }
                 let stem = String(typed.dropLast(length))
-                guard lexicon.contains(stem) else { continue }
+                guard lexicon.contains(stem) else {
+                    skipped = true
+                    continue
+                }
                 let twins = siblings.compactMap { sibling in
                     let twin = stem + sibling
                     return lexicon.frequency(of: twin).map { (word: twin, frequency: $0) }
                 }
-                if !twins.isEmpty { return twins }
+                if !twins.isEmpty { return (twins, skipped) }
             }
-            return []
+            return ([], skipped)
         }()
 
         // Typing the canonical form itself (БОАЖЯ) is "known"; any other
@@ -166,7 +175,7 @@ public struct CorrectionEngine: SuggestionEngine {
         // word stood unquoted, un-corrected and "removable" forever.
         let wordIsKnown = !excludedWords.contains(typed) && (
             contains(typed) || word == canonicalAbbreviation
-                || (harmonyTwins.isEmpty && CaseGrammar.validates(typed, lexicon: lexicon))
+                || ((harmonyTwins.isEmpty || skippedTail) && CaseGrammar.validates(typed, lexicon: lexicon))
         )
 
         struct Scored {

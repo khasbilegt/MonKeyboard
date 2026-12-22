@@ -278,4 +278,54 @@ import Testing
                 || proxy.buffer.contains("world sai"), "got \(proxy.buffer)")
         #expect(!proxy.buffer.contains("sain"))
     }
+
+    // MARK: Found reviewing the fixes above
+
+    /// The letters before the selection still belong to the word.
+    @Test func typingOverPartOfAWordKeepsTheWord() {
+        let (c, proxy) = make("маш сайхан", engine: NoopSuggestionEngine())
+        var learned: [String] = []
+        c.onWordFinished = { word, _ in learned.append(word) }
+        proxy.selection = 7..<10
+        c.synchronize()
+        c.handle(.input("н"))
+        #expect(proxy.buffer == "маш сайн")
+        #expect(c.currentWord == "сайн")
+        c.handle(.space)
+        #expect(learned == ["сайн"])
+    }
+
+    /// Words from address fields are never learned, whichever field has the
+    /// focus by the time the word is released.
+    @Test func whetherAWordMayBeLearnedIsDecidedWhereItWasWritten() {
+        let (c, _) = make("за ")
+        var learned: [String] = []
+        var addressField = true
+        c.mayLearn = { !addressField }
+        c.onWordFinished = { word, _ in learned.append(word) }
+        c.applyGesture(candidates("сайн"))
+        addressField = false
+        c.synchronize()
+        #expect(learned.isEmpty)
+        addressField = true
+        c.applyGesture(candidates("байна", "байх"))
+        c.applySuggestion(Suggestion(text: "байх"))
+        #expect(learned.isEmpty)
+        addressField = false
+        c.applyGesture(candidates("уу"))
+        addressField = true
+        c.synchronize()
+        #expect(learned == ["уу"])
+    }
+
+    @Test func latinLettersSurviveTheKeyboardClosing() {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let (c, proxy) = make("за ", engine: NoopSuggestionEngine(), settings: settings)
+        type("sai", into: c)
+        c.settle()
+        c.synchronize()
+        type("b", into: c)
+        #expect(proxy.buffer.hasPrefix("за sai"), "got \(proxy.buffer)")
+    }
 }

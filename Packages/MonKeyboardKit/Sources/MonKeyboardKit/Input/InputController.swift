@@ -124,6 +124,10 @@ public final class InputController {
     /// only once it stands — at the next key, swipe or caret move — so one the
     /// user takes back is never learned.
     public var onWordFinished: ((_ word: String, _ previous: String?) -> Void)?
+    /// Whether the field being typed in is one to learn from. Asked when a word
+    /// is finished: by the time a held word is reported, the focus may be in
+    /// another field.
+    public var mayLearn: () -> Bool = { true }
     /// Observation only — a swiped word was removed whole by backspace.
     public var onGestureDeleted: ((String) -> Void)?
     /// Observation only — a swiped word was swapped for one of the bar's
@@ -335,7 +339,10 @@ public final class InputController {
         switch action {
         case .input, .space, .return:
             releaseHeldWord()
-            yieldToSelection()
+            if yieldToSelection(), case .input = action {
+                // Typing over part of a word goes on with that word.
+                currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
+            }
         case .backspace, .shift, .switchLayer, .nextKeyboard, .emoji:
             break // backspace may yet take the held word back
         }
@@ -481,7 +488,7 @@ public final class InputController {
             proxy.insertText(separator + suggestion.text + " ")
             endGestureAlternatives()
             // What they meant, in place of what the swipe was read as.
-            heldWord = (suggestion.text, heldWord?.previous)
+            heldWord?.word = suggestion.text
             releaseHeldWord()
             currentWord = ""
             composedLetters = 0
@@ -695,6 +702,7 @@ public final class InputController {
     public func settle() {
         releaseHeldWord()
         gesturePreview = nil
+        if composingLatin, settings.latinMarkedText { proxy.unmarkText() }
         latinDisplayed = nil
     }
 
@@ -1121,7 +1129,7 @@ public final class InputController {
     private func finished(_ word: String, _ source: WordCommitSource,
                           reportCommit: Bool = true, held: Bool = false) {
         if reportCommit { onWordCommitted?(word, source) }
-        guard onWordFinished != nil else { return }
+        guard onWordFinished != nil, mayLearn() else { return }
         heldWord = (word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))
         if !held { releaseHeldWord() }
     }

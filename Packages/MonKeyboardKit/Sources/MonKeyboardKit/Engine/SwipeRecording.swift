@@ -277,8 +277,8 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     }
 
     /// How long a published prompt stays live without the playground renewing
-    /// it. Every text change in the playground renews it, so a running session
-    /// never lapses mid-sentence.
+    /// it. The playground renews it on every text change and on a timer, so a
+    /// running session never lapses mid-sentence.
     public static let promptLifetime: TimeInterval = 120
 
     /// What the playground is currently asking for, if a session is running.

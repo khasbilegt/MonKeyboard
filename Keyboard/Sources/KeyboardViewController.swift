@@ -301,6 +301,10 @@ final class KeyboardViewController: UIInputViewController {
         input.onWordCommitted = { [weak self] word, source in
             self?.swipeRecorder.wordCommitted(word, source: source)
         }
+        input.mayLearn = { [weak self] in
+            guard let kind = self?.textDocumentProxy.keyboardType else { return true }
+            return kind != .URL && kind != .emailAddress
+        }
         input.onWordFinished = { [weak self] word, previous in
             self?.learn(word, after: previous)
         }
@@ -480,12 +484,11 @@ final class KeyboardViewController: UIInputViewController {
         return vocabulary.promoted
     }
 
-    /// Record a finished word (and the one before it) unless learning is off
-    /// or the field is one whose words aren't language (addresses).
+    /// Record a finished word (and the one before it) unless learning is off.
+    /// Fields whose words aren't language (addresses) never get this far: see
+    /// `mayLearn`.
     private func learn(_ word: String, after previous: String?) {
         guard let personal, input.settings.learnFromTyping,
-              textDocumentProxy.keyboardType != .URL,
-              textDocumentProxy.keyboardType != .emailAddress,
               let normalized = PersonalModel.normalize(word),
               !excludedWords.contains(normalized) else { return }
         let before = previous.flatMap(PersonalModel.normalize)

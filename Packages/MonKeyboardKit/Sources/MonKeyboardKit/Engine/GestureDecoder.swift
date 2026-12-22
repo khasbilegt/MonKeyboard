@@ -295,14 +295,16 @@ public struct GestureDecoder: Sendable {
         for (letter, id) in letterIds {
             centers[id] = stroke.keyCenters[letter]
         }
+        let keyCosts = weights.visits > 0 || observe != nil
+            ? Self.keyCosts(centers: centers, sampled: sampled, keyWidth: stroke.keyWidth) : []
 
         var results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            strokeTurns: strokeTurns, radius: endpointRadius, limit: limit, observe: observe)
+                            strokeTurns: strokeTurns, keyCosts: keyCosts, radius: endpointRadius, limit: limit, observe: observe)
         if results.isEmpty {
             results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            strokeTurns: strokeTurns, radius: fallbackEndpointRadius, limit: limit, observe: observe)
+                            strokeTurns: strokeTurns, keyCosts: keyCosts, radius: fallbackEndpointRadius, limit: limit, observe: observe)
         }
         return results
     }
@@ -313,6 +315,7 @@ public struct GestureDecoder: Sendable {
                        normalized: [CGPoint],
                        strokeLength: CGFloat,
                        strokeTurns: Int,
+                       keyCosts: [CGFloat],
                        radius: CGFloat,
                        limit: Int,
                        observe: ((GestureCandidate, Terms) -> Void)?) -> [GestureCandidate] {
@@ -330,7 +333,7 @@ public struct GestureDecoder: Sendable {
                     guard let terms = evaluate(
                         index: Int(index), stroke: stroke, centers: centers, sampled: sampled,
                         normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns,
-                        allTerms: observe != nil
+                        keyCosts: keyCosts, allTerms: observe != nil
                     ) else { continue }
                     scored.append((Int(index), terms, score(terms)))
                 }
@@ -380,6 +383,7 @@ public struct GestureDecoder: Sendable {
                           normalized: [CGPoint],
                           strokeLength: CGFloat,
                           strokeTurns: Int,
+                          keyCosts: [CGFloat],
                           allTerms: Bool,
                           gated: Bool = true) -> Terms? {
         // Length gate FIRST, computed without building anything: a three-letter
@@ -446,7 +450,7 @@ public struct GestureDecoder: Sendable {
             terms.turns = Double(abs(strokeTurns - Self.sharpTurns(resampled)))
         }
         if weights.visits > 0 || allTerms {
-            terms.visits = visits(sequence, centers: centers, sampled: sampled, keyWidth: stroke.keyWidth)
+            terms.visits = Self.visits(sequence, keyCosts: keyCosts)
         }
         return terms
     }
@@ -457,21 +461,36 @@ public struct GestureDecoder: Sendable {
     /// widths, capped so one skipped letter cannot sink a long word alone).
     /// The index-aligned location channel assumes the finger moves at the
     /// template's pace; this asks only that the keys were visited in turn.
-    private func visits(_ sequence: ArraySlice<UInt8>, centers: [CGPoint?],
-                        sampled: [CGPoint], keyWidth: CGFloat) -> Double {
-        withUnsafeTemporaryAllocation(of: CGFloat.self, capacity: sampled.count) { cost in
-            cost.initialize(repeating: 0)
-            for id in sequence {
-                guard let centre = centers[Int(id)] else { return 0 }
-                var best = CGFloat.greatestFiniteMagnitude
-                for i in 0..<sampled.count {
-                    best = min(best, cost[i])
-                    let dx = (sampled[i].x - centre.x) / keyWidth
-                    let dy = (sampled[i].y - centre.y) / keyWidth
-                    cost[i] = best + min(dx * dx + dy * dy, Self.visitCap)
+    private static func visits(_ sequence: ArraySlice<UInt8>, keyCosts: [CGFloat]) -> Double {
+        withUnsafeTemporaryAllocation(of: CGFloat.self, capacity: sampleCount) { total in
+            total.initialize(repeating: 0)
+            return keyCosts.withUnsafeBufferPointer { keyCosts in
+                for id in sequence {
+                    let row = Int(id) * sampleCount
+                    var best = CGFloat.greatestFiniteMagnitude
+                    for i in 0..<sampleCount {
+                        let before = total[i]
+                        if before < best { best = before }
+                        total[i] = best + keyCosts[row + i]
+                    }
                 }
+                return Double(total.min() ?? 0)
             }
-            return Double(cost.min() ?? 0)
+        }
+    }
+
+    /// Capped squared distance from every letter's key to every sample, a row
+    /// per letter id. Every candidate asks for these, so they are worked out
+    /// once per stroke.
+    private static func keyCosts(centers: [CGPoint?], sampled: [CGPoint], keyWidth: CGFloat) -> [CGFloat] {
+        centers.flatMap { centre -> [CGFloat] in
+            // A letter with no key: its words are rejected before this is read.
+            guard let centre else { return Array(repeating: visitCap, count: sampled.count) }
+            return sampled.map { sample in
+                let dx = (sample.x - centre.x) / keyWidth
+                let dy = (sample.y - centre.y) / keyWidth
+                return min(dx * dx + dy * dy, visitCap)
+            }
         }
     }
 
@@ -546,7 +565,10 @@ public struct GestureDecoder: Sendable {
         guard let templateLength = templateLength(index, centers: centers),
               var terms = evaluate(index: index, stroke: stroke, centers: centers, sampled: sampled,
                                    normalized: normalized, strokeLength: strokeLength,
-                                   strokeTurns: Self.sharpTurns(sampled), allTerms: true, gated: false),
+                                   strokeTurns: Self.sharpTurns(sampled),
+                                   keyCosts: Self.keyCosts(centers: centers, sampled: sampled,
+                                                           keyWidth: stroke.keyWidth),
+                                   allTerms: true, gated: false),
               let template = template(index, centers: centers, stroke: stroke) else { return nil }
         terms.warped = Double(Self.warpedDistance(sampled, template.resampled)
                               / (CGFloat(Self.sampleCount) * stroke.keyWidth))
