@@ -824,16 +824,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return best
     }
 
-    /// Whether a letter's touch looks like the start of a swipe: clearly under
-    /// way, though not yet far enough to arm one. A thumb rolling on its key
-    /// moves less.
-    private func isSettingOff(_ state: ActiveTouch) -> Bool {
-        guard swipeTypingEnabled, let first = state.path.first, let last = state.path.last else { return false }
-        let metrics = KeyboardMetrics.forWidth(bounds.width)
-        let unit = (bounds.width - 2 * metrics.horizontalInset) / 12
-        return hypot(last.x - first.x, last.y - first.y) > unit / 3
-    }
-
     /// The next press settles the one before, as on the system keyboard. Two
     /// thumbs overlap on every fast word, and typing on the lift alone wrote
     /// their letters in the order the fingers left: "н" then space came out
@@ -844,7 +834,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func settleHeldKeys() {
         let held = activeTouches.filter { _, state in
             guard !state.inSwipeMode, !state.inCursorMode, !state.alternateEngaged,
-                  !state.raisedLayer, !isSettingOff(state) else { return false }
+                  !state.raisedLayer else { return false }
             switch state.view?.key.action {
             case .input, .space: return true
             default: return false

@@ -117,6 +117,25 @@ import Testing
         }
     }
 
+    /// A line only a newer build can read is not this build's to throw away.
+    @Test func linesItCannotReadAreKept() throws {
+        let corpus = makeStore(), other = makeStore()
+        for time in [1.0, 5] { corpus.append(sample("ус", in: nil, at: time)) }
+        let url = corpus.samplesURL(for: nil)
+        var lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+        let strange = lines[0].replacingOccurrences(of: "\"picked\"", with: "\"future\"")
+        lines.insert(strange, at: 1)
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
+
+        other.append(sample("цай", in: nil, at: 3))
+        try corpus.merge(contentsOf: other.directory)
+        let merged = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(merged.count == 4)
+        #expect(merged[1] == strange, "still behind the line it followed")
+        #expect(corpus.samples(in: nil).map(\.label) == ["ус", "цай", "ус"])
+        #expect(try makeStore().merge(contentsOf: corpus.directory).unreadableSamples == 1, "and said so")
+    }
+
     @Test func strangeFilesAreLeftAlone() throws {
         let folder = makeStore(), corpus = makeStore()
         try Data("{}".utf8).write(to: folder.directory.appendingPathComponent("package.json"))

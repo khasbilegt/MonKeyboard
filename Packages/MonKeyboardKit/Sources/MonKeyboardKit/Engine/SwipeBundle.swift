@@ -82,6 +82,9 @@ extension SwipeRecordingStore {
         public var updatedFiles = 0
         public var newSamples = 0
         public var duplicateSamples = 0
+        /// Incoming lines this build cannot read, and so did not bring in:
+        /// torn, or written by a newer build.
+        public var unreadableSamples = 0
         /// Files left alone: not a recording by name, or not readable as one.
         public var skipped: [String] = []
     }
@@ -120,10 +123,15 @@ extension SwipeRecordingStore {
                 result.skipped.append(name)
                 continue
             }
-            var seen = Set(known ? Self.loadLines(from: target).map(\.sample.id) : [])
-            var added: [(sample: SwipeSample, line: Data)] = []
+            let mine = known ? Self.loadLines(from: target) : []
+            var seen = Set(mine.compactMap(\.sample?.id))
+            var added: [(sample: SwipeSample?, line: Data)] = []
             for entry in Self.loadLines(from: file) {
-                if seen.insert(entry.sample.id).inserted {
+                guard let sample = entry.sample else {
+                    result.unreadableSamples += 1
+                    continue
+                }
+                if seen.insert(sample.id).inserted {
                     added.append(entry)
                 } else {
                     result.duplicateSamples += 1
@@ -132,13 +140,16 @@ extension SwipeRecordingStore {
             guard !added.isEmpty else { continue }
             // Lines are kept byte for byte, so a field a newer build added
             // survives. Recording order matters to the replay (context and the
-            // learned offset run through a file in sequence).
-            let all = ((known ? Self.loadLines(from: target) : []) + added)
-                .enumerated()
-                .sorted { ($0.element.sample.recordedAt, $0.offset) < ($1.element.sample.recordedAt, $1.offset) }
+            // learned offset run through a file in sequence); a line already
+            // here that cannot be read stays behind the one it followed.
+            var time = Date.distantPast
+            let all = (mine + added).enumerated().map { offset, entry in
+                time = entry.sample?.recordedAt ?? time
+                return (time: time, offset: offset, line: entry.line)
+            }.sorted { ($0.time, $0.offset) < ($1.time, $1.offset) }
             var data = Data()
             for entry in all {
-                data.append(entry.element.line)
+                data.append(entry.line)
                 data.append(0x0A)
             }
             try data.write(to: target, options: .atomic)

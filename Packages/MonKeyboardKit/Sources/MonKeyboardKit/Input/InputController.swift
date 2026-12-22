@@ -488,8 +488,8 @@ public final class InputController {
             proxy.insertText(separator + suggestion.text + " ")
             endGestureAlternatives()
             // What they meant, in place of what the swipe was read as.
-            heldWord?.word = suggestion.text
-            releaseHeldWord()
+            heldWord = nil
+            finished(suggestion.text, .suggestion, reportCommit: false)
             currentWord = ""
             composedLetters = 0
             pendingSpace = false

@@ -379,14 +379,14 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Parse a `.jsonl` file; malformed lines are skipped, not fatal.
     public static func loadSamples(from url: URL) -> [SwipeSample] {
-        loadLines(from: url).map(\.sample)
+        loadLines(from: url).compactMap(\.sample)
     }
 
-    /// The same, each sample with the line it was read from.
-    static func loadLines(from url: URL) -> [(sample: SwipeSample, line: Data)] {
+    /// Every line with the sample on it, nil if this build cannot read it.
+    static func loadLines(from url: URL) -> [(sample: SwipeSample?, line: Data)] {
         guard let data = try? Data(contentsOf: url) else { return [] }
-        return data.split(separator: 0x0A).compactMap { line in
-            (try? decoder.decode(SwipeSample.self, from: line)).map { ($0, Data(line)) }
+        return data.split(separator: 0x0A).map { line in
+            (try? decoder.decode(SwipeSample.self, from: line), Data(line))
         }
     }
 

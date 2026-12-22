@@ -82,15 +82,23 @@ final class SwipePlaygroundModel: ObservableObject {
         finished = nil
         text = ""
         publishTarget()
-        // Keep the prompt alive through a pause to think. A suspended or
-        // killed app stops renewing, which is what lets a stale one lapse.
+        // Keep the prompt alive through a pause to think, but only so long:
+        // in Split View the app stays in front while the user types in
+        // another one. A suspended or killed app stops renewing by itself.
+        lastChange = Date()
         renewal = Timer.scheduledTimer(
             withTimeInterval: SwipeRecordingStore.promptLifetime / 4, repeats: true
         ) { [weak self] _ in
-            Task { @MainActor in self?.textChanged() }
+            Task { @MainActor in
+                guard let self, self.isRecording,
+                      Date().timeIntervalSince(self.lastChange) < Self.longestPause else { return }
+                self.publishTarget()
+            }
         }
     }
 
+    private static let longestPause: TimeInterval = 300
+    private var lastChange = Date()
     private var renewal: Timer?
 
     private func endRenewal() {
@@ -105,6 +113,7 @@ final class SwipePlaygroundModel: ObservableObject {
     /// the end is simply not labelled.
     func textChanged() {
         guard isRecording else { return }
+        lastChange = Date()
         publishTarget()
     }
 

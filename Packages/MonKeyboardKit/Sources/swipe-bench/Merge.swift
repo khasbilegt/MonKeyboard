@@ -14,6 +14,9 @@ func runMerge(_ arguments: [String]) {
             let result = try withUnpacked(URL(fileURLWithPath: path)) { try store.merge(contentsOf: $0) }
             print("\(path): \(result.newSamples) new swipes, \(result.duplicateSamples) already here"
                 + "   (files: \(result.newFiles) new, \(result.updatedFiles) updated)")
+            if result.unreadableSamples > 0 {
+                print("  \(result.unreadableSamples) unreadable lines left out (torn, or from a newer build)")
+            }
             if !result.skipped.isEmpty { print("  not recordings, skipped: \(result.skipped.joined(separator: ", "))") }
         } catch {
             FileHandle.standardError.write("\(path): \(error.localizedDescription)\n".data(using: .utf8)!)
