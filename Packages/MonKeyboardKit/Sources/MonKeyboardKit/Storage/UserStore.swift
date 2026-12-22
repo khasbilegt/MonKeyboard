@@ -59,6 +59,13 @@ public final class UserStore {
             last_used REAL NOT NULL,
             PRIMARY KEY (previous, word)
         );
+        CREATE TABLE IF NOT EXISTS swipe_lessons (
+            id TEXT PRIMARY KEY,
+            word TEXT NOT NULL,
+            path BLOB NOT NULL,
+            count INTEGER NOT NULL,
+            last_used REAL NOT NULL
+        );
         """)
         resolveWordsInBothLists()
     }
@@ -96,6 +103,14 @@ public final class UserStore {
     public func words() -> [String] {
         query("SELECT word FROM user_words ORDER BY created_at DESC") { statement in
             String(cString: sqlite3_column_text(statement, 0))
+        }
+    }
+
+    /// A word table's rows with the day each was entered, newest first.
+    func datedWords(in table: String) -> [(word: String, date: Date)] {
+        query("SELECT word, created_at FROM \(table) ORDER BY created_at DESC, word") { statement in
+            (String(cString: sqlite3_column_text(statement, 0)),
+             Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)))
         }
     }
 
@@ -158,6 +173,9 @@ public final class UserStore {
             sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
         }
         run("DELETE FROM learned_bigrams WHERE word = ?1 OR previous = ?1") { statement in
+            sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
+        }
+        run("DELETE FROM swipe_lessons WHERE word = ?") { statement in
             sqlite3_bind_text(statement, 1, trimmed, -1, Self.transient)
         }
         exec("COMMIT")
@@ -238,13 +256,61 @@ public final class UserStore {
         }
     }
 
+    /// Whether there is anything for `clearLearned` to forget.
+    public func hasLearned() -> Bool {
+        learnedWordCount() > 0 || !swipeLessons(limit: 1).isEmpty
+    }
+
     public func learnedWordCount() -> Int {
         query("SELECT COUNT(*) FROM learned_words") { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
     }
 
-    /// Forget everything learned from typing (the app's reset button).
+    /// Forget everything learned from typing and swiping (the app's reset
+    /// button).
     public func clearLearned() {
-        exec("BEGIN; DELETE FROM learned_words; DELETE FROM learned_bigrams; COMMIT;")
+        exec("BEGIN; DELETE FROM learned_words; DELETE FROM learned_bigrams; DELETE FROM swipe_lessons; COMMIT;")
+    }
+
+    // MARK: - Corrected swipes (see SwipeMemory)
+
+    /// The most recently used lessons, newest first.
+    public func swipeLessons(limit: Int = SwipeMemory.limit) -> [SwipeMemory.Lesson] {
+        query("SELECT id, word, path, count FROM swipe_lessons ORDER BY last_used DESC LIMIT ?",
+              bind: { sqlite3_bind_int64($0, 1, Int64(limit)) }) { statement -> SwipeMemory.Lesson? in
+            guard let id = UUID(uuidString: String(cString: sqlite3_column_text(statement, 0))),
+                  let blob = sqlite3_column_blob(statement, 2) else { return nil }
+            let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 2)))
+            guard data.count == SwipeMemory.pointCount * 2 * MemoryLayout<Float>.stride else { return nil }
+            let path = data.withUnsafeBytes { raw in
+                (0..<SwipeMemory.pointCount * 2).map {
+                    raw.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.stride, as: Float.self)
+                }
+            }
+            return .init(id: id, word: String(cString: sqlite3_column_text(statement, 1)),
+                         path: path, count: Int(sqlite3_column_int64(statement, 3)))
+        }.compactMap { $0 }
+    }
+
+    public func record(_ change: SwipeMemory.Change) {
+        switch change {
+        case .deleted(let id):
+            run("DELETE FROM swipe_lessons WHERE id = ?") { statement in
+                sqlite3_bind_text(statement, 1, id.uuidString, -1, Self.transient)
+            }
+        case .saved(let lesson):
+            let path = lesson.path.withUnsafeBytes { Data($0) }
+            run("""
+            INSERT OR REPLACE INTO swipe_lessons (id, word, path, count, last_used) VALUES (?, ?, ?, ?, ?)
+            """) { statement in
+                sqlite3_bind_text(statement, 1, lesson.id.uuidString, -1, Self.transient)
+                sqlite3_bind_text(statement, 2, lesson.word, -1, Self.transient)
+                _ = path.withUnsafeBytes {
+                    sqlite3_bind_blob(statement, 3, $0.baseAddress, Int32($0.count), Self.transient)
+                }
+                sqlite3_bind_int64(statement, 4, Int64(lesson.count))
+                sqlite3_bind_double(statement, 5, Date().timeIntervalSince1970)
+            }
+        }
     }
 
     // MARK: - Shortcuts

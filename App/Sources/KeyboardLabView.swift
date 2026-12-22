@@ -23,6 +23,8 @@ final class KeyboardLabModel: ObservableObject {
         engine: CorrectionEngine(lexicon: Dictionaries.bundled())
     )
 
+    private(set) lazy var swipes = SwipeTyping(input: input)
+
     /// Mirror of KeyboardViewController.reloadSharedData() — the Lab behaves
     /// exactly like the extension, including user words and shortcuts.
     func reloadSharedData() {
@@ -45,7 +47,14 @@ final class KeyboardLabModel: ObservableObject {
         }
         if let store = UserStore.shared() {
             input.shortcuts = store.shortcutMap()
+            swipes.setVocabulary(
+                personal: Dictionary(uniqueKeysWithValues: userWords.map { ($0.word, $0.frequency) }),
+                excluding: store.excludedWords()
+            )
+            swipes.memory = SwipeMemory(lessons: store.swipeLessons())
         }
+        swipes.onLesson = { UserStore.shared()?.record($0) }
+        if input.settings.swipeTyping { GestureDecoder.preload() }
     }
     /// Mirrors the setting so the Lab keyboard draws the chosen layer.
     @Published var inputMode: InputMode = .cyrillic
@@ -258,6 +267,32 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)
         }
+        view.onGesture = { [weak model] stroke in
+            model?.swipes.commit(stroke) != nil
+        }
+        view.onGesturePreview = { [weak model, weak view] stroke in
+            guard let model, let view else { return }
+            model.swipes.preview(stroke)
+            view.showSuggestions(model.input.suggestions)
+        }
+        view.onGestureAborted = { [weak model] in
+            model?.input.clearGesturePreview()
+        }
+        view.onCorrectSwipe = { [weak model] in
+            guard let input = model?.input else { return }
+            if input.correctingGesture == nil {
+                input.beginCorrectingGesture()
+            } else {
+                input.cancelCorrectingGesture()
+            }
+        }
+        model.input.onGestureReplaced = { [weak model] word in
+            model?.swipes.correct(to: word)
+        }
+        model.input.onGestureCorrected = { [weak model, weak view] _, meant in
+            model?.swipes.correct(to: meant)
+            view?.confirmSwipeLearned()
+        }
         view.onSelectInputMode = { [weak model] mode in
             guard let model else { return }
             AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
@@ -269,6 +304,8 @@ private struct LabKeyboard: UIViewRepresentable {
             model.text = model.proxy.buffer
             guard model.emojiSearchInput == nil else { return }
             view.update(layer: model.input.layer, shift: model.input.shiftState)
+            view.swipeCorrection = model.input.correctingGesture != nil ? .active
+                : model.input.canCorrectGesture ? .offered : .none
             let (word, compute) = model.input.suggestionComputation()
             model.suggestionScheduler.schedule(compute: compute) { [weak model, weak view] list in
                 guard let model, let view, word == model.input.currentWord else { return }
@@ -302,6 +339,8 @@ private struct LabKeyboard: UIViewRepresentable {
         host.emoji.appearance = view.appearance
         view.numpadSymbols = model.fieldKind.numpadSymbols
         view.inputMode = model.inputMode
+        view.swipeTypingEnabled = model.input.settings.swipeTyping && model.inputMode == .cyrillic
+            && model.emojiSearchInput == nil
     }
 }
 

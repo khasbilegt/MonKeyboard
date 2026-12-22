@@ -106,21 +106,17 @@ public struct GestureDecoder: Sendable {
     /// nearest-neighbour agreement against 100 points); CHI 2025 uses 32.
     public static let sampleCount = 40
 
-    private let words: [String]
-    private let logFrequency: [Double]
-    /// Collapsed key sequence per word, as letter ids rather than Characters.
-    /// The hot loop touches these once per candidate per letter, and hashing
-    /// Characters there dominated the decode; ids index a flat array instead.
-    /// Packed: word i's ids are `letters[sequenceStarts[i]..<sequenceStarts[i+1]]`
-    /// (40K separate [Int] arrays cost ~3 MB of keyboard memory).
-    private let letters: [UInt8]
-    private let sequenceStarts: [UInt32]
-    /// Letter → id, assigned once over the vocabulary's alphabet.
-    private let letterIds: [Character: Int]
-    /// (first letter id, last letter id) → word indices.
-    private let buckets: [Pair: [UInt32]]
-
-    struct Pair: Hashable { let first: Int; let last: Int }
+    /// The shipped list, shared by every decoder in the process.
+    private let base: SwipeVocabulary
+    /// The user's words that are not in it, numbered on from its last word.
+    private let own: SwipeVocabulary
+    /// What a word the shipped list does know gains by being theirs, in ln
+    /// frequency. Kept apart from the corpus frequency because the context
+    /// rerank replaces that one: folded into it, the boost of a name they had
+    /// taught the keyboard was taken away again by every word before it.
+    private let boosts: [UInt32: Double]
+    /// Words of the shipped list they removed.
+    private let excluded: Set<UInt32>
 
     /// The linear score's coefficients. Injectable so the replay bench can
     /// grid-search them over recorded strokes; the defaults are what ships.
@@ -203,70 +199,92 @@ public struct GestureDecoder: Sendable {
     private let fallbackEndpointRadius: CGFloat = 3.2
 
     public init(entries: [(word: String, frequency: Int)], weights: Weights = .default) {
+        self.init(base: SwipeVocabulary(entries: entries), weights: weights)
+    }
+
+    /// - Parameters:
+    ///   - personal: the user's words with the frequency each should count as,
+    ///     at least; a word the corpus has more of keeps the corpus's.
+    ///   - excluding: words they removed.
+    init(base: SwipeVocabulary, personal: [String: Int] = [:],
+         excluding: Set<String> = [], weights: Weights = .default) {
+        self.base = base
         self.weights = weights
-        var words: [String] = []
-        var logs: [Double] = []
-        var letters: [UInt8] = []
-        var starts: [UInt32] = [0]
-        var buckets: [Pair: [UInt32]] = [:]
-        var letterIds: [Character: Int] = [:]
-        words.reserveCapacity(entries.count)
-        for (word, frequency) in entries {
-            let collapsed = Self.collapse(word)
-            guard collapsed.count >= 2 else { continue }
-            let ids = collapsed.map { letter -> Int in
-                if let id = letterIds[letter] { return id }
-                let id = letterIds.count
-                letterIds[letter] = id
-                return id
+        let known = base.indices(of: Set(personal.keys).union(excluding))
+        var boosts: [UInt32: Double] = [:]
+        var unknown: [(word: String, frequency: Int)] = []
+        for (word, frequency) in personal where !excluding.contains(word) {
+            if let index = known[word] {
+                let boost = log(Double(max(frequency, 1))) - Double(base.logFrequency[index])
+                if boost > 0 { boosts[UInt32(index)] = boost }
+            } else {
+                unknown.append((word, frequency))
             }
-            // Letter ids are packed as bytes; a vocabulary with more than 256
-            // distinct letters (only possible via odd personal words) skips
-            // the words past that point rather than overflow.
-            guard ids.allSatisfy({ $0 < 256 }) else { continue }
-            buckets[Pair(first: ids[0], last: ids[ids.count - 1]), default: []]
-                .append(UInt32(words.count))
-            words.append(word)
-            logs.append(log(Double(max(frequency, 1))))
-            letters.append(contentsOf: ids.map { UInt8($0) })
-            starts.append(UInt32(letters.count))
         }
-        self.words = words
-        self.logFrequency = logs
-        self.letters = letters
-        self.sequenceStarts = starts
-        self.letterIds = letterIds
-        self.buckets = buckets
+        self.boosts = boosts
+        self.own = SwipeVocabulary(entries: unknown.sorted { $0.word < $1.word })
+        self.excluded = Set(excluding.compactMap { known[$0].map(UInt32.init) })
     }
 
     /// Whether the decoder could ever produce `word` — for the replay
     /// report, which keeps out-of-vocabulary misses apart from scoring ones.
-    /// A linear scan: the keyboard never asks, and a set of 40K words would
-    /// sit in its memory for nothing.
     public func contains(_ word: String) -> Bool {
-        words.contains(word.lowercased())
+        index(of: word) != nil
     }
 
-    /// Word `index`'s letter ids.
+    private func index(of word: String) -> Int? {
+        let word = word.lowercased()
+        if let index = base.indices(of: [word])[word] {
+            return excluded.contains(UInt32(index)) ? nil : index
+        }
+        return own.indices(of: [word])[word].map { base.count + $0 }
+    }
+
+    private func word(_ index: Int) -> String {
+        index < base.count ? base.word(index) : own.word(index - base.count)
+    }
+
+    /// Word `index`'s key ids.
     private func sequence(_ index: Int) -> ArraySlice<UInt8> {
-        letters[Int(sequenceStarts[index])..<Int(sequenceStarts[index + 1])]
+        index < base.count ? base.keySequence(index) : own.keySequence(index - base.count)
+    }
+
+    private func logFrequency(at index: Int) -> Double {
+        Double(index < base.count ? base.logFrequency[index] : own.logFrequency[index - base.count])
     }
 
     /// ln(corpus frequency) as the score uses it; nil if not in the vocabulary.
     public func logFrequency(of word: String) -> Double? {
-        words.firstIndex(of: word.lowercased()).map { logFrequency[$0] }
+        index(of: word).map(logFrequency(at:))
     }
 
-    /// Consecutive duplicates removed: a repeated letter cannot bend the path.
+    /// The keys a word's path passes, in order.
+    ///
+    /// Consecutive duplicates are removed: a repeated letter cannot bend the
+    /// path. A long-press letter counts as the key it hides under (щ on ш, ъ
+    /// on ь), and a character with no key of its own (the hyphen in
+    /// бат-эрдэнэ) as nothing at all: the finger goes straight past it.
     public static func collapse(_ word: String) -> [Character] {
         var out: [Character] = []
-        for character in word.lowercased() where out.last != character {
-            out.append(character)
+        for character in word.lowercased() where character.isLetter {
+            let key = baseKeys[character] ?? character
+            if out.last != key { out.append(key) }
         }
         return out
     }
 
-    public var vocabularyCount: Int { words.count }
+    /// Long-press letter → the letter on its keycap.
+    private static let baseKeys: [Character: Character] = {
+        var keys: [Character: Character] = [:]
+        for (base, alternates) in MongolianLayout.alternates {
+            for alternate in alternates where alternate.count == 1 && alternate != base {
+                keys[Character(alternate)] = Character(base)
+            }
+        }
+        return keys
+    }()
+
+    public var vocabularyCount: Int { base.count + own.count - excluded.count }
 
     // MARK: - Decoding
 
@@ -288,13 +306,7 @@ public struct GestureDecoder: Sendable {
         let strokeLength = Self.pathLength(sampled)
         let strokeTurns = weights.turns > 0 || observe != nil ? Self.sharpTurns(sampled) : 0
 
-        // Letter ids indexed into a flat array: every candidate looks up every
-        // one of its letters, and hashing Characters there was the decode's
-        // dominant cost.
-        var centers = [CGPoint?](repeating: nil, count: letterIds.count)
-        for (letter, id) in letterIds {
-            centers[id] = stroke.keyCenters[letter]
-        }
+        let centers = Self.centers(of: stroke)
         let keyCosts = weights.visits > 0 || observe != nil
             ? Self.keyCosts(centers: centers, sampled: sampled, keyWidth: stroke.keyWidth) : []
 
@@ -320,22 +332,25 @@ public struct GestureDecoder: Sendable {
                        limit: Int,
                        observe: ((GestureCandidate, Terms) -> Void)?) -> [GestureCandidate] {
         let tolerance = radius * stroke.keyWidth
-        let starts = letterIds(near: sampled[0], centers: centers, within: tolerance)
-        let ends = letterIds(near: sampled[sampled.count - 1], centers: centers,
-                             within: tolerance)
+        let starts = keys(near: sampled[0], centers: centers, within: tolerance)
+        let ends = keys(near: sampled[sampled.count - 1], centers: centers, within: tolerance)
         guard !starts.isEmpty, !ends.isEmpty else { return [] }
 
         var scored: [(index: Int, terms: Terms, score: Double)] = []
         for first in starts {
             for last in ends {
-                guard let indices = buckets[Pair(first: first, last: last)] else { continue }
-                for index in indices {
-                    guard let terms = evaluate(
-                        index: Int(index), stroke: stroke, centers: centers, sampled: sampled,
-                        normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns,
-                        keyCosts: keyCosts, allTerms: observe != nil
-                    ) else { continue }
-                    scored.append((Int(index), terms, score(terms)))
+                let pair = SwipeVocabulary.Pair(first: first, last: last)
+                for (indices, offset) in [(base.buckets[pair], 0), (own.buckets[pair], base.count)] {
+                    for local in indices ?? [] {
+                        guard offset > 0 || !excluded.contains(local) else { continue }
+                        let index = offset + Int(local)
+                        guard let terms = evaluate(
+                            index: index, stroke: stroke, centers: centers, sampled: sampled,
+                            normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns,
+                            keyCosts: keyCosts, allTerms: observe != nil
+                        ) else { continue }
+                        scored.append((index, terms, score(terms)))
+                    }
                 }
             }
         }
@@ -353,7 +368,7 @@ public struct GestureDecoder: Sendable {
             scored.sort { $0.score > $1.score }
         }
         return scored.prefix(limit).map { entry in
-            let candidate = GestureCandidate(word: words[entry.index], score: entry.score,
+            let candidate = GestureCandidate(word: word(entry.index), score: entry.score,
                                              logFrequency: entry.terms.logFrequency)
             observe?(candidate, entry.terms)
             return candidate
@@ -399,7 +414,8 @@ public struct GestureDecoder: Sendable {
         guard let (template, resampled) = template(index, centers: centers, stroke: stroke) else { return nil }
 
         var terms = Terms()
-        terms.logFrequency = logFrequency[index]
+        terms.logFrequency = logFrequency(at: index)
+        if index < base.count, !boosts.isEmpty { terms.boost = boosts[UInt32(index)] ?? 0 }
         terms.lengthRatio = strokeLength > 0 && templateLength > 0
             ? abs(log(Double(templateLength / strokeLength))) : 0
 
@@ -514,10 +530,12 @@ public struct GestureDecoder: Sendable {
         /// |ln(template length / stroke length)|.
         public var lengthRatio = 0.0
         public var logFrequency = 0.0
+        /// What the word gains by being one of the user's, in ln frequency.
+        public var boost = 0.0
     }
 
     func score(_ terms: Terms) -> Double {
-        weights.frequency * terms.logFrequency
+        weights.frequency * (terms.logFrequency + terms.boost)
             - weights.location * terms.location
             - weights.shape * terms.shape
             - weights.endpoint * (terms.start + terms.end)
@@ -554,14 +572,13 @@ public struct GestureDecoder: Sendable {
     }
 
     public func explain(_ word: String, for stroke: GestureStroke) -> Explanation? {
-        guard let index = words.firstIndex(of: word.lowercased()) else { return nil }
+        guard let index = index(of: word) else { return nil }
         guard stroke.points.count >= 2, stroke.keyWidth > 0 else { return nil }
         let sampled = Self.resample(stroke.points, count: Self.sampleCount)
         guard sampled.count == Self.sampleCount else { return nil }
         let normalized = Self.normalizeShape(sampled)
         let strokeLength = Self.pathLength(sampled)
-        var centers = [CGPoint?](repeating: nil, count: letterIds.count)
-        for (letter, id) in letterIds { centers[id] = stroke.keyCenters[letter] }
+        let centers = Self.centers(of: stroke)
         guard let templateLength = templateLength(index, centers: centers),
               var terms = evaluate(index: index, stroke: stroke, centers: centers, sampled: sampled,
                                    normalized: normalized, strokeLength: strokeLength,
@@ -579,23 +596,25 @@ public struct GestureDecoder: Sendable {
             .map { sampled[0].distance(to: $0) <= tolerance } ?? false
             && sequence.last.flatMap { centers[Int($0)] }
             .map { sampled[Self.sampleCount - 1].distance(to: $0) <= tolerance } ?? false
-        return Explanation(word: words[index], location: terms.location, shape: terms.shape,
+        return Explanation(word: self.word(index), location: terms.location, shape: terms.shape,
                            endpoints: terms.start + terms.end, logFrequency: terms.logFrequency,
                            lengthRatio: Double(ratio), score: score(terms),
                            passesEndpointFilter: passesEndpoints,
                            passesLengthGate: ratio > 0.4 && ratio < 2.5)
     }
 
-    /// Ids of letters whose key centre sits within `tolerance` of `point`.
-    private func letterIds(near point: CGPoint,
-                           centers: [CGPoint?],
-                           within tolerance: CGFloat) -> [Int] {
-        var ids: [Int] = []
-        for (id, centre) in centers.enumerated() {
-            guard let centre, point.distance(to: centre) <= tolerance else { continue }
-            ids.append(id)
+    /// Key centres by key id: every candidate looks up every one of its
+    /// letters, and hashing Characters there was the decode's dominant cost.
+    private static func centers(of stroke: GestureStroke) -> [CGPoint?] {
+        SwipeVocabulary.keyLetters.map { stroke.keyCenters[$0] }
+    }
+
+    /// Ids of the keys whose centre sits within `tolerance` of `point`.
+    private func keys(near point: CGPoint, centers: [CGPoint?], within tolerance: CGFloat) -> [UInt8] {
+        centers.enumerated().compactMap { id, centre in
+            guard let centre, point.distance(to: centre) <= tolerance else { return nil }
+            return UInt8(id)
         }
-        return ids
     }
 
     /// Ideal-trace length without materialising the trace — the hot path's
@@ -615,8 +634,7 @@ public struct GestureDecoder: Sendable {
     }
 
     /// A word's ideal trace: the polyline through its letters' key centres.
-    /// Nil when the word uses a letter with no base-layer key (щ, ъ are
-    /// long-press only, so they cannot be swiped at all).
+    /// Nil when the word uses a letter with no key on this layout.
     private func trace(_ index: Int, centers: [CGPoint?]) -> [CGPoint]? {
         let sequence = self.sequence(index)
         var points: [CGPoint] = []
@@ -741,57 +759,19 @@ public struct GestureDecoder: Sendable {
     /// high-frequency vocabulary.
     public static let userWordFrequency = 40_000
 
-    /// The bundled top-frequency slice (`swipe-words.tsv`, 40K words), parsed
-    /// once. Parsing is the expensive part (~190 ms), so it is cached and the
-    /// index is rebuilt cheaply when personal words change.
+    /// Every entry of the shipped list, for the app and the bench. The
+    /// keyboard never needs them all as strings.
     public static func bundledEntries() -> [(word: String, frequency: Int)]? {
-        cacheLock.lock()
-        let cached = cachedBundledEntries
-        cacheLock.unlock()
-        if let cached { return cached }
-        guard let url = SharedData.url("swipe-words", "tsv"),
-              let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
-        // Parsed straight from the mapped bytes: no whole-file String and no
-        // per-line split arrays, which left ~5 MB of the keyboard's heap
-        // dirty after a parse that only keeps the entries.
-        var entries: [(word: String, frequency: Int)] = []
-        entries.reserveCapacity(40_000)
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            var lineStart = 0
-            while lineStart < bytes.count {
-                var tab = -1, end = lineStart
-                while end < bytes.count, bytes[end] != 0x0A {
-                    if bytes[end] == 0x09, tab < 0 { tab = end }
-                    end += 1
-                }
-                if tab > lineStart, tab + 1 < end {
-                    var frequency = 0, valid = true
-                    for i in (tab + 1)..<end {
-                        let digit = Int(bytes[i]) - 0x30
-                        guard digit >= 0, digit <= 9 else { valid = false; break }
-                        frequency = frequency * 10 + digit
-                    }
-                    if valid {
-                        let word = String(decoding: UnsafeBufferPointer(rebasing: bytes[lineStart..<tab]),
-                                          as: UTF8.self)
-                        entries.append((word, frequency))
-                    }
-                }
-                lineStart = end + 1
-            }
+        SwipeVocabulary.bundled.map { list in
+            (0..<list.count).map { (list.word($0), Int(exp(Double(list.logFrequency[$0])).rounded())) }
         }
-        guard !entries.isEmpty else { return nil }
-        cacheLock.lock()
-        cachedBundledEntries = entries
-        cacheLock.unlock()
-        return entries
     }
 
-    // Synchronization.Mutex would need macOS 15; this package supports 14.
-    private static let cacheLock = NSLock()
-    nonisolated(unsafe) private static var cachedBundledEntries:
-        [(word: String, frequency: Int)]?
+    /// Read the shipped list now, off the main thread, so that the first swipe
+    /// finds it ready.
+    public static func preload() {
+        DispatchQueue.global(qos: .userInitiated).async { _ = SwipeVocabulary.bundled }
+    }
 
     /// Nil if the resource is missing, in which case swipe stays unavailable
     /// rather than decoding against nothing.
@@ -802,20 +782,23 @@ public struct GestureDecoder: Sendable {
     public static func bundled(extraWords: [String] = [],
                                excluding: Set<String> = [],
                                weights: Weights = .default) -> GestureDecoder? {
-        guard let base = bundledEntries() else { return nil }
-        var entries = excluding.isEmpty
-            ? base
-            : base.filter { !excluding.contains($0.word) }
-        // A word can be both theirs and the dictionary's. Listed twice it would
-        // show up as its own alternative; it keeps the better frequency.
-        var added = Set(extraWords).subtracting(excluding)
-        if !added.isEmpty {
-            for i in entries.indices where added.remove(entries[i].word) != nil {
-                entries[i].frequency = max(entries[i].frequency, userWordFrequency)
-            }
-            entries += added.sorted().map { ($0, userWordFrequency) }
+        bundled(personal: Dictionary(extraWords.map { ($0, userWordFrequency) }, uniquingKeysWith: max),
+                excluding: excluding, weights: weights)
+    }
+
+    /// The same with the frequency each personal word should count as.
+    public static func bundled(personal: [String: Int], excluding: Set<String> = [],
+                               weights: Weights = .default) -> GestureDecoder? {
+        SwipeVocabulary.bundled.map {
+            GestureDecoder(base: $0, personal: personal, excluding: excluding, weights: weights)
         }
-        return GestureDecoder(entries: entries, weights: weights)
+    }
+
+    /// Frequency a known word counts as at least once it has been used
+    /// `count` times: the words of someone's own life (a colleague's name, a
+    /// street) are rare in the corpus and common in their messages.
+    public static func habitualFrequency(count: Int) -> Int {
+        min(userWordFrequency, 5_000 * count)
     }
 
     /// Shape channel: centroid to the origin, longer bounding-box side to 1.

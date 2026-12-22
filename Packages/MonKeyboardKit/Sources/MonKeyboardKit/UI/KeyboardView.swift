@@ -47,6 +47,41 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// The button beside the suggestions: "that swipe was wrong". Pressing it
+    /// takes the swiped word out so the right one can be entered; pressing it
+    /// again puts the word back.
+    public var onCorrectSwipe: (() -> Void)? {
+        didSet {
+            suggestionBar.onCorrect = { [weak self] in
+                guard let self else { return }
+                if self.playsHaptics { self.haptics.impactOccurred(intensity: 0.8) }
+                if self.playsSounds { UIDevice.current.playInputClick() }
+                self.onCorrectSwipe?()
+                self.haptics.prepare()
+            }
+        }
+    }
+
+    public enum SwipeCorrection: Equatable, Sendable {
+        case none
+        /// A swiped word has just been written.
+        case offered
+        /// Its word is out, and the next one entered takes its place.
+        case active
+    }
+
+    public var swipeCorrection: SwipeCorrection {
+        get { suggestionBar.correction }
+        set { suggestionBar.correction = newValue }
+    }
+
+    /// The right word was entered: a tick where the button was, and a tap.
+    public func confirmSwipeLearned() {
+        suggestionBar.confirmLearned()
+        if playsHaptics { haptics.impactOccurred(intensity: 1.0) }
+        haptics.prepare()
+    }
+
     /// The user chose a letter layer (Cyrillic ↔ Latin) on the suggestion
     /// bar. No key — the bar is the one strip with room for a gesture: a
     /// sideways drag. From the first movement the keys and the bar's words
@@ -731,6 +766,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Below this a drag stays an ordinary key press with a glide, which is how
     /// the keyboard has always behaved (and how the system keyboard behaves).
     private static let swipeArmDistance: CGFloat = 1.1
+    /// Drift, in key widths, that a finger holding a key still may show.
+    private static let holdSlop: CGFloat = 0.35
+    /// Length, in key widths, from which a swipe the system cut short is
+    /// still read as a word.
+    private static let cancelledSwipeDistance: CGFloat = 2.5
 
     private let swipeTrail = SwipeTrailView()
 
@@ -781,7 +821,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             points: state.path,
             timestamps: state.pathTimes,
             keyCenters: letterKeyCenters(),
-            keyWidth: (bounds.width - 2 * metrics.horizontalInset) / 12,
+            keyWidth: letterUnit,
             keyHeight: metrics.rowHeight
         )
     }
@@ -789,11 +829,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// True once the touch has travelled far enough to be a word gesture.
     private func shouldArmSwipe(_ state: ActiveTouch) -> Bool {
         guard swipeTypingEnabled, !state.inSwipeMode, !state.inCursorMode,
-              !state.alternateEngaged, state.path.count >= 2,
-              activeTouches.count == 1 else { return false }
-        let metrics = KeyboardMetrics.forWidth(bounds.width)
-        let unit = (bounds.width - 2 * metrics.horizontalInset) / 12
-        return GestureDecoder.pathLength(state.path) > unit * Self.swipeArmDistance
+              !state.alternateEngaged, state.path.count >= 2 else { return false }
+        // Another finger on the keys means typing, except one holding shift
+        // for the word about to be swiped.
+        guard activeTouches.values.allSatisfy({ $0 === state || $0.view?.key.action == .shift }) else {
+            return false
+        }
+        return GestureDecoder.pathLength(state.path) > letterUnit * Self.swipeArmDistance
+    }
+
+    /// One of the twelve columns of the letter layer.
+    private var letterUnit: CGFloat {
+        (bounds.width - 2 * KeyboardMetrics.forWidth(bounds.width).horizontalInset) / 12
     }
 
     /// Tiles are contiguous, so containment decides ownership — critical
@@ -976,6 +1023,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if !state.path.isEmpty {
                 state.path.append(point)
                 state.pathTimes.append(CACurrentMediaTime() - state.startedAt)
+                // A finger on the move is not holding for the other letter of
+                // ш or ь: a word begun slowly there would lock onto it.
+                if swipeTypingEnabled, state.timer != nil, let start = state.path.first,
+                   hypot(point.x - start.x, point.y - start.y) > letterUnit * Self.holdSlop {
+                    state.timer?.invalidate()
+                    state.timer = nil
+                }
                 if shouldArmSwipe(state) {
                     state.inSwipeMode = true
                     // The pending long-press alternate must not fire mid-swipe.
@@ -1037,16 +1091,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
             // An armed swipe resolves as a word and types no key.
             if state.inSwipeMode {
-                fadeSwipeTrail()
-                endSuggestionPacing(flush: false)
-                let committed = onGesture?(gestureStroke(state)) ?? false
-                // Confirm the word landed. Stronger than the arming tap, since
-                // this is the event that actually changed the text — and with a
-                // gesture there is no key-press click to stand in for it.
-                if committed, playsHaptics {
-                    haptics.impactOccurred(intensity: 1.0)
-                    haptics.prepare()
-                }
+                finishSwipe(state)
                 continue
             }
             guard let view = state.view, !state.inCursorMode else { continue }
@@ -1094,6 +1139,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    private func finishSwipe(_ state: ActiveTouch) {
+        fadeSwipeTrail()
+        endSuggestionPacing(flush: false)
+        let committed = onGesture?(gestureStroke(state)) ?? false
+        // Confirm the word landed. Stronger than the arming tap, since this is
+        // the event that actually changed the text — and with a gesture there
+        // is no key-press click to stand in for it.
+        if committed, playsHaptics {
+            haptics.impactOccurred(intensity: 1.0)
+            haptics.prepare()
+        }
+    }
+
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             onTouchDebug?("KB CANCELLED → \(activeTouches[touch]?.view?.accessibilityLabel ?? "untracked")")
@@ -1108,13 +1166,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 setCursorMode(false)
                 continue
             }
-            // A cancelled swipe is discarded, never committed as a key: the
-            // tap-recovery below would otherwise type the letter the finger
-            // happened to stop on.
+            // A system recognizer can take a swipe over near the screen's edge
+            // (ф and й are where back-swipes start). With most of a word drawn
+            // it is still read as one; a stub is dropped, and never typed as
+            // the key it stopped on, which the tap recovery below would do.
             if state.inSwipeMode {
-                fadeSwipeTrail()
-                endSuggestionPacing(flush: false)
-                onGestureAborted?()
+                if GestureDecoder.pathLength(state.path) > letterUnit * Self.cancelledSwipeDistance {
+                    finishSwipe(state)
+                } else {
+                    fadeSwipeTrail()
+                    endSuggestionPacing(flush: false)
+                    onGestureAborted?()
+                }
                 continue
             }
             // A one-off that never landed types nothing, so put the layer back
@@ -1213,6 +1276,70 @@ final class SuggestionBarView: UIView {
     var onExclude: ((Suggestion) -> Void)?
     /// The confirmation prompt just appeared (host plays haptic/click).
     var onPrompt: (() -> Void)?
+    /// The button for correcting the last swipe was pressed.
+    var onCorrect: (() -> Void)?
+
+    var correction: KeyboardView.SwipeCorrection = .none {
+        didSet {
+            guard correction != oldValue else { return }
+            if correction != .none { learnedTimer?.invalidate(); learnedTimer = nil }
+            UIView.animate(withDuration: 0.2, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.restyle()
+                self.setNeedsLayout()
+                self.layoutIfNeeded()
+            }
+        }
+    }
+
+    private let correctButton = UIButton(type: .custom)
+    private let correctIcon = UIImageView()
+    private let correctPill = UIView()
+    /// What to do now that the swiped word is gone.
+    private let hint = UILabel()
+    private static let correctWidth: CGFloat = 46
+    /// Running while the tick that confirms a correction shows.
+    private var learnedTimer: Timer?
+    private var showsCorrect: Bool { correction != .none || learnedTimer != nil }
+
+    func confirmLearned() {
+        learnedTimer?.invalidate()
+        learnedTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.learnedTimer = nil
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) {
+                self.restyle()
+                self.setNeedsLayout()
+                self.layoutIfNeeded()
+            }
+        }
+        restyle()
+        setNeedsLayout()
+    }
+
+    @objc private func correctTapped() {
+        guard correction != .none else { return }
+        onCorrect?()
+    }
+
+    private func restyleCorrection(dark: Bool) {
+        let learned = correction == .none && learnedTimer != nil
+        let symbol = learned ? "checkmark" : correction == .active ? "xmark" : "pencil.and.scribble"
+        correctIcon.image = UIImage(systemName: symbol)
+        correctIcon.tintColor = (dark ? UIColor.white : .black)
+            .withAlphaComponent(correctButton.isHighlighted ? 0.4 : 0.75)
+        correctIcon.alpha = showsCorrect && pendingExclusion == nil ? 1 : 0
+        correctButton.isEnabled = !learned
+        correctButton.isHidden = !showsCorrect || pendingExclusion != nil
+        correctButton.accessibilityIdentifier = "correctSwipe"
+        correctButton.accessibilityLabel = learned ? "Сурлаа"
+            : correction == .active ? "Засахаа болих" : "Буруу таньсан үгийг засах"
+        correctPill.backgroundColor = dark ? UIColor(white: 1, alpha: 0.24) : .white
+        correctPill.alpha = correction == .active && pendingExclusion == nil ? 1 : 0
+        hint.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.55)
+        hint.alpha = correction == .active && pendingExclusion == nil
+            && suggestions.allSatisfy(\.text.isEmpty) ? 1 : 0
+    }
 
     var appearance: UIKeyboardAppearance = .light {
         didSet { restyle() }
@@ -1267,6 +1394,23 @@ final class SuggestionBarView: UIView {
             button.addGestureRecognizer(hold)
             addSubview(button)
         }
+        hint.text = "Зөв үгээ бичээрэй"
+        hint.font = .systemFont(ofSize: 16)
+        hint.textAlignment = .center
+        hint.adjustsFontSizeToFitWidth = true
+        hint.alpha = 0
+        correctPill.isUserInteractionEnabled = false
+        correctPill.layer.cornerCurve = .continuous
+        correctPill.alpha = 0
+        correctIcon.contentMode = .center
+        correctIcon.preferredSymbolConfiguration = .init(pointSize: 17, weight: .medium)
+        correctIcon.alpha = 0
+        correctButton.isHidden = true
+        correctButton.addTarget(self, action: #selector(correctTapped), for: .touchUpInside)
+        correctButton.addTarget(self, action: #selector(pressChanged), for: [
+            .touchDown, .touchUpInside, .touchUpOutside, .touchCancel, .touchDragEnter, .touchDragExit,
+        ])
+        [hint, correctPill, correctIcon, correctButton].forEach(addSubview)
     }
 
     /// Holding any slot showing a *dictionary* word offers to remove it —
@@ -1287,6 +1431,7 @@ final class SuggestionBarView: UIView {
         }
         onPrompt?()
         restyle()
+        setNeedsLayout()
     }
 
     /// Drop the remove-word prompt (the held finger went on to do something
@@ -1299,6 +1444,7 @@ final class SuggestionBarView: UIView {
         guard pendingExclusion != nil else { return }
         pendingExclusion = nil
         restyle()
+        setNeedsLayout()
     }
 
     /// Any pressed suggestion lights up with the pill, like the system bar.
@@ -1322,6 +1468,7 @@ final class SuggestionBarView: UIView {
         // is already gone.
         promptTimeout?.invalidate()
         promptTimeout = nil
+        if pendingExclusion != nil { setNeedsLayout() }
         pendingExclusion = nil
         restyle(animated: animated)
     }
@@ -1359,6 +1506,7 @@ final class SuggestionBarView: UIView {
     private func restyle(animated: Bool = false) {
         let dark = appearance == .dark
         let textColor: UIColor = dark ? .white : .black
+        restyleCorrection(dark: dark)
         if let pending = pendingExclusion {
             restyleExclusionPrompt(pending, dark: dark)
             return
@@ -1419,7 +1567,9 @@ final class SuggestionBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let slot = bounds.width / 3
+        // The prompt that asks about removing a word takes the whole bar.
+        let side = showsCorrect && pendingExclusion == nil ? Self.correctWidth : 0
+        let slot = (bounds.width - side) / 3
         // Fill most of the bar: bigger pill + smaller top margin. On Liquid
         // Glass the host pads above our whole view, so a tall centered pill
         // keeps that top gap from dominating; compatibility hosts just see a
@@ -1447,6 +1597,14 @@ final class SuggestionBarView: UIView {
                 height: pillHeight - 10
             )
         }
+        correctButton.frame = CGRect(x: bounds.width - Self.correctWidth, y: 0,
+                                     width: Self.correctWidth, height: bounds.height - 8)
+        let pillSide = min(pillHeight, Self.correctWidth - 6)
+        correctPill.frame = CGRect(x: correctButton.frame.midX - pillSide / 2, y: (bounds.height - pillSide) / 2,
+                                   width: pillSide, height: pillSide)
+        correctPill.layer.cornerRadius = pillSide / 2
+        correctIcon.frame = correctPill.frame
+        hint.frame = CGRect(x: 12, y: 0, width: max(bounds.width - side - 16, 0), height: bounds.height)
     }
 }
 

@@ -27,7 +27,7 @@ from collections import Counter
 from pathlib import Path
 
 from encode_lexicon import write_mkd1
-from refresh_words import write_swipe_words
+from refresh_words import add_words, write_swipe_words
 
 MONGOLIAN = re.compile(r"^[а-яёөү]+(?:-[а-яёөү]+)?$")
 TOKEN = re.compile(r"[а-яёөүА-ЯЁӨҮ]+(?:-[а-яёөүА-ЯЁӨҮ]+)?")
@@ -336,6 +336,7 @@ def main(paths):
         dropped = sum(1 for w in denied if top.pop(w, None) is not None)
         print(f"denylist: dropped {dropped:,} of {len(denied):,} listed words "
               f"({len(denied) - dropped:,} already absent)")
+        add_words(top, denied)
 
     with open(out_dir / "words.tsv", "w", encoding="utf-8") as f:
         for w, c in sorted(top.items(), key=lambda kv: -kv[1]):

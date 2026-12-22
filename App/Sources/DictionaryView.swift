@@ -1,4 +1,6 @@
+import MonKeyboardKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Толь бичиг tab: the words the keyboard should know (names, brands,
 /// slang — suggested, never autocorrected away), text shortcuts, and the
@@ -29,6 +31,15 @@ struct DictionaryView: View {
         .navigationTitle("Толь бичиг")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Хайх")
         .toolbar {
+            if model.dictionarySection != .shortcuts, let store = model.store,
+               !(model.words.isEmpty && model.excludedWords.isEmpty) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: WordListFile(store: store),
+                              preview: SharePreview("Нэмсэн ба хассан үгс")) {
+                        Label("Хуваалцах", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
             if model.dictionarySection != .removed {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Нэмэх", systemImage: "plus") { adding = model.dictionarySection }
@@ -111,6 +122,20 @@ struct DictionaryView: View {
     private func empty(_ text: String) -> some View {
         Text(text).foregroundStyle(.secondary)
     }
+}
+
+/// Added and removed words in one file, written when the share sheet asks for
+/// it. Shared so the shipped dictionary can learn from them.
+struct WordListFile: Transferable {
+    let store: UserStore
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .tabSeparatedText) { list in
+            SentTransferredFile(try await list.write())
+        }
+    }
+
+    @MainActor private func write() throws -> URL { try store.writeWordList() }
 }
 
 private struct AddWordSheet: View {

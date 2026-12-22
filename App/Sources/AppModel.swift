@@ -52,6 +52,9 @@ final class AppModel: ObservableObject {
             store?.addWord("монкейборд")
             store?.setShortcut(trigger: "бб", expansion: "Баярлалаа")
         }
+        if ProcessInfo.processInfo.arguments.contains("-uiTestForgetLearned") {
+            store?.clearLearned()
+        }
         refresh()
     }
 

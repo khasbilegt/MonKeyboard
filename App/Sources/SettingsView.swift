@@ -27,6 +27,7 @@ struct SettingsView: View {
     @AppStorage(InputSettings.Keys.learnFromTyping, store: AppGroup.sharedDefaults)
     private var learnFromTyping = true
     @State private var learnedWordCount = 0
+    @State private var hasLearned = false
     @State private var confirmingForget = false
     @State private var showingIntroduction = false
     @State private var confirmingClearEmoji = false
@@ -88,7 +89,7 @@ struct SettingsView: View {
                 Toggle(isOn: $learnFromTyping) {
                     Label("Бичсэнээс суралцах", systemImage: "brain")
                 }
-                if learnedWordCount > 0 {
+                if hasLearned {
                     LabeledContent("Сурсан үг", value: "\(learnedWordCount)")
                     Button(role: .destructive) {
                         confirmingForget = true
@@ -102,7 +103,8 @@ struct SettingsView: View {
                 Text("Таны байнга бичдэг үгийг түрүүлж санал болгож, нэг үгийн "
                      + "араас ихэвчлэн бичдэг үг тань дараагийн үгээр гарч ирнэ. "
                      + "Толь бичигт байхгүй үгийг гурван удаа засуулалгүй бичвэл "
-                     + "засахаа болино. Бүгд зөвхөн энэ утсан дээр хадгалагдана.")
+                     + "засахаа болино. Чирж бичсэн үгээ засвал тэр хөдөлгөөнийг "
+                     + "тань мөн цээжилнэ. Бүгд зөвхөн энэ утсан дээр хадгалагдана.")
             }
             .confirmationDialog(
                 "Бичсэнээс сурсан бүх зүйл устана.",
@@ -112,11 +114,13 @@ struct SettingsView: View {
                 Button("Арилгах", role: .destructive) {
                     UserStore.shared()?.clearLearned()
                     learnedWordCount = 0
+                    hasLearned = false
                 }
                 Button("Болих", role: .cancel) {}
             }
             .onAppear {
                 learnedWordCount = UserStore.shared()?.learnedWordCount() ?? 0
+                hasLearned = UserStore.shared()?.hasLearned() ?? false
             }
 
             Section {
@@ -142,7 +146,9 @@ struct SettingsView: View {
                 Text("Чирж бичих")
             } footer: {
                 if swipeTyping {
-                    Text("Тохируулга: жишээ өгүүлбэрийг чирж бичээд гарын таамгийг "
+                    Text("Буруу таньсан бол санал болгосон үгсийн баруун талын "
+                         + "товчийг дараад зөв үгээ бичээрэй: дараагийн удаа санал "
+                         + "болгоно. Тохируулга: жишээ өгүүлбэрийг чирж бичээд гарын таамгийг "
                          + "шалгана. Засвар бичиж авах: чирсэн үгээ засах бүрд "
                          + "(санал сонгох, эсвэл устгаад дахин бичих) тэр чирэлт "
                          + "болон зөв үг хадгалагдана. Бүгд зөвхөн энэ утсан дээр "

@@ -243,4 +243,43 @@ private struct SplitMix64 {
             #expect(words.first == word, "\(word) decoded as \(words)")
         }
     }
+
+    // MARK: Words that could never be swiped (owner report, 2026-12-23)
+
+    /// "Төгсбилэг should be swipeable but I can't no matter what." The name is
+    /// in the dictionary (frequency 419) but fell below the swipe list's
+    /// cutoff, and being known it was never promoted from typing either.
+    @Test(arguments: ["төгсбилэг", "ганбилэг", "мөнхбилэг"])
+    func rarerNamesAreInTheSwipeVocabulary(name: String) throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let found = decoder.decode(stroke(name), limit: 3).map(\.word)
+        #expect(found.contains(name), "\(name) decoded as \(found)")
+    }
+
+    /// The hyphen has no key on the letter layer: the finger goes straight
+    /// from the letter before it to the one after.
+    @Test(arguments: ["бат-эрдэнэ", "хан-уул", "баян-өлгий"])
+    func hyphenatedNamesAreSwipedOverTheirLetters(name: String) throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let found = decoder.decode(stroke(name.filter(\.isLetter)), limit: 3).map(\.word)
+        #expect(found.contains(name), "\(name) decoded as \(found)")
+    }
+
+    /// ъ and щ are typed by holding ь and ш, so that is where a swipe passes.
+    @Test func longPressLettersAreSwipedOverTheirBaseKey() throws {
+        #expect(GestureDecoder.collapse("харъяа") == GestureDecoder.collapse("харьяа"))
+        #expect(GestureDecoder.collapse("щёк") == GestureDecoder.collapse("шёк"))
+        let decoder = try #require(GestureDecoder.bundled())
+        let found = decoder.decode(stroke("харьяа"), limit: 3).map(\.word)
+        #expect(found.contains("харъяа"), "decoded as \(found)")
+    }
+
+    /// Every word the keyboard ships for swiping can actually be swiped.
+    @Test func everyBundledSwipeWordHasAPath() throws {
+        let entries = try #require(GestureDecoder.bundledEntries())
+        let unreachable = entries.map(\.word).filter { word in
+            GestureDecoder.collapse(word).contains { Self.keyCenters[$0] == nil }
+        }
+        #expect(unreachable.isEmpty, "\(unreachable.prefix(10))")
+    }
 }

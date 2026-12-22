@@ -1,0 +1,1 @@
+# Words people added in the app (tools/import_words.py).

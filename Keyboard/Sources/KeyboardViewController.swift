@@ -75,42 +75,16 @@ final class KeyboardViewController: UIInputViewController {
     /// Only touched when the overlay is on, so the mmap stays unopened for
     /// everyone else.
     private lazy var debugLexicon: any Lexicon = Dictionaries.bundled()
-    /// Built on the first swipe, not at launch: parsing the 40K word list costs
-    /// ~190 ms and users with swipe off must not pay for it. Dropped whenever
-    /// personal or removed words change, so a word taught to the keyboard is
-    /// swipeable immediately and a banished one cannot return via a gesture.
-    /// The parse itself is cached inside GestureDecoder, so rebuilding is cheap.
-    private var gestureDecoderCache: GestureDecoder?
+    /// Swipes to words. The decoder inside is built on the first swipe; its
+    /// word list is read ahead of that (`viewDidAppear`), off the main thread.
+    private lazy var swipes = SwipeTyping(input: input)
+    /// A decoder frequency for each habitual word, by how often it was used.
+    private var habitualFrequencies: [String: Int] = [:]
     /// Labelled swipe capture for the playground and (opt-in) corrections.
     private let swipeRecorder = SwipeRecorder()
 
-    private var gestureDecoder: GestureDecoder? {
-        if let cached = gestureDecoderCache { return cached }
-        MemoryProbe.mark("decoder-build-begin")
-        let decoder = GestureDecoder.bundled(
-            extraWords: Array(userWordSet), excluding: excludedWords
-        )
-        gestureDecoderCache = decoder
-        MemoryProbe.mark("decoder-build-end")
-        return decoder
-    }
-
     /// Footprint sampling while visible (see MemoryProbe).
     private var memoryPoll: Timer?
-
-    /// Where this person's swipes land relative to the keys, learned from
-    /// every committed swipe and taken out before decoding. Kept in the
-    /// extension's own defaults: it works without Full Access.
-    private var touchOffset = TouchOffset.load(from: .standard)
-
-    /// Decode deeper than the bar shows, then let the previous words
-    /// re-sort the shortlist: the swipe equivalent of the typed-word context
-    /// ranking, and worth nine points of top-1 on recorded strokes.
-    private func rankedCandidates(for stroke: GestureStroke, decoder: GestureDecoder) -> [GestureCandidate] {
-        let candidates = decoder.decode(touchOffset.correcting(stroke), limit: GestureContext.depth)
-        return GestureContext.rerank(candidates, context: input.precedingWords,
-                                     model: ContextModel.bundled, decoder: decoder)
-    }
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
@@ -235,66 +209,56 @@ final class KeyboardViewController: UIInputViewController {
             store.excludeWord(word)
             self.personal?.forget(word)
             self.pendingUsage.removeAll { $0.word == word || $0.previous == word }
-            self.input.forgetGestureCandidate(word)
+            self.swipes.forget(word)
             self.reloadSharedData() // engine now filters the word out
             self.appendDebug("EXCLUDED \(word)")
             self.refresh()
         }
         keyboardView.onGesture = { [weak self] stroke in
             guard let self else { return false }
-            guard let decoder = self.gestureDecoder else {
-                self.input.clearGesturePreview()
-                self.appendDebug("SWIPE: no decoder")
-                return false
-            }
             let started = CACurrentMediaTime()
-            let offsetUsed = self.touchOffset
-            let corrected = offsetUsed.correcting(stroke)
-            let raw = decoder.decode(corrected, limit: GestureContext.depth)
-            var candidates = GestureContext.rerank(raw, context: self.input.precedingWords,
-                                                   model: ContextModel.bundled, decoder: decoder)
-            // Post-correction: this swipe is evidence about the one before it.
-            // If the pair reads better with another of that swipe's
-            // candidates, rewrite it before writing this one.
-            var revisedPrevious: String?
-            if !raw.isEmpty, let previous = self.input.revisableGesture {
-                let outcome = GestureContext.revise(
-                    previous: previous.candidates, committed: previous.word,
-                    context: previous.context, current: raw,
-                    model: ContextModel.bundled, decoder: decoder
-                )
-                if outcome.previousWord != previous.word {
-                    self.input.reviseGesture(to: outcome.previousWord)
-                    revisedPrevious = outcome.previousWord
-                    self.appendDebug("REVISED \(previous.word) → \(outcome.previousWord)")
-                }
-                candidates = outcome.current
-            }
+            let outcome = self.swipes.commit(stroke)
             MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
-            guard !candidates.isEmpty else {
-                self.input.clearGesturePreview()
+            self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
+            guard let outcome else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
+                self.swipeRecorder.gestureUnread(stroke: stroke, touchOffset: self.swipes.touchOffset)
                 return false
             }
-            self.appendDebug(String(format: "SWIPE %.1fms dy%+.2f → ", elapsed, offsetUsed.dy)
-                             + candidates.map(\.word).joined(separator: " "))
-            self.input.applyGesture(candidates)
-            self.touchOffset.learn(from: corrected, word: candidates[0].word)
-            self.touchOffset.save(to: .standard)
-            // After the commit, so `committed` is what the text now says.
-            self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
+            if let revised = outcome.revisedPrevious { self.appendDebug("REVISED → \(revised)") }
+            self.appendDebug(String(format: "SWIPE %.1fms dy%+.2f → ", elapsed, outcome.touchOffset.dy)
+                             + outcome.candidates.map(\.word).joined(separator: " "))
             self.swipeRecorder.gestureCommitted(
-                stroke: stroke, candidates: candidates,
-                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord,
-                revisedPrevious: revisedPrevious,
-                touchOffset: offsetUsed
+                stroke: stroke, candidates: outcome.candidates, committed: outcome.committed,
+                revisedPrevious: outcome.revisedPrevious, touchOffset: outcome.touchOffset
             )
             return true
         }
         input.onGestureReplaced = { [weak self] replacement in
-            self?.swipeRecorder.gestureReplaced(with: replacement)
+            guard let self else { return }
+            self.swipeRecorder.gestureReplaced(with: replacement)
+            // With learning off only the button beside the bar teaches.
+            if self.input.settings.learnFromTyping { self.swipes.correct(to: replacement) }
         }
+        input.onGestureCorrected = { [weak self] _, meant in
+            guard let self else { return }
+            self.swipeRecorder.gestureReplaced(with: meant)
+            self.swipes.correct(to: meant)
+            self.keyboardView.confirmSwipeLearned()
+            self.appendDebug("LEARNED \(meant)")
+        }
+        keyboardView.onCorrectSwipe = { [weak self] in
+            guard let self else { return }
+            if self.input.correctingGesture == nil {
+                self.input.beginCorrectingGesture()
+            } else {
+                self.input.cancelCorrectingGesture()
+            }
+        }
+        swipes.touchOffset = TouchOffset.load(from: .standard)
+        swipes.onTouchOffset = { $0.save(to: .standard) }
+        swipes.onLesson = { UserStore.shared()?.record($0) }
         input.onGestureDeleted = { [weak self] _ in
             self?.swipeRecorder.gestureDeleted()
         }
@@ -309,8 +273,8 @@ final class KeyboardViewController: UIInputViewController {
             self?.learn(word, after: previous)
         }
         keyboardView.onGesturePreview = { [weak self] stroke in
-            guard let self, let decoder = self.gestureDecoder else { return }
-            self.input.previewGesture(self.rankedCandidates(for: stroke, decoder: decoder))
+            guard let self else { return }
+            self.swipes.preview(stroke)
             // Bar only — see previewGesture: a full refresh would re-render
             // every key mid-stroke.
             self.keyboardView.showSuggestions(self.input.suggestions)
@@ -347,6 +311,7 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
         }
+        if keyboardView.swipeTypingEnabled { GestureDecoder.preload() }
         MemoryProbe.mark("appear")
         memoryPoll?.invalidate()
         memoryPoll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -442,12 +407,17 @@ final class KeyboardViewController: UIInputViewController {
             userWords += loadPersonal(from: store, taught: Set(userWords.map(\.word)), excluded: newExcluded)
                 .map { (word: $0, frequency: Self.promotedWordFrequency) }
             let newUserWords = Set(userWords.map(\.word))
-            // Only rebuild when the word lists actually moved: reloadSharedData
-            // runs on every appearance, and rebuilding the gesture index on each
-            // one would be pure waste.
-            if newExcluded != excludedWords || newUserWords != userWordSet {
-                gestureDecoderCache = nil
-            }
+            // A word taught to the keyboard is swipeable at once, one used
+            // often is read ahead of its look-alikes, and a removed one cannot
+            // return by way of a swipe.
+            swipes.setVocabulary(
+                personal: habitualFrequencies.merging(
+                    newUserWords.map { ($0, GestureDecoder.userWordFrequency) }, uniquingKeysWith: max
+                ),
+                excluding: newExcluded
+            )
+            // Each lesson is stored as it is learned, so this drops none.
+            swipes.memory = SwipeMemory(lessons: store.swipeLessons())
             excludedWords = newExcluded
             userWordSet = newUserWords
             userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
@@ -465,6 +435,7 @@ final class KeyboardViewController: UIInputViewController {
         guard input.settings.learnFromTyping else {
             personal = nil
             habitual = nil
+            habitualFrequencies = [:]
             return []
         }
         let model = PersonalModel(
@@ -481,6 +452,9 @@ final class KeyboardViewController: UIInputViewController {
         habitual = vocabulary.habitual.isEmpty ? nil : MemoryLexicon(
             entries: vocabulary.habitual.map { (word: $0, frequency: Self.promotedWordFrequency) }
         )
+        habitualFrequencies = Dictionary(uniqueKeysWithValues: vocabulary.habitual.map {
+            ($0, GestureDecoder.habitualFrequency(count: model.count(of: $0)))
+        })
         return vocabulary.promoted
     }
 
@@ -725,6 +699,8 @@ final class KeyboardViewController: UIInputViewController {
         // Keys re-render immediately; the suggestion bar follows when the
         // engine answers. Typing stays responsive however slow the query is.
         keyboardView.update(layer: input.layer, shift: input.shiftState)
+        keyboardView.swipeCorrection = input.correctingGesture != nil ? .active
+            : input.canCorrectGesture ? .offered : .none
         let (word, compute) = input.suggestionComputation()
         suggestionScheduler.schedule(compute: compute) { [weak self] list in
             guard let self, word == self.input.currentWord else { return }
