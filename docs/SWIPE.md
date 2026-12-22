@@ -16,7 +16,7 @@ swiping on a phone and forming an impression. The pipeline:
    app publishes the current target word through shared defaults
    (`swipeRecording.sessionID` / `swipeRecording.targetWord`) on every text
    change and the keyboard labels the next swipe with it. The word lapses two
-   minutes after the last change (`swipeRecording.publishedAt`): an app killed
+   minutes after the app last renewed it (`swipeRecording.publishedAt`): an app killed
    mid-session used to leave it standing, and every later swipe in every app
    was recorded under it. **Drop any session file whose `.json` is missing, or
    whose samples keep one label for days.** Getting a word wrong
@@ -39,8 +39,21 @@ swiping on a phone and forming an impression. The pipeline:
    (prompt + word list) beside `<session>.jsonl` (one `SwipeSample` per line:
    `[x, y, t]` points, the key centres the stroke was drawn over, key size,
    view width, decoder candidates with scores, committed word, label, source,
-   build). Passive samples go to `corrections.jsonl`. Export from the
-   playground's share button (AirDrop to the Mac), or headless:
+   build). Passive samples go to `corrections.jsonl`. The playground's share
+   button sends one zip, `MonKeyboard-swipes-<date>-<time>.zip`, holding
+   everything on the phone (a session's own share button: just that session).
+   Add it to the corpus with
+
+   ```sh
+   swift run -c release swipe-bench merge ../../tools/corpus/swipes ~/Downloads/MonKeyboard-swipes-*.zip
+   ```
+
+   Every export repeats the ones before it, so `merge` matches files by name
+   (the session id) and the swipes inside by their own id: nothing is added
+   twice, in whatever order the zips come. File names alone would do for
+   sessions but not for `corrections.jsonl`, which has the same name in every
+   export and on every phone; unzipping by hand overwrites it. Samples whose
+   session was deleted are not exported. Or headless:
 
    ```sh
    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

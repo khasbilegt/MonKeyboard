@@ -354,8 +354,12 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     }
 
     public func session(_ id: UUID) -> SwipeSession? {
-        guard let data = try? Data(contentsOf: sessionURL(for: id)) else { return nil }
-        return try? Self.decoder.decode(SwipeSession.self, from: data)
+        Self.loadSession(from: sessionURL(for: id))
+    }
+
+    static func loadSession(from url: URL) -> SwipeSession? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? decoder.decode(SwipeSession.self, from: data)
     }
 
     /// All sessions, newest first.
@@ -364,9 +368,7 @@ public final class SwipeRecordingStore: @unchecked Sendable {
             at: directory, includingPropertiesForKeys: nil)) ?? []
         return urls
             .filter { $0.pathExtension == "json" }
-            .compactMap { url in
-                (try? Data(contentsOf: url)).flatMap { try? Self.decoder.decode(SwipeSession.self, from: $0) }
-            }
+            .compactMap(Self.loadSession(from:))
             .sorted { $0.startedAt > $1.startedAt }
     }
 
@@ -377,14 +379,15 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Parse a `.jsonl` file; malformed lines are skipped, not fatal.
     public static func loadSamples(from url: URL) -> [SwipeSample] {
+        loadLines(from: url).map(\.sample)
+    }
+
+    /// The same, each sample with the line it was read from.
+    static func loadLines(from url: URL) -> [(sample: SwipeSample, line: Data)] {
         guard let data = try? Data(contentsOf: url) else { return [] }
-        var samples: [SwipeSample] = []
-        for line in data.split(separator: 0x0A) where !line.isEmpty {
-            if let sample = try? decoder.decode(SwipeSample.self, from: line) {
-                samples.append(sample)
-            }
+        return data.split(separator: 0x0A).compactMap { line in
+            (try? decoder.decode(SwipeSample.self, from: line)).map { ($0, Data(line)) }
         }
-        return samples
     }
 
     public func delete(sessionID: UUID) {
@@ -397,11 +400,23 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     }
 
     /// Every file worth exporting: session metadata, session samples, the
-    /// corrections file.
+    /// corrections file. Samples whose session is gone are left out: the app
+    /// neither lists them nor lets them be deleted, so nobody could know they
+    /// were sharing them.
     public func exportURLs() -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)) ?? []
-        return urls.filter { ["json", "jsonl"].contains($0.pathExtension) }
+        let names = Set(urls.map(\.lastPathComponent))
+        return urls
+            .filter { url in
+                switch url.pathExtension {
+                case "json": return true
+                case "jsonl":
+                    return url.lastPathComponent == Self.correctionsFileName
+                        || names.contains(url.deletingPathExtension().lastPathComponent + ".json")
+                default: return false
+                }
+            }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 }

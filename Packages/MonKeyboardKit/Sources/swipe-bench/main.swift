@@ -4,6 +4,10 @@ import MonKeyboardKit
 // swipe-bench — replay recorded swipes through the gesture decoder.
 //
 //   swift run -c release swipe-bench <dir-or-.jsonl files>... [options]
+//   swift run -c release swipe-bench merge <corpus-dir> <shared .zip or dir>...
+//
+// `merge` adds the app's shared bundles to a corpus folder. Bundles overlap;
+// a swipe already in the corpus is not added again.
 //
 // Options:
 //   --sources prompt,picked      label sources to include (default: prompt,picked)
@@ -122,6 +126,11 @@ func collectFiles(_ paths: [String]) -> [URL] {
 
 func format(_ value: Double, _ digits: Int = 1) -> String {
     String(format: "%.\(digits)f", value)
+}
+
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "merge" {
+    runMerge(Array(CommandLine.arguments.dropFirst(2)))
+    exit(0)
 }
 
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "synth" {

@@ -313,7 +313,7 @@ struct SwipePlaygroundView: View {
             } header: {
                 Text("Бичлэгүүд")
             } footer: {
-                Text("Файлууд App Group доторх SwipeRecordings хавтаст .jsonl хэлбэрээр хадгалагдана. Дээрх хуваалцах товчоор Mac руу илгээнэ.")
+                Text("Файлууд App Group доторх SwipeRecordings хавтаст .jsonl хэлбэрээр хадгалагдана. Дээрх хуваалцах товчоор бүгдийг нэг zip файлаар илгээнэ.")
             }
         }
         .navigationTitle("Чирэлтийн тохируулга")
@@ -324,9 +324,7 @@ struct SwipePlaygroundView: View {
         .toolbar {
             if let store = model.store, !store.exportURLs().isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(items: store.exportURLs()) {
-                        Label("Хуваалцах", systemImage: "square.and.arrow.up")
-                    }
+                    SwipeShareLink(store: store, contents: .everything)
                 }
             }
         }
@@ -639,6 +637,31 @@ private struct SessionSummaryRow: View {
     }
 }
 
+/// Recordings as one zip, built when the share sheet asks for it so that it
+/// holds whatever has been recorded by then.
+struct SwipeBundle: Transferable {
+    let store: SwipeRecordingStore
+    let contents: SwipeRecordingStore.BundleContents
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .zip) { bundle in
+            SentTransferredFile(try bundle.store.makeBundle(bundle.contents))
+        }
+    }
+}
+
+struct SwipeShareLink: View {
+    let store: SwipeRecordingStore
+    let contents: SwipeRecordingStore.BundleContents
+
+    var body: some View {
+        ShareLink(item: SwipeBundle(store: store, contents: contents),
+                  preview: SharePreview("Чирэлтийн бичлэг")) {
+            Label("Хуваалцах", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
 /// One session's samples, or the passive corrections when `session` is nil.
 struct SessionDetailView: View {
     let session: SwipeSession?
@@ -685,9 +708,7 @@ struct SessionDetailView: View {
         .toolbar {
             if let store {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: store.samplesURL(for: session?.id)) {
-                        Label("Хуваалцах", systemImage: "square.and.arrow.up")
-                    }
+                    SwipeShareLink(store: store, contents: session.map { .session($0.id) } ?? .corrections)
                 }
             }
         }
