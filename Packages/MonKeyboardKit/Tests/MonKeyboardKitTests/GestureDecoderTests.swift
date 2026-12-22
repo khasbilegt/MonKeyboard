@@ -139,10 +139,10 @@ import Testing
     }
 
     /// Decoding runs once per stroke, not per keystroke, so the budget is
-    /// ~20-30 ms. Release measures **1.1 ms** over the full 40K vocabulary;
-    /// this bound is deliberately loose because the suite also runs in debug,
-    /// where the same decode takes ~60 ms. It is a guard against a catastrophic
-    /// regression, not the benchmark — for that, `swift test -c release`.
+    /// ~20-30 ms. Release measures **~2.7 ms** over the full 40K vocabulary.
+    /// Unoptimised builds are over a hundred times slower (~450 ms in the
+    /// simulator) and say nothing about the phone, so their bound only catches
+    /// a catastrophe.
     @Test func bundledDecodeIsWithinLatencyBudget() throws {
         let bundled = try #require(GestureDecoder.bundled())
         let input = stroke(for: "байна", jitter: 4)
@@ -151,7 +151,12 @@ import Testing
         let iterations = 20
         for _ in 0..<iterations { _ = bundled.decode(input) }
         let each = Date().timeIntervalSince(start) / Double(iterations) * 1000
-        #expect(each < 150, "decode averaged \(Int(each)) ms per stroke")
+        #if DEBUG
+        let budget = 1000.0
+        #else
+        let budget = 30.0
+        #endif
+        #expect(each < budget, "decode averaged \(Int(each)) ms per stroke")
         print("gesture decode: \(String(format: "%.1f", each)) ms/stroke over 40K words")
     }
 }

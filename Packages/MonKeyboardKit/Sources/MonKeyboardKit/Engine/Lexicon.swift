@@ -23,6 +23,30 @@ public protocol Lexicon: Sendable {
         for typed: String,
         _ body: (_ word: String, _ frequency: Int) -> Bool
     )
+    /// The same candidates, already scored: `body` gets only the ones within
+    /// the scorer's cap. `isWorthScoring` sees each frequency first, and
+    /// answering false skips the rest of that bucket. A lexicon that can score
+    /// without building a `String` per candidate should.
+    func enumerateCorrections(
+        for typed: String, scorer: EditDistance.Scorer, cap: Double,
+        isWorthScoring: (_ frequency: Int) -> Bool,
+        _ body: (_ word: String, _ cost: Double, _ frequency: Int) -> Void
+    )
+}
+
+extension Lexicon {
+    public func enumerateCorrections(
+        for typed: String, scorer: EditDistance.Scorer, cap: Double,
+        isWorthScoring: (_ frequency: Int) -> Bool,
+        _ body: (_ word: String, _ cost: Double, _ frequency: Int) -> Void
+    ) {
+        enumerateCorrectionCandidates(for: typed) { word, frequency in
+            guard isWorthScoring(frequency) else { return false }
+            let cost = Array(word.utf16).withUnsafeBufferPointer { scorer.cost(of: $0) }
+            if cost <= cap { body(word, cost, frequency) }
+            return true
+        }
+    }
 }
 
 /// First letters worth scanning for a typed word: identity ∪ confusion ∪

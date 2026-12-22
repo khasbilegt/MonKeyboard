@@ -169,7 +169,9 @@ import Testing
 
     /// A swipe over an in-progress word replaces it, rather than appending.
     @Test func gestureReplacesAnActiveComposition() {
-        let (controller, proxy) = make("сайн ба")
+        let (controller, proxy) = make("сайн ")
+        controller.handle(.input("б"))
+        controller.handle(.input("а"))
         controller.applyGesture(one("байна"))
         #expect(proxy.buffer == "сайн байна")
     }
@@ -201,6 +203,14 @@ import Testing
 
     /// Owner report 5: a word taught to the keyboard must be swipeable at once,
     /// and a banished one must not come back through a gesture.
+    /// The app lets people add words the dictionary already has.
+    @Test func aUserWordAlreadyInTheListIsNotListedTwice() throws {
+        let plain = try #require(GestureDecoder.bundled())
+        let decoder = try #require(GestureDecoder.bundled(extraWords: ["байна", "өчигдөржингөө", "өчигдөржингөө"]))
+        #expect(decoder.vocabularyCount == plain.vocabularyCount + 1)
+        #expect(decoder.logFrequency(of: "байна") == plain.logFrequency(of: "байна"), "adding it never demotes it")
+    }
+
     @Test func personalWordsAreSwipeableAndRemovedOnesAreNot() throws {
         let plain = try #require(GestureDecoder.bundled())
         let withUser = try #require(GestureDecoder.bundled(extraWords: ["оюутэлмэн"]))

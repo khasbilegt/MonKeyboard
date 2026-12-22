@@ -58,6 +58,14 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
     public var layoutWidth: Double
     /// App build number the stroke was decoded by.
     public var build: String?
+    /// Set when this swipe's arrival rewrote the swipe before it (post-
+    /// correction): what that previous word became. Its own sample keeps the
+    /// word as first committed, so the final text of a session is each
+    /// sample's `committed`, overridden by the next sample's `revisedPrevious`.
+    public var revisedPrevious: String?
+    /// The learned touch offset taken out of this stroke before decoding,
+    /// `[dx, dy]` in key units (`TouchOffset`). `points` stay raw, as touched.
+    public var touchOffset: [Double]?
 
     public init(id: UUID = UUID(),
                 sessionID: UUID?,
@@ -68,7 +76,9 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
                 stroke: GestureStroke,
                 candidates: [GestureCandidate],
                 layoutWidth: Double,
-                build: String?) {
+                build: String?,
+                revisedPrevious: String? = nil,
+                touchOffset: TouchOffset? = nil) {
         self.id = id
         self.sessionID = sessionID
         self.recordedAt = recordedAt
@@ -89,6 +99,8 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
         self.keyHeight = Double(stroke.keyHeight)
         self.layoutWidth = layoutWidth
         self.build = build
+        self.revisedPrevious = revisedPrevious
+        self.touchOffset = touchOffset.map { [$0.dx, $0.dy] }
     }
 
     /// The stroke exactly as the decoder received it, for replay.
@@ -179,6 +191,8 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     public enum Keys {
         public static let sessionID = "swipeRecording.sessionID"
         public static let targetWord = "swipeRecording.targetWord"
+        /// When the target was published, seconds since 1970.
+        public static let publishedAt = "swipeRecording.publishedAt"
     }
 
     public let directory: URL
@@ -262,9 +276,23 @@ public final class SwipeRecordingStore: @unchecked Sendable {
         }
     }
 
+    /// How long a published prompt stays live without the playground renewing
+    /// it. The playground renews it on every text change and on a timer, so a
+    /// running session never lapses mid-sentence.
+    public static let promptLifetime: TimeInterval = 120
+
     /// What the playground is currently asking for, if a session is running.
-    public static func activePrompt(in defaults: UserDefaults?) -> ActivePrompt? {
+    ///
+    /// A prompt lapses after `promptLifetime`. The app withdraws it when a
+    /// session ends, but an app killed or suspended mid-session never gets to,
+    /// and the prompt then stood for good: every swipe in every app was
+    /// recorded as that session's last word (199 strokes over seven weeks,
+    /// found 2026-12-22). A prompt with no timestamp is one left behind by a
+    /// build that could do that, so it counts as lapsed too.
+    public static func activePrompt(in defaults: UserDefaults?, now: Date = Date()) -> ActivePrompt? {
         guard let defaults,
+              let published = defaults.object(forKey: Keys.publishedAt) as? Double,
+              (0..<promptLifetime).contains(now.timeIntervalSince1970 - published),
               let raw = defaults.string(forKey: Keys.sessionID), let id = UUID(uuidString: raw),
               let target = defaults.string(forKey: Keys.targetWord), !target.isEmpty
         else { return nil }
@@ -273,14 +301,17 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Publish (or, with nil, withdraw) the word the keyboard should label the
     /// next swipe with.
-    public static func setActivePrompt(_ prompt: ActivePrompt?, in defaults: UserDefaults?) {
+    public static func setActivePrompt(_ prompt: ActivePrompt?, in defaults: UserDefaults?,
+                                       now: Date = Date()) {
         guard let defaults else { return }
         if let prompt {
             defaults.set(prompt.sessionID.uuidString, forKey: Keys.sessionID)
             defaults.set(prompt.target, forKey: Keys.targetWord)
+            defaults.set(now.timeIntervalSince1970, forKey: Keys.publishedAt)
         } else {
             defaults.removeObject(forKey: Keys.sessionID)
             defaults.removeObject(forKey: Keys.targetWord)
+            defaults.removeObject(forKey: Keys.publishedAt)
         }
     }
 
@@ -299,8 +330,12 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Append one sample to its session file (or the corrections file).
     /// Atomic enough for the purpose: one writer per file at a time, one
-    /// line per call, and a torn line is skipped on read.
+    /// line per call, and a torn line is skipped on read. A sample for a
+    /// session that is gone (deleted or cancelled in the app) is dropped:
+    /// writing it would bring back a file the app no longer lists.
     public func append(_ sample: SwipeSample) {
+        if let id = sample.sessionID,
+           !FileManager.default.fileExists(atPath: sessionURL(for: id).path) { return }
         guard var line = try? encoder.encode(sample) else { return }
         line.append(0x0A)
         let url = samplesURL(for: sample.sessionID)
@@ -319,8 +354,12 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     }
 
     public func session(_ id: UUID) -> SwipeSession? {
-        guard let data = try? Data(contentsOf: sessionURL(for: id)) else { return nil }
-        return try? Self.decoder.decode(SwipeSession.self, from: data)
+        Self.loadSession(from: sessionURL(for: id))
+    }
+
+    static func loadSession(from url: URL) -> SwipeSession? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? decoder.decode(SwipeSession.self, from: data)
     }
 
     /// All sessions, newest first.
@@ -329,9 +368,7 @@ public final class SwipeRecordingStore: @unchecked Sendable {
             at: directory, includingPropertiesForKeys: nil)) ?? []
         return urls
             .filter { $0.pathExtension == "json" }
-            .compactMap { url in
-                (try? Data(contentsOf: url)).flatMap { try? Self.decoder.decode(SwipeSession.self, from: $0) }
-            }
+            .compactMap(Self.loadSession(from:))
             .sorted { $0.startedAt > $1.startedAt }
     }
 
@@ -342,14 +379,15 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Parse a `.jsonl` file; malformed lines are skipped, not fatal.
     public static func loadSamples(from url: URL) -> [SwipeSample] {
+        loadLines(from: url).compactMap(\.sample)
+    }
+
+    /// Every line with the sample on it, nil if this build cannot read it.
+    static func loadLines(from url: URL) -> [(sample: SwipeSample?, line: Data)] {
         guard let data = try? Data(contentsOf: url) else { return [] }
-        var samples: [SwipeSample] = []
-        for line in data.split(separator: 0x0A) where !line.isEmpty {
-            if let sample = try? decoder.decode(SwipeSample.self, from: line) {
-                samples.append(sample)
-            }
+        return data.split(separator: 0x0A).map { line in
+            (try? decoder.decode(SwipeSample.self, from: line), Data(line))
         }
-        return samples
     }
 
     public func delete(sessionID: UUID) {
@@ -362,11 +400,23 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     }
 
     /// Every file worth exporting: session metadata, session samples, the
-    /// corrections file.
+    /// corrections file. Samples whose session is gone are left out: the app
+    /// neither lists them nor lets them be deleted, so nobody could know they
+    /// were sharing them.
     public func exportURLs() -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)) ?? []
-        return urls.filter { ["json", "jsonl"].contains($0.pathExtension) }
+        let names = Set(urls.map(\.lastPathComponent))
+        return urls
+            .filter { url in
+                switch url.pathExtension {
+                case "json": return true
+                case "jsonl":
+                    return url.lastPathComponent == Self.correctionsFileName
+                        || names.contains(url.deletingPathExtension().lastPathComponent + ".json")
+                default: return false
+                }
+            }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 }

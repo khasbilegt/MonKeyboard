@@ -39,7 +39,10 @@ public final class BufferTextProxy: TextProxy {
         return String(text)
     }
 
-    public var textBeforeCursor: String? { String(characters.prefix(cursor)) }
+    /// As UIKit reports it: with a selection, the text before the selection.
+    public var textBeforeCursor: String? {
+        String(characters.prefix(selectedText == nil ? cursor : selection!.lowerBound))
+    }
 
     /// Selected range, for exercising selection-sensitive paths in tests. A
     /// non-empty selection is deleted whole by one `deleteBackward`, matching
@@ -62,6 +65,7 @@ public final class BufferTextProxy: TextProxy {
 
     public func insertText(_ text: String) {
         markedText = nil // final text replaces the provisional text
+        if selectedText != nil { deleteBackward() } // or the selection
         characters.insert(contentsOf: text, at: cursor)
         cursor += text.count
     }
@@ -95,6 +99,7 @@ public final class BufferTextProxy: TextProxy {
     }
 
     public func adjustPosition(by offset: Int) {
+        selection = nil
         cursor = min(max(cursor + offset, 0), characters.count)
     }
 }

@@ -106,6 +106,25 @@ What to test:
 EOF
 ```
 
+### Version trains (hit 2026-10-14, build 0.1.0 (127))
+
+Build numbers only have to rise **within a marketing version**, and two
+trains exist: `0.1.0` (main) and `0.1.1` (the swipe-decoder-experiment
+branch, numbered by *its* commit count — up to 132). `--list` shows `?` for
+the train, so it can look as if main's next build is already taken. Check
+the highest build per train before uploading; main's `0.1.0` was at 115 when
+127 went up, and bumping main to `0.1.1` would have collided with 132.
+Pass `--version 0.1.0` to `testflight-notes.mjs`, since trains share numbers.
+
+Other 2026-10-14 findings:
+- Archive + export now sign without the API key (Oneline's
+  cloud-managed distribution cert exists); only `altool` and the notes
+  script need `~/.appstoreconnect/`. That folder was found wiped once.
+- `whatsNew` rejects some symbols (409 `INVALID_TEXT` on `✓`); keep notes
+  to plain text and bullets.
+- The notes PATCH can only be retried safely with the real notes — the
+  script overwrites, there is no dry run.
+
 ### First-run gotchas (all hit and resolved 2026-07-23)
 
 - **App record**: bundle ID `com.oneline.mongolian`, ASC app "Oneline

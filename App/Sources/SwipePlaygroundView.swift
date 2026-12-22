@@ -82,6 +82,28 @@ final class SwipePlaygroundModel: ObservableObject {
         finished = nil
         text = ""
         publishTarget()
+        // Keep the prompt alive through a pause to think, but only so long:
+        // in Split View the app stays in front while the user types in
+        // another one. A suspended or killed app stops renewing by itself.
+        lastChange = Date()
+        renewal = Timer.scheduledTimer(
+            withTimeInterval: SwipeRecordingStore.promptLifetime / 4, repeats: true
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isRecording,
+                      Date().timeIntervalSince(self.lastChange) < Self.longestPause else { return }
+                self.publishTarget()
+            }
+        }
+    }
+
+    private static let longestPause: TimeInterval = 300
+    private var lastChange = Date()
+    private var renewal: Timer?
+
+    private func endRenewal() {
+        renewal?.invalidate()
+        renewal = nil
     }
 
     /// Called on every text change while recording: tell the keyboard which
@@ -91,11 +113,13 @@ final class SwipePlaygroundModel: ObservableObject {
     /// the end is simply not labelled.
     func textChanged() {
         guard isRecording else { return }
+        lastChange = Date()
         publishTarget()
     }
 
     func stop() {
         guard var session, let store else { return }
+        endRenewal()
         SwipeRecordingStore.setActivePrompt(nil, in: AppGroup.sharedDefaults)
         session.endedAt = Date()
         store.save(session)
@@ -112,6 +136,7 @@ final class SwipePlaygroundModel: ObservableObject {
     /// Abandon without keeping anything.
     func cancel() {
         guard let session, let store else { return }
+        endRenewal()
         SwipeRecordingStore.setActivePrompt(nil, in: AppGroup.sharedDefaults)
         self.session = nil
         store.delete(sessionID: session.id)
@@ -297,7 +322,7 @@ struct SwipePlaygroundView: View {
             } header: {
                 Text("Бичлэгүүд")
             } footer: {
-                Text("Файлууд App Group доторх SwipeRecordings хавтаст .jsonl хэлбэрээр хадгалагдана. Дээрх хуваалцах товчоор Mac руу илгээнэ.")
+                Text("Файлууд App Group доторх SwipeRecordings хавтаст .jsonl хэлбэрээр хадгалагдана. Дээрх хуваалцах товчоор бүгдийг нэг zip файлаар илгээнэ.")
             }
         }
         .navigationTitle("Чирэлтийн тохируулга")
@@ -308,9 +333,7 @@ struct SwipePlaygroundView: View {
         .toolbar {
             if let store = model.store, !store.exportURLs().isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(items: store.exportURLs()) {
-                        Label("Хуваалцах", systemImage: "square.and.arrow.up")
-                    }
+                    SwipeShareLink(store: store, contents: .everything)
                 }
             }
         }
@@ -332,6 +355,9 @@ struct SwipePlaygroundView: View {
         .onAppear { model.reload(); appModel.refreshKeyboardStatus() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.reload() }
+            // The app may be killed in the background without another word, so
+            // this is the last sure moment to stop labelling swipes.
+            if phase == .background, model.isRecording { model.stop() }
         }
         .onDisappear {
             // Leaving the screen mid-session must not leave the keyboard
@@ -620,6 +646,31 @@ private struct SessionSummaryRow: View {
     }
 }
 
+/// Recordings as one zip, built when the share sheet asks for it so that it
+/// holds whatever has been recorded by then.
+struct SwipeBundle: Transferable {
+    let store: SwipeRecordingStore
+    let contents: SwipeRecordingStore.BundleContents
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .zip) { bundle in
+            SentTransferredFile(try bundle.store.makeBundle(bundle.contents))
+        }
+    }
+}
+
+struct SwipeShareLink: View {
+    let store: SwipeRecordingStore
+    let contents: SwipeRecordingStore.BundleContents
+
+    var body: some View {
+        ShareLink(item: SwipeBundle(store: store, contents: contents),
+                  preview: SharePreview("Чирэлтийн бичлэг")) {
+            Label("Хуваалцах", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
 /// One session's samples, or the passive corrections when `session` is nil.
 struct SessionDetailView: View {
     let session: SwipeSession?
@@ -666,9 +717,7 @@ struct SessionDetailView: View {
         .toolbar {
             if let store {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: store.samplesURL(for: session?.id)) {
-                        Label("Хуваалцах", systemImage: "square.and.arrow.up")
-                    }
+                    SwipeShareLink(store: store, contents: session.map { .session($0.id) } ?? .corrections)
                 }
             }
         }

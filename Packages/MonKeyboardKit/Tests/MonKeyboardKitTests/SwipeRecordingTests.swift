@@ -72,6 +72,7 @@ import Testing
         #expect(back.stroke.keyCenters["д"] == Self.keyCenters["д"])
         #expect(back.stroke.keyWidth == Self.unit)
         #expect(back.duration > 0)
+        #expect(back.revisedPrevious == nil, "only set when a revision happened")
 
         #expect(store.sessions().map(\.id) == [session.id])
         #expect(store.exportURLs().count == 2, "the session file and its samples")
@@ -140,6 +141,44 @@ import Testing
         #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
     }
 
+    /// A session the app never got to end (killed, suspended) must not go on
+    /// labelling — and recording — everyday swipes.
+    @Test func anAbandonedPromptLapses() {
+        let defaults = UserDefaults(suiteName: "swipe-recording-tests-\(UUID().uuidString)")!
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let prompt = SwipeRecordingStore.ActivePrompt(sessionID: UUID(), target: "санал")
+        SwipeRecordingStore.setActivePrompt(prompt, in: defaults, now: start)
+        let lifetime = SwipeRecordingStore.promptLifetime
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime - 1) == prompt)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime + 1) == nil)
+        // Renewed by the next text change in the playground.
+        SwipeRecordingStore.setActivePrompt(prompt, in: defaults, now: start + lifetime - 1)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime + 1) == prompt)
+    }
+
+    /// Prompts stuck by earlier builds carry no timestamp; updating heals them.
+    @Test func aPromptWithoutATimestampIsDead() {
+        let defaults = UserDefaults(suiteName: "swipe-recording-tests-\(UUID().uuidString)")!
+        defaults.set(UUID().uuidString, forKey: SwipeRecordingStore.Keys.sessionID)
+        defaults.set("санал", forKey: SwipeRecordingStore.Keys.targetWord)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
+    }
+
+    @Test func samplesForADeletedSessionAreDropped() {
+        let store = SwipeRecordingStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("swipe-recording-tests-\(UUID().uuidString)"))
+        let session = SwipeSession(prompt: "сайн байна")
+        let sample = SwipeSample(sessionID: session.id, label: "сайн", source: .prompt,
+                                 committed: "сайн", stroke: stroke("сайн"),
+                                 candidates: [], layoutWidth: 393, build: nil)
+        store.save(session)
+        store.append(sample)
+        #expect(store.samples(in: session.id).count == 1)
+        store.delete(sessionID: session.id)
+        store.append(sample)
+        #expect(!FileManager.default.fileExists(atPath: store.samplesURL(for: session.id).path))
+    }
+
     @Test func replayScoresSamplesAgainstTheirLabels() throws {
         let decoder = try #require(GestureDecoder.bundled())
         var samples: [SwipeSample] = []
@@ -183,7 +222,210 @@ import Testing
         let words = frequencyBlind.decode(stroke("ахад"), limit: 3).map(\.word)
         #expect(words.first == "ахад",
                 "with no frequency prior the exact trace must win, got \(words)")
-        #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(shape: 1.0, location: 2.99,
-                                                                          frequency: 0.40, endpoint: 1.6))
+        #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(
+            shape: 3.0, location: 2.85, frequency: 0.92, endpoint: 1.15,
+            coverage: 0, turns: 0, loopBulge: 0.25, warped: 4.35, visits: 0.57, length: 2.9),
+            "the shipping weights are fitted on recordings — refit, don't nudge")
+    }
+
+    /// The terms the fit sees are the ones the score is made of.
+    @Test func decodeTermsReproducesTheScore() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let s = stroke("монгол")
+        let plain = decoder.decode(s, limit: 10)
+        let detailed = decoder.decodeTerms(s, limit: 10)
+        #expect(plain == detailed.map(\.candidate))
+        for (candidate, terms) in detailed {
+            #expect(abs(decoder.score(terms) - candidate.score) < 1e-9)
+            #expect(terms.warped <= terms.location + 1e-9, "warping can only shorten the distance")
+            #expect(candidate.logFrequency == decoder.logFrequency(of: candidate.word))
+        }
+        let top = try #require(detailed.first)
+        #expect(top.candidate.word == "монгол")
+        #expect(top.terms.visits < 0.2, "an exact trace passes every key in order")
+    }
+}
+
+/// The context rerank swaps the unigram prior for the trigram, so a swipe
+/// after "сайн" prefers байна over a geometrically equal rival.
+@Suite struct GestureContextTests {
+    @Test func previousWordsPromoteTheLikelyContinuation() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled, "context.klm missing")
+        // байдал ahead on geometry by a hair; both are common words.
+        let candidates = [GestureCandidate(word: "байдал", score: 1.00),
+                          GestureCandidate(word: "байна", score: 0.95)]
+        let plain = GestureContext.rerank(candidates, context: [], model: model, decoder: decoder)
+        #expect(plain.first?.word == "байдал", "no context, no change")
+        let ranked = GestureContext.rerank(candidates, context: ["сайн"], model: model, decoder: decoder)
+        #expect(ranked.first?.word == "байна", "got \(ranked.map(\.word))")
+    }
+
+    @Test func unknownWordsKeepTheirScore() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let candidates = [GestureCandidate(word: "фцужэ", score: 1.0),
+                          GestureCandidate(word: "байна", score: -50)]
+        let ranked = GestureContext.rerank(candidates, context: ["сайн"], model: model, decoder: decoder)
+        #expect(ranked.first?.word == "фцужэ", "a word outside both models is left alone")
+    }
+}
+
+/// Post-correction: the next swipe may rewrite the previous one when the pair
+/// reads better that way.
+@Suite struct GestureRevisionTests {
+    @Test func nextWordRevisesAnUnlikelyPrevious() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        // Geometry slightly preferred сайт; байна after it makes сайн far likelier.
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "сайт", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder
+        )
+        #expect(outcome.previousWord == "сайн")
+        #expect(outcome.current.first?.word == "байна")
+    }
+
+    @Test func aLikelyPreviousIsKept() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let previous = [GestureCandidate(word: "сайн", score: 1.0),
+                        GestureCandidate(word: "сайт", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "Сайн", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder
+        )
+        #expect(outcome.previousWord == "Сайн", "unchanged, as committed")
+    }
+
+    @Test func theMarginHoldsBackCloseCalls() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let model = try #require(ContextModel.bundled)
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let outcome = GestureContext.revise(
+            previous: previous, committed: "сайт", context: [],
+            current: [GestureCandidate(word: "байна", score: 1.0)],
+            model: model, decoder: decoder, margin: 1_000
+        )
+        #expect(outcome.previousWord == "сайт")
+    }
+
+    @Test func withoutAModelNothingIsRevised() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let previous = [GestureCandidate(word: "сайт", score: 1.0),
+                        GestureCandidate(word: "сайн", score: 0.9)]
+        let current = [GestureCandidate(word: "байна", score: 1.0)]
+        let outcome = GestureContext.revise(previous: previous, committed: "сайт", context: [],
+                                            current: current, model: nil, decoder: decoder)
+        #expect(outcome.previousWord == "сайт")
+        #expect(outcome.current == current)
+    }
+
+    private func make(_ initial: String = "") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        return (InputController(proxy: proxy, engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())), proxy)
+    }
+
+    private let candidates = [GestureCandidate(word: "сайт", score: 1.0),
+                              GestureCandidate(word: "сайн", score: 0.9)]
+
+    @Test func revisionRewritesThePreviousWordInPlace() throws {
+        let (controller, proxy) = make("Тэр ")
+        controller.applyGesture(candidates)
+        #expect(proxy.buffer == "Тэр сайт")
+        let previous = try #require(controller.revisableGesture)
+        #expect(previous.word == "сайт")
+        #expect(previous.context == ["тэр"])
+        #expect(previous.candidates == candidates)
+        var seen: (String, String)?
+        controller.onGestureRevised = { seen = ($0, $1) }
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Тэр сайн")
+        #expect(seen?.0 == "сайт" && seen?.1 == "сайн")
+        controller.applyGesture([GestureCandidate(word: "байна", score: 1.0)])
+        #expect(proxy.buffer == "Тэр сайн байна")
+        #expect(controller.revisableGesture?.context == ["тэр", "сайн"],
+                "the next swipe is ranked behind the revised word")
+    }
+
+    @Test func revisionKeepsCapitalisation() {
+        let (controller, proxy) = make()
+        controller.applyGesture(candidates)
+        #expect(proxy.buffer == "Сайт")
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Сайн")
+    }
+
+    @Test func aRevisedWordStillDeletesWhole() {
+        let (controller, proxy) = make("Тэр ")
+        controller.applyGesture(candidates)
+        controller.reviseGesture(to: "сайн")
+        #expect(proxy.buffer == "Тэр сайн")
+        controller.handle(.backspace)
+        #expect(proxy.buffer == "Тэр ", "removed whole, as any swipe is")
+    }
+
+    @Test func anythingTouchingTheSwipeEndsItsRevisability() {
+        let (typed, _) = make()
+        typed.applyGesture(candidates)
+        typed.handle(.input("а"))
+        #expect(typed.revisableGesture == nil, "a typed letter")
+
+        let (spaced, _) = make()
+        spaced.applyGesture(candidates)
+        spaced.handle(.space)
+        #expect(spaced.revisableGesture == nil, "a space")
+
+        let (deleted, _) = make()
+        deleted.applyGesture(candidates)
+        deleted.handle(.backspace)
+        #expect(deleted.revisableGesture == nil, "a backspace")
+
+        let (picked, proxy) = make()
+        picked.applyGesture(candidates)
+        picked.applySuggestion(Suggestion(text: "Сайн"))
+        #expect(picked.revisableGesture == nil, "a bar pick")
+        picked.reviseGesture(to: "сайт")
+        #expect(proxy.buffer == "Сайн ", "nothing to revise once the user has chosen")
+    }
+}
+
+/// The context a swipe is ranked against must include the word the previous
+/// swipe just wrote, even though its space is still owed.
+@Suite struct GesturePrecedingWordsTests {
+    private func make(_ initial: String = "") -> (InputController, BufferTextProxy) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        return (InputController(proxy: proxy, engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())), proxy)
+    }
+
+    @Test func swipedWordCountsAsContextForTheNextSwipe() {
+        let (controller, proxy) = make()
+        controller.applyGesture([GestureCandidate(word: "сайн", score: 0)])
+        #expect(proxy.buffer == "Сайн")
+        #expect(controller.precedingWords == ["сайн"])
+        controller.applyGesture([GestureCandidate(word: "байна", score: 0)])
+        #expect(controller.precedingWords == ["сайн", "байна"])
+    }
+
+    @Test func typedCompositionIsNotContextBecauseTheSwipeReplacesIt() {
+        let (controller, _) = make("сайн ")
+        for letter in "ба" { controller.handle(.input(String(letter))) }
+        #expect(controller.precedingWords == ["сайн"], "the half-typed word is what the swipe overwrites")
+    }
+
+    @Test func aWordMerelyUnderTheCaretIsContext() {
+        let (controller, _) = make("сайн байна")
+        // Re-derived from the document, not being typed: the swipe adds the
+        // next word after it.
+        #expect(controller.precedingWords == ["сайн", "байна"])
+        controller.handle(.space)
+        #expect(controller.precedingWords == ["сайн", "байна"], "finished by a space, it is context")
     }
 }

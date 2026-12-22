@@ -107,7 +107,7 @@ import Testing
     /// Keyboard launch budget: the dictionary loads on the extension's
     /// critical path — mmap + bucket index must stay well under 150 ms.
     @Test func dictionaryLoadUnderBudget() throws {
-        let url = try #require(Bundle.module.url(forResource: "main", withExtension: "dict"))
+        let url = try #require(SharedData.url("main", "dict"))
         let start = ContinuousClock.now
         let lexicon = try BinaryLexicon(url: url)
         let elapsed = start.duration(to: .now)

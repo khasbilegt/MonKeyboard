@@ -70,6 +70,17 @@ public struct CorrectionEngine: SuggestionEngine {
         return lexicon.contains(word) || userLexicon?.contains(word) == true
     }
 
+    /// Removed from the bar by the user. Removals are stored in lowercase, and
+    /// removing an abbreviation removes its inflections (УИХ, so УИХ-ын too).
+    private func isExcluded(_ candidate: String) -> Bool {
+        guard !excludedWords.isEmpty else { return false }
+        let word = candidate.lowercased()
+        if excludedWords.contains(word) { return true }
+        guard let dash = word.firstIndex(of: "-") else { return false }
+        let stem = String(word[..<dash])
+        return abbreviations[stem] != nil && excludedWords.contains(stem)
+    }
+
     /// Natural sentence starters, ranked by corpus frequency at query time.
     /// The system bar is never empty; until the v1.1 bigram model lands,
     /// empty input gets these instead of next-word predictions.
@@ -93,10 +104,14 @@ public struct CorrectionEngine: SuggestionEngine {
                 }
                 next.removeAll { excludedWords.contains($0) }
                 if !next.isEmpty {
-                    return next.prefix(3).map { Suggestion(text: $0) }
+                    // Learned in lowercase; an abbreviation comes back as one.
+                    return next.prefix(3).map {
+                        Suggestion(text: contains($0) ? $0 : abbreviations[$0] ?? $0)
+                    }
                 }
             }
             return Self.starterCandidates
+                .filter { !excludedWords.contains($0) }
                 .compactMap { starter in
                     lexicon.frequency(of: starter).map { (starter, $0) }
                 }
@@ -117,8 +132,17 @@ public struct CorrectionEngine: SuggestionEngine {
         // vetoes case-grammar validation below — wrong-harmony typos always
         // have their correct twin in the dictionary (the harmony shadow
         // pass guarantees it), while genuine rare inflections never do.
-        let harmonyTwins: [(word: String, frequency: Int)] = {
-            guard typed.count >= 4 else { return [] }
+        //
+        // `skippedTail`: a longer tail matched first but left no word as its
+        // stem. A twin found past one is worth offering, but is weaker
+        // evidence than the grammar (клубуудаа is a sound form of клубууд,
+        // whatever the corpus says of клубуудээ).
+        let (harmonyTwins, skippedTail): ([(word: String, frequency: Int)], Bool) = {
+            guard typed.count >= 4 else { return ([], false) }
+            var skipped = false
+            // Longest tail first, but a tail whose stem isn't a word says
+            // nothing about the shorter ones: иргэны ends in ны (иргэ is no
+            // word) and in ы (иргэн is, and иргэний is the word meant).
             for length in stride(
                 from: min(HarmonyChains.maxChainLength, typed.count - 2),
                 through: 1, by: -1
@@ -126,13 +150,17 @@ public struct CorrectionEngine: SuggestionEngine {
                 let tail = String(typed.suffix(length))
                 guard let siblings = HarmonyChains.bundled[tail] else { continue }
                 let stem = String(typed.dropLast(length))
-                guard lexicon.contains(stem) else { return [] }
-                return siblings.compactMap { sibling in
-                    let twin = stem + sibling
-                    return lexicon.frequency(of: twin).map { (twin, $0) }
+                guard lexicon.contains(stem) else {
+                    skipped = true
+                    continue
                 }
+                let twins = siblings.compactMap { sibling in
+                    let twin = stem + sibling
+                    return lexicon.frequency(of: twin).map { (word: twin, frequency: $0) }
+                }
+                if !twins.isEmpty { return (twins, skipped) }
             }
-            return []
+            return ([], skipped)
         }()
 
         // Typing the canonical form itself (БОАЖЯ) is "known"; any other
@@ -147,7 +175,7 @@ public struct CorrectionEngine: SuggestionEngine {
         // word stood unquoted, un-corrected and "removable" forever.
         let wordIsKnown = !excludedWords.contains(typed) && (
             contains(typed) || word == canonicalAbbreviation
-                || (harmonyTwins.isEmpty && CaseGrammar.validates(typed, lexicon: lexicon))
+                || ((harmonyTwins.isEmpty || skippedTail) && CaseGrammar.validates(typed, lexicon: lexicon))
         )
 
         struct Scored {
@@ -156,6 +184,9 @@ public struct CorrectionEngine: SuggestionEngine {
         }
         var seen = Set<String>()
         var scored: [Scored] = []
+        /// The two visible slots' scores: a candidate must beat the second.
+        var best = -Double.infinity, secondBest = -Double.infinity
+        let scorer = EditDistance.Scorer(typed, cap: suggestMaxCost)
 
         // With preceding words available, a candidate's base weight is its
         // conditional probability from the trigram instead of raw frequency
@@ -167,7 +198,7 @@ public struct CorrectionEngine: SuggestionEngine {
         // words enter the scan early (buckets are frequency-sorted), so in
         // practice this only trims candidates that would rank low anyway.
         func add(_ candidate: String, cost: Double, frequency: Int) {
-            guard candidate != typed, !excludedWords.contains(candidate),
+            guard candidate != typed, !isExcluded(candidate),
                   seen.insert(candidate).inserted else { return }
             var base = log(Double(max(frequency, 1)))
             if !context.isEmpty, let model = contextModel,
@@ -175,16 +206,13 @@ public struct CorrectionEngine: SuggestionEngine {
                 base = logProbability * log(10.0) + Self.lnCorpusTokens
             }
             let habit = personal?.bonus(for: candidate, after: context.last) ?? 0
-            scored.append(Scored(
-                word: candidate,
-                score: base + habit - alpha * cost
-            ))
-        }
-
-        /// Score a candidate must beat to enter the two visible slots.
-        func secondBestScore() -> Double {
-            let top = scored.map(\.score).sorted(by: >)
-            return top.count >= 2 ? top[1] : -.infinity
+            let score = base + habit - alpha * cost
+            scored.append(Scored(word: candidate, score: score))
+            if score > best {
+                (best, secondBest) = (score, best)
+            } else if score > secondBest {
+                secondBest = score
+            }
         }
 
         // Completions are cheap and their cost is capped: a prefix is likely
@@ -231,7 +259,7 @@ public struct CorrectionEngine: SuggestionEngine {
                     let missing = Double(key.count - typed.count)
                     add(canonical, cost: 0.3 * min(missing, 3), frequency: 500)
                 } else if typed.count >= 3, abs(key.count - typed.count) <= 2 {
-                    let cost = EditDistance.weighted(typed, key, cap: suggestMaxCost)
+                    let cost = Array(key.utf16).withUnsafeBufferPointer { scorer.cost(of: $0) }
                     if cost <= suggestMaxCost {
                         add(canonical, cost: cost, frequency: 500)
                     }
@@ -252,32 +280,20 @@ public struct CorrectionEngine: SuggestionEngine {
         // best possible score (cost floor 0.3) can't reach the visible slots,
         // the rest of its bucket can't either.
         if typed.count >= 3 {
-            let typedUnits = EditDistance.prepare(typed)
             // Habitual words, then user words: small pools, no pruning.
-            habitual?.enumerateCorrectionCandidates(for: typed) { candidate, _ in
-                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
-                if cost <= suggestMaxCost {
-                    add(candidate, cost: cost, frequency: knownFrequency(candidate))
-                }
-                return true
+            habitual?.enumerateCorrections(for: typed, scorer: scorer, cap: suggestMaxCost,
+                                           isWorthScoring: { _ in true }) { candidate, cost, _ in
+                add(candidate, cost: cost, frequency: knownFrequency(candidate))
             }
-            userLexicon?.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
-                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
-                if cost <= suggestMaxCost {
-                    add(candidate, cost: cost, frequency: frequency)
-                }
-                return true
+            userLexicon?.enumerateCorrections(for: typed, scorer: scorer, cap: suggestMaxCost,
+                                              isWorthScoring: { _ in true }) { candidate, cost, frequency in
+                add(candidate, cost: cost, frequency: frequency)
             }
-            var threshold = secondBestScore()
-            lexicon.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
-                let bestPossible = log(Double(max(frequency, 1))) - alpha * 0.3
-                guard bestPossible >= threshold else { return false }
-                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
-                if cost <= suggestMaxCost {
-                    add(candidate, cost: cost, frequency: frequency)
-                    threshold = secondBestScore()
-                }
-                return true
+            lexicon.enumerateCorrections(
+                for: typed, scorer: scorer, cap: suggestMaxCost,
+                isWorthScoring: { log(Double(max($0, 1))) - alpha * 0.3 >= secondBest }
+            ) { candidate, cost, frequency in
+                add(candidate, cost: cost, frequency: frequency)
             }
         }
 
