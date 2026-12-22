@@ -332,6 +332,9 @@ struct SwipePlaygroundView: View {
         .onAppear { model.reload(); appModel.refreshKeyboardStatus() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.reload() }
+            // The app may be killed in the background without another word, so
+            // this is the last sure moment to stop labelling swipes.
+            if phase == .background, model.isRecording { model.stop() }
         }
         .onDisappear {
             // Leaving the screen mid-session must not leave the keyboard

@@ -191,6 +191,8 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     public enum Keys {
         public static let sessionID = "swipeRecording.sessionID"
         public static let targetWord = "swipeRecording.targetWord"
+        /// When the target was published, seconds since 1970.
+        public static let publishedAt = "swipeRecording.publishedAt"
     }
 
     public let directory: URL
@@ -274,9 +276,23 @@ public final class SwipeRecordingStore: @unchecked Sendable {
         }
     }
 
+    /// How long a published prompt stays live without the playground renewing
+    /// it. Every text change in the playground renews it, so a running session
+    /// never lapses mid-sentence.
+    public static let promptLifetime: TimeInterval = 120
+
     /// What the playground is currently asking for, if a session is running.
-    public static func activePrompt(in defaults: UserDefaults?) -> ActivePrompt? {
+    ///
+    /// A prompt lapses after `promptLifetime`. The app withdraws it when a
+    /// session ends, but an app killed or suspended mid-session never gets to,
+    /// and the prompt then stood for good: every swipe in every app was
+    /// recorded as that session's last word (199 strokes over seven weeks,
+    /// found 2026-12-22). A prompt with no timestamp is one left behind by a
+    /// build that could do that, so it counts as lapsed too.
+    public static func activePrompt(in defaults: UserDefaults?, now: Date = Date()) -> ActivePrompt? {
         guard let defaults,
+              let published = defaults.object(forKey: Keys.publishedAt) as? Double,
+              (0..<promptLifetime).contains(now.timeIntervalSince1970 - published),
               let raw = defaults.string(forKey: Keys.sessionID), let id = UUID(uuidString: raw),
               let target = defaults.string(forKey: Keys.targetWord), !target.isEmpty
         else { return nil }
@@ -285,14 +301,17 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Publish (or, with nil, withdraw) the word the keyboard should label the
     /// next swipe with.
-    public static func setActivePrompt(_ prompt: ActivePrompt?, in defaults: UserDefaults?) {
+    public static func setActivePrompt(_ prompt: ActivePrompt?, in defaults: UserDefaults?,
+                                       now: Date = Date()) {
         guard let defaults else { return }
         if let prompt {
             defaults.set(prompt.sessionID.uuidString, forKey: Keys.sessionID)
             defaults.set(prompt.target, forKey: Keys.targetWord)
+            defaults.set(now.timeIntervalSince1970, forKey: Keys.publishedAt)
         } else {
             defaults.removeObject(forKey: Keys.sessionID)
             defaults.removeObject(forKey: Keys.targetWord)
+            defaults.removeObject(forKey: Keys.publishedAt)
         }
     }
 
@@ -311,8 +330,12 @@ public final class SwipeRecordingStore: @unchecked Sendable {
 
     /// Append one sample to its session file (or the corrections file).
     /// Atomic enough for the purpose: one writer per file at a time, one
-    /// line per call, and a torn line is skipped on read.
+    /// line per call, and a torn line is skipped on read. A sample for a
+    /// session that is gone (deleted or cancelled in the app) is dropped:
+    /// writing it would bring back a file the app no longer lists.
     public func append(_ sample: SwipeSample) {
+        if let id = sample.sessionID,
+           !FileManager.default.fileExists(atPath: sessionURL(for: id).path) { return }
         guard var line = try? encoder.encode(sample) else { return }
         line.append(0x0A)
         let url = samplesURL(for: sample.sessionID)
