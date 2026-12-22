@@ -68,6 +68,16 @@ extension CGPoint {
 public struct GestureCandidate: Sendable, Equatable {
     public let word: String
     public let score: Double
+    /// ln(corpus frequency) as the decoder scored it, carried along so the
+    /// context rerank can swap it out without searching the vocabulary for
+    /// the word again. Nil for candidates that did not come from a decoder.
+    public let logFrequency: Double?
+
+    public init(word: String, score: Double, logFrequency: Double? = nil) {
+        self.word = word
+        self.score = score
+        self.logFrequency = logFrequency
+    }
 }
 
 /// SHARK2-style word-gesture decoder (Kristensson & Zhai, UIST 2004).
@@ -117,11 +127,8 @@ public struct GestureDecoder: Sendable {
     public struct Weights: Sendable, Equatable {
         public var shape: Double
         public var location: Double
-        /// Multiplies ln(corpus frequency). Note the scale: a 60x frequency
-        /// gap (ахад 1.7K vs ахмад 105K) is ln 60 ≈ 4.1, i.e. 1.6 points of
-        /// score at 0.40 — more than a whole extra key's detour costs on the
-        /// location channel. Where that is wrong is exactly what recordings
-        /// are for.
+        /// Multiplies ln(corpus frequency). Judge it only against the other
+        /// weights: they are fitted together, so what matters is the ratio.
         public var frequency: Double
         /// How much the *endpoints* count, over and above their share of the
         /// averaged location distance.
@@ -149,16 +156,21 @@ public struct GestureDecoder: Sendable {
         /// by this many key heights, downward, because a finger loops rather
         /// than retraces. Zero = the ideal zero-area reversal.
         public var loopBulge: Double
-        /// Alignment for the location channel: 0 = SHARK2's index-aligned
-        /// sum over the resampled points; 1 = dynamic time warping, which
+        /// The location distance again, under dynamic time warping, which
         /// lets a stroke that lingers or hurries along part of the path still
-        /// match the template point for point. Real strokes do both.
-        public var dtw: Double
+        /// match the template point for point. As a replacement for the
+        /// index-aligned channel it gained nothing; beside it, it does.
+        /// Computed only for the shortlist (`refineDepth`). Zero = off.
+        public var warped: Double
+        /// In-order key visits (`visits(_:)`). Zero = off.
+        public var visits: Double
+        /// Mismatch between the template's length and the stroke's. Zero = off.
+        public var length: Double
 
-        public init(shape: Double = 1.0, location: Double = 4.0,
-                    frequency: Double = 0.5, endpoint: Double = 0.8,
-                    coverage: Double = 1.0, turns: Double = 0.5, loopBulge: Double = 0.25,
-                    dtw: Double = 0) {
+        public init(shape: Double = 3.0, location: Double = 2.85,
+                    frequency: Double = 0.92, endpoint: Double = 1.15,
+                    coverage: Double = 0, turns: Double = 0, loopBulge: Double = 0.25,
+                    warped: Double = 4.35, visits: Double = 0.57, length: Double = 2.9) {
             self.shape = shape
             self.location = location
             self.frequency = frequency
@@ -166,20 +178,18 @@ public struct GestureDecoder: Sendable {
             self.coverage = coverage
             self.turns = turns
             self.loopBulge = loopBulge
-            self.dtw = dtw
+            self.warped = warped
+            self.visits = visits
+            self.length = length
         }
 
-        /// Fitted on the owner's 384 recorded strokes (2026-09-27, 20
-        /// sentences, replayed with `swipe-bench --grid/--grid2`) and checked
-        /// by fitting on half the sessions and scoring the other half in
-        /// both directions: shipped 65.1% top-1 → 70.8% with these, and each
-        /// half improved held-out (66→74, 64→69). Notes: the synthetic pass
-        /// the day before had pushed frequency DOWN to 0.15 and that lost
-        /// 3.6 points on real strokes — real fingers are far sloppier than
-        /// the noise model, so the prior matters more, not less. Endpoints
-        /// cost 0.8 not 1.6 because real starts and ends sit 0.4–0.5 key
-        /// widths off on average (p95 ≈ 1.2). Turn matching earned 0.5 on
-        /// real data. DTW alignment was a wash at 3x the cost; off.
+        /// Fitted on the owner's 1,990 recorded strokes (2026-12-22,
+        /// `swipe-bench fit`): a softmax over each stroke's shortlist, so a
+        /// score difference reads as log-odds. Simulating live typing on
+        /// sentences the fit never saw, 79.5% → 84.1% top-1 against the
+        /// September weights. In-order visits and the length term made
+        /// coverage and turn matching redundant (both now 0). docs/SWIPE.md
+        /// has the table; never replace these with a synthetic fit.
         public static let `default` = Weights()
     }
 
@@ -261,6 +271,11 @@ public struct GestureDecoder: Sendable {
     // MARK: - Decoding
 
     public func decode(_ stroke: GestureStroke, limit: Int = 3) -> [GestureCandidate] {
+        decode(stroke, limit: limit, observe: nil)
+    }
+
+    private func decode(_ stroke: GestureStroke, limit: Int,
+                        observe: ((GestureCandidate, Terms) -> Void)?) -> [GestureCandidate] {
         guard stroke.points.count >= 2, stroke.keyWidth > 0 else { return [] }
         let sampled = Self.resample(stroke.points, count: Self.sampleCount)
         guard sampled.count == Self.sampleCount else { return [] }
@@ -271,7 +286,7 @@ public struct GestureDecoder: Sendable {
         // gate below reject every candidate. Equidistant samples are far enough
         // apart that the chords between them cut across the noise.
         let strokeLength = Self.pathLength(sampled)
-        let strokeTurns = weights.turns > 0 ? Self.sharpTurns(sampled) : 0
+        let strokeTurns = weights.turns > 0 || observe != nil ? Self.sharpTurns(sampled) : 0
 
         // Letter ids indexed into a flat array: every candidate looks up every
         // one of its letters, and hashing Characters there was the decode's
@@ -283,11 +298,11 @@ public struct GestureDecoder: Sendable {
 
         var results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            strokeTurns: strokeTurns, radius: endpointRadius, limit: limit)
+                            strokeTurns: strokeTurns, radius: endpointRadius, limit: limit, observe: observe)
         if results.isEmpty {
             results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            strokeTurns: strokeTurns, radius: fallbackEndpointRadius, limit: limit)
+                            strokeTurns: strokeTurns, radius: fallbackEndpointRadius, limit: limit, observe: observe)
         }
         return results
     }
@@ -299,27 +314,63 @@ public struct GestureDecoder: Sendable {
                        strokeLength: CGFloat,
                        strokeTurns: Int,
                        radius: CGFloat,
-                       limit: Int) -> [GestureCandidate] {
+                       limit: Int,
+                       observe: ((GestureCandidate, Terms) -> Void)?) -> [GestureCandidate] {
         let tolerance = radius * stroke.keyWidth
         let starts = letterIds(near: sampled[0], centers: centers, within: tolerance)
         let ends = letterIds(near: sampled[sampled.count - 1], centers: centers,
                              within: tolerance)
         guard !starts.isEmpty, !ends.isEmpty else { return [] }
 
-        var best: [GestureCandidate] = []
+        var scored: [(index: Int, terms: Terms, score: Double)] = []
         for first in starts {
             for last in ends {
                 guard let indices = buckets[Pair(first: first, last: last)] else { continue }
                 for index in indices {
-                    guard let candidate = evaluate(
+                    guard let terms = evaluate(
                         index: Int(index), stroke: stroke, centers: centers, sampled: sampled,
-                        normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns
+                        normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns,
+                        allTerms: observe != nil
                     ) else { continue }
-                    best.append(candidate)
+                    scored.append((Int(index), terms, score(terms)))
                 }
             }
         }
-        return Array(best.sorted { $0.score > $1.score }.prefix(limit))
+        scored.sort { $0.score > $1.score }
+        if weights.warped > 0 || observe != nil {
+            // Second pass: the alignment costs more than every other term
+            // together, so only words still in the running pay for it.
+            scored.removeLast(max(0, scored.count - max(Self.refineDepth, limit)))
+            for i in scored.indices {
+                guard let template = template(scored[i].index, centers: centers, stroke: stroke) else { continue }
+                scored[i].terms.warped = Double(Self.warpedDistance(sampled, template.resampled)
+                                                / (CGFloat(Self.sampleCount) * stroke.keyWidth))
+                scored[i].score = score(scored[i].terms)
+            }
+            scored.sort { $0.score > $1.score }
+        }
+        return scored.prefix(limit).map { entry in
+            let candidate = GestureCandidate(word: words[entry.index], score: entry.score,
+                                             logFrequency: entry.terms.logFrequency)
+            observe?(candidate, entry.terms)
+            return candidate
+        }
+    }
+
+    /// How many first-pass candidates get the warped alignment. The recorded
+    /// labels sit within the first pass's top 60 for 95.5% of strokes.
+    static let refineDepth = 60
+
+    /// A word's ideal trace as scored: loop-tolerant, and resampled to match
+    /// the stroke. Nil when a letter has no base-layer key.
+    private func template(_ index: Int, centers: [CGPoint?],
+                          stroke: GestureStroke) -> (vertices: [CGPoint], resampled: [CGPoint])? {
+        guard var vertices = trace(index, centers: centers) else { return nil }
+        if weights.loopBulge > 0 {
+            vertices = Self.bulgeReversals(vertices, by: weights.loopBulge * stroke.keyHeight)
+        }
+        let resampled = Self.resample(vertices, count: Self.sampleCount)
+        return resampled.count == Self.sampleCount ? (vertices, resampled) : nil
     }
 
     private func evaluate(index: Int,
@@ -328,59 +379,59 @@ public struct GestureDecoder: Sendable {
                           sampled: [CGPoint],
                           normalized: [CGPoint],
                           strokeLength: CGFloat,
-                          strokeTurns: Int) -> GestureCandidate? {
+                          strokeTurns: Int,
+                          allTerms: Bool,
+                          gated: Bool = true) -> Terms? {
         // Length gate FIRST, computed without building anything: a three-letter
         // path cannot explain a long sweep. This is the only cheap rejection
         // available, and it has to come before the allocations below — scoring
         // every candidate in the endpoint buckets allocates four arrays each
         // and cost 65 ms per stroke before this gate was hoisted.
         guard let templateLength = templateLength(index, centers: centers) else { return nil }
-        if strokeLength > 0, templateLength > 0 {
+        if gated, strokeLength > 0, templateLength > 0 {
             let ratio = templateLength / strokeLength
             guard ratio > 0.4, ratio < 2.5 else { return nil }
         }
-        guard var template = trace(index, centers: centers) else { return nil }
-        if weights.loopBulge > 0 {
-            template = Self.bulgeReversals(template, by: weights.loopBulge * stroke.keyHeight)
-        }
-        let resampled = Self.resample(template, count: Self.sampleCount)
-        guard resampled.count == Self.sampleCount else { return nil }
+        guard let (template, resampled) = template(index, centers: centers, stroke: stroke) else { return nil }
+
+        var terms = Terms()
+        terms.logFrequency = logFrequency[index]
+        terms.lengthRatio = strokeLength > 0 && templateLength > 0
+            ? abs(log(Double(templateLength / strokeLength))) : 0
 
         var location: CGFloat = 0
-        if weights.dtw > 0 {
-            location = Self.warpedDistance(sampled, resampled) / (CGFloat(Self.sampleCount) * stroke.keyWidth)
-        } else {
-            for i in 0..<Self.sampleCount {
-                location += sampled[i].distance(to: resampled[i])
-            }
-            location /= CGFloat(Self.sampleCount) * stroke.keyWidth
+        for i in 0..<Self.sampleCount {
+            location += sampled[i].distance(to: resampled[i])
         }
+        location /= CGFloat(Self.sampleCount) * stroke.keyWidth
+        terms.location = Double(location)
+        // Until (unless) `refine` runs the real alignment: warping can only
+        // shorten the distance, and by a similar share for most candidates.
+        terms.warped = terms.location
 
         let templateShape = Self.normalizeShape(resampled)
         var shape: CGFloat = 0
         for i in 0..<Self.sampleCount {
             shape += normalized[i].distance(to: templateShape[i])
         }
-        shape /= CGFloat(Self.sampleCount)
+        terms.shape = Double(shape / CGFloat(Self.sampleCount))
 
         // Endpoint fit, measured against this candidate's own first and last
         // keys. Jitter at the ends affects every candidate alike, so what
         // survives is the real difference — a word ending one key over pays for
         // it instead of buying its way past on frequency.
         let sequence = self.sequence(index)
-        var endpoints: CGFloat = 0
         if let first = sequence.first, let last = sequence.last,
            let head = centers[Int(first)], let tail = centers[Int(last)] {
-            endpoints = (sampled[0].distance(to: head)
-                         + sampled[Self.sampleCount - 1].distance(to: tail))
-                / stroke.keyWidth
+            terms.start = Double(sampled[0].distance(to: head) / stroke.keyWidth)
+            terms.end = Double(sampled[Self.sampleCount - 1].distance(to: tail) / stroke.keyWidth)
         }
 
-        var coverage: CGFloat = 0
-        if weights.coverage > 0 {
+        if weights.coverage > 0 || allTerms {
             // Nearest approach of the stroke to each of the word's keys, less
             // half a key: passing anywhere over the key is free.
             let free = stroke.keyWidth / 2
+            var coverage: CGFloat = 0
             for point in template {
                 var nearest = CGFloat.greatestFiniteMagnitude
                 for sample in sampled {
@@ -389,20 +440,81 @@ public struct GestureDecoder: Sendable {
                 }
                 coverage += max(0, nearest - free) / stroke.keyWidth
             }
+            terms.coverage = Double(coverage)
         }
-
-        var turnMismatch = 0
-        if weights.turns > 0 {
-            turnMismatch = abs(strokeTurns - Self.sharpTurns(resampled))
+        if weights.turns > 0 || allTerms {
+            terms.turns = Double(abs(strokeTurns - Self.sharpTurns(resampled)))
         }
+        if weights.visits > 0 || allTerms {
+            terms.visits = visits(sequence, centers: centers, sampled: sampled, keyWidth: stroke.keyWidth)
+        }
+        return terms
+    }
 
-        let score = weights.frequency * logFrequency[index]
-            - weights.location * Double(location)
-            - weights.shape * Double(shape)
-            - weights.endpoint * Double(endpoints)
-            - weights.coverage * Double(coverage)
-            - weights.turns * Double(turnMismatch)
-        return GestureCandidate(word: words[index], score: score)
+    /// How far the finger was from each of the word's keys when it passed
+    /// them IN ORDER: every letter is matched to one sample, no letter earlier
+    /// than the one before it, minimising the summed squared distance (key
+    /// widths, capped so one skipped letter cannot sink a long word alone).
+    /// The index-aligned location channel assumes the finger moves at the
+    /// template's pace; this asks only that the keys were visited in turn.
+    private func visits(_ sequence: ArraySlice<UInt8>, centers: [CGPoint?],
+                        sampled: [CGPoint], keyWidth: CGFloat) -> Double {
+        withUnsafeTemporaryAllocation(of: CGFloat.self, capacity: sampled.count) { cost in
+            cost.initialize(repeating: 0)
+            for id in sequence {
+                guard let centre = centers[Int(id)] else { return 0 }
+                var best = CGFloat.greatestFiniteMagnitude
+                for i in 0..<sampled.count {
+                    best = min(best, cost[i])
+                    let dx = (sampled[i].x - centre.x) / keyWidth
+                    let dy = (sampled[i].y - centre.y) / keyWidth
+                    cost[i] = best + min(dx * dx + dy * dy, Self.visitCap)
+                }
+            }
+            return Double(cost.min() ?? 0)
+        }
+    }
+
+    /// Squared key widths at which a letter counts as simply not visited.
+    private static let visitCap: CGFloat = 4
+
+    /// Everything the score weighs for one candidate, before weighting.
+    /// Distances are in key widths (shape in normalised units).
+    public struct Terms: Sendable, Equatable {
+        public var location = 0.0
+        /// The location distance under dynamic time warping: the finger may
+        /// linger or hurry along part of the path. Computed only for the
+        /// shortlist (`refine`); equals `location` until then.
+        public var warped = 0.0
+        public var shape = 0.0
+        public var start = 0.0
+        public var end = 0.0
+        public var coverage = 0.0
+        public var turns = 0.0
+        public var visits = 0.0
+        /// |ln(template length / stroke length)|.
+        public var lengthRatio = 0.0
+        public var logFrequency = 0.0
+    }
+
+    func score(_ terms: Terms) -> Double {
+        weights.frequency * terms.logFrequency
+            - weights.location * terms.location
+            - weights.shape * terms.shape
+            - weights.endpoint * (terms.start + terms.end)
+            - weights.coverage * terms.coverage
+            - weights.turns * terms.turns
+            - weights.warped * terms.warped
+            - weights.visits * terms.visits
+            - weights.length * terms.lengthRatio
+    }
+
+    /// The top `limit` candidates with every term computed, for the bench's
+    /// weight fitting.
+    public func decodeTerms(_ stroke: GestureStroke, limit: Int) -> [(candidate: GestureCandidate, terms: Terms)] {
+        var collected: [(candidate: GestureCandidate, terms: Terms)] = []
+        _ = decode(stroke, limit: limit) { collected.append(($0, $1)) }
+        return collected
     }
 
     /// The score of one specific word for a stroke, term by term — for the
@@ -431,35 +543,23 @@ public struct GestureDecoder: Sendable {
         let strokeLength = Self.pathLength(sampled)
         var centers = [CGPoint?](repeating: nil, count: letterIds.count)
         for (letter, id) in letterIds { centers[id] = stroke.keyCenters[letter] }
-        guard let template = trace(index, centers: centers),
-              let templateLength = templateLength(index, centers: centers) else { return nil }
-        let resampled = Self.resample(template, count: Self.sampleCount)
-        var location: CGFloat = 0
-        for i in 0..<Self.sampleCount { location += sampled[i].distance(to: resampled[i]) }
-        location /= CGFloat(Self.sampleCount) * stroke.keyWidth
-        let templateShape = Self.normalizeShape(resampled)
-        var shape: CGFloat = 0
-        for i in 0..<Self.sampleCount { shape += normalized[i].distance(to: templateShape[i]) }
-        shape /= CGFloat(Self.sampleCount)
+        guard let templateLength = templateLength(index, centers: centers),
+              var terms = evaluate(index: index, stroke: stroke, centers: centers, sampled: sampled,
+                                   normalized: normalized, strokeLength: strokeLength,
+                                   strokeTurns: Self.sharpTurns(sampled), allTerms: true, gated: false),
+              let template = template(index, centers: centers, stroke: stroke) else { return nil }
+        terms.warped = Double(Self.warpedDistance(sampled, template.resampled)
+                              / (CGFloat(Self.sampleCount) * stroke.keyWidth))
         let sequence = self.sequence(index)
-        var endpoints: CGFloat = 0
-        if let first = sequence.first, let last = sequence.last,
-           let head = centers[Int(first)], let tail = centers[Int(last)] {
-            endpoints = (sampled[0].distance(to: head) + sampled[Self.sampleCount - 1].distance(to: tail)) / stroke.keyWidth
-        }
         let ratio = strokeLength > 0 ? templateLength / strokeLength : 0
         let tolerance = endpointRadius * stroke.keyWidth
         let passesEndpoints = sequence.first.flatMap { centers[Int($0)] }
             .map { sampled[0].distance(to: $0) <= tolerance } ?? false
             && sequence.last.flatMap { centers[Int($0)] }
             .map { sampled[Self.sampleCount - 1].distance(to: $0) <= tolerance } ?? false
-        let score = weights.frequency * logFrequency[index]
-            - weights.location * Double(location)
-            - weights.shape * Double(shape)
-            - weights.endpoint * Double(endpoints)
-        return Explanation(word: words[index], location: Double(location), shape: Double(shape),
-                           endpoints: Double(endpoints), logFrequency: logFrequency[index],
-                           lengthRatio: Double(ratio), score: score,
+        return Explanation(word: words[index], location: terms.location, shape: terms.shape,
+                           endpoints: terms.start + terms.end, logFrequency: terms.logFrequency,
+                           lengthRatio: Double(ratio), score: score(terms),
                            passesEndpointFilter: passesEndpoints,
                            passesLengthGate: ratio > 0.4 && ratio < 2.5)
     }

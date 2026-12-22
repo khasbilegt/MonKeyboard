@@ -7,13 +7,16 @@ import MonKeyboardKit
 //
 // Options:
 //   --sources prompt,picked      label sources to include (default: prompt,picked)
-//   --weights S,L,F,E            shape, location, frequency, endpoint (default: shipping)
+//   --weights S,L,F,E[,C,T,B[,W,V,N]]
+//                                shape, location, frequency, endpoint, coverage, turns, bulge,
+//                                warped, visits, length (default: shipping)
 //   --grid                       coarse grid over location/frequency/endpoint, best top-1 first
 //   --misses [N]                 print the first N misses (default 40)
 //   --words                      per-label tally: how often each word was missed
 //   --post                       replay with post-correction (a swipe may revise the previous one)
 //   --post-grid                  post-correction over breadth × margin
 //   --post-breadth N / --post-margin M
+//   --depth N                    candidates handed to the context rerank
 //   --adapt [rate]               also replay with a learned touch offset (sessions in recording order)
 //
 // Always build with -c release: the decoder is ~50x slower in debug and the
@@ -32,7 +35,7 @@ struct Options {
     /// 0 = off. The unigram prior is swapped for the trigram exactly as the
     /// correction engine does it (ln N puts both on one scale).
     var context: Double = 0
-    var contextDepth = 8
+    var contextDepth = GestureContext.depth
     /// Where previous words come from: the prompt (what was meant) or the
     /// preceding samples' committed words (what the keyboard actually wrote,
     /// which is what the live rerank sees).
@@ -48,7 +51,8 @@ struct Options {
 
 func parse(_ arguments: [String]) -> Options {
     var options = Options()
-    var iterator = arguments.dropFirst().makeIterator()
+    var remaining = Array(arguments.dropFirst())
+    let iterator = AnyIterator { remaining.isEmpty ? nil : remaining.removeFirst() }
     while let argument = iterator.next() {
         switch argument {
         case "--sources":
@@ -58,15 +62,17 @@ func parse(_ arguments: [String]) -> Options {
             })
         case "--weights":
             let parts = (iterator.next() ?? "").split(separator: ",").compactMap { Double($0) }
-            if parts.count == 4 || parts.count == 7 || parts.count == 8 {
+            if parts.count == 4 || (7...10).contains(parts.count) {
                 options.weights = .init(shape: parts[0], location: parts[1],
                                         frequency: parts[2], endpoint: parts[3],
                                         coverage: parts.count > 4 ? parts[4] : 0,
                                         turns: parts.count > 5 ? parts[5] : 0,
                                         loopBulge: parts.count > 6 ? parts[6] : 0,
-                                        dtw: parts.count > 7 ? parts[7] : 0)
+                                        warped: parts.count > 7 ? parts[7] : 0,
+                                        visits: parts.count > 8 ? parts[8] : 0,
+                                        length: parts.count > 9 ? parts[9] : 0)
             } else {
-                FileHandle.standardError.write("--weights needs S,L,F,E[,C,T,B]\n".data(using: .utf8)!)
+                FileHandle.standardError.write("--weights needs S,L,F,E[,C,T,B[,W,V,N]]\n".data(using: .utf8)!)
                 exit(2)
             }
         case "--grid2": options.grid2 = true
@@ -74,21 +80,18 @@ func parse(_ arguments: [String]) -> Options {
         case "--misses":
             options.misses = 40
             // optional count
-            if let next = iterator.next() {
-                if let n = Int(next) { options.misses = n } else { options.paths.append(next) }
-            }
+            if let n = remaining.first.flatMap({ Int($0) }) { options.misses = n; remaining.removeFirst() }
         case "--words": options.words = true
         case "--explain": options.explain = true
         case "--context":
-            options.context = Double(iterator.next() ?? "") ?? 0.5
+            options.context = Double(iterator.next() ?? "") ?? GestureContext.defaultWeight
+        case "--depth": options.contextDepth = Int(iterator.next() ?? "") ?? options.contextDepth
         case "--typed-context": options.typedContext = true
         case "--post": options.post = true
         case "--adapt":
             options.post = true
             options.adapt = TouchOffset.learningRate
-            if let next = iterator.next() {
-                if let rate = Double(next) { options.adapt = rate } else { options.paths.append(next) }
-            }
+            if let rate = remaining.first.flatMap({ Double($0) }) { options.adapt = rate; remaining.removeFirst() }
         case "--post-grid": options.post = true; options.postGrid = true
         case "--post-breadth": options.postBreadth = Int(iterator.next() ?? "") ?? options.postBreadth
         case "--post-margin": options.postMargin = Double(iterator.next() ?? "") ?? options.postMargin
@@ -126,6 +129,11 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "synth" {
     exit(0)
 }
 
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "fit" {
+    runFit(Array(CommandLine.arguments.dropFirst(2)))
+    exit(0)
+}
+
 let options = parse(CommandLine.arguments)
 guard !options.paths.isEmpty else {
     print("usage: swipe-bench <dir-or-.jsonl files>... [--sources a,b] [--weights S,L,F,E] [--grid] [--misses [N]] [--words]")
@@ -152,7 +160,7 @@ print("as recorded on device:  top-1 \(recordedTop1)/\(samples.count) = \(format
 
 let decoder = GestureDecoder(entries: entries, weights: options.weights)
 let report = GestureReplay.run(samples, decoder: decoder)
-print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint) C=\(options.weights.coverage) T=\(options.weights.turns) B=\(options.weights.loopBulge):")
+print("replayed, weights S=\(options.weights.shape) L=\(options.weights.location) F=\(options.weights.frequency) E=\(options.weights.endpoint) C=\(options.weights.coverage) T=\(options.weights.turns) B=\(options.weights.loopBulge) W=\(options.weights.warped) V=\(options.weights.visits) N=\(options.weights.length):")
 print(report.summary)
 
 if options.post {

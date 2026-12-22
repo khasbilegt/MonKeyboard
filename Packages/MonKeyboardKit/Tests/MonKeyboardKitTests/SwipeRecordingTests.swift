@@ -141,6 +141,44 @@ import Testing
         #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
     }
 
+    /// A session the app never got to end (killed, suspended) must not go on
+    /// labelling — and recording — everyday swipes.
+    @Test func anAbandonedPromptLapses() {
+        let defaults = UserDefaults(suiteName: "swipe-recording-tests-\(UUID().uuidString)")!
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let prompt = SwipeRecordingStore.ActivePrompt(sessionID: UUID(), target: "санал")
+        SwipeRecordingStore.setActivePrompt(prompt, in: defaults, now: start)
+        let lifetime = SwipeRecordingStore.promptLifetime
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime - 1) == prompt)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime + 1) == nil)
+        // Renewed by the next text change in the playground.
+        SwipeRecordingStore.setActivePrompt(prompt, in: defaults, now: start + lifetime - 1)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults, now: start + lifetime + 1) == prompt)
+    }
+
+    /// Prompts stuck by earlier builds carry no timestamp; updating heals them.
+    @Test func aPromptWithoutATimestampIsDead() {
+        let defaults = UserDefaults(suiteName: "swipe-recording-tests-\(UUID().uuidString)")!
+        defaults.set(UUID().uuidString, forKey: SwipeRecordingStore.Keys.sessionID)
+        defaults.set("санал", forKey: SwipeRecordingStore.Keys.targetWord)
+        #expect(SwipeRecordingStore.activePrompt(in: defaults) == nil)
+    }
+
+    @Test func samplesForADeletedSessionAreDropped() {
+        let store = SwipeRecordingStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("swipe-recording-tests-\(UUID().uuidString)"))
+        let session = SwipeSession(prompt: "сайн байна")
+        let sample = SwipeSample(sessionID: session.id, label: "сайн", source: .prompt,
+                                 committed: "сайн", stroke: stroke("сайн"),
+                                 candidates: [], layoutWidth: 393, build: nil)
+        store.save(session)
+        store.append(sample)
+        #expect(store.samples(in: session.id).count == 1)
+        store.delete(sessionID: session.id)
+        store.append(sample)
+        #expect(!FileManager.default.fileExists(atPath: store.samplesURL(for: session.id).path))
+    }
+
     @Test func replayScoresSamplesAgainstTheirLabels() throws {
         let decoder = try #require(GestureDecoder.bundled())
         var samples: [SwipeSample] = []
@@ -185,8 +223,26 @@ import Testing
         #expect(words.first == "ахад",
                 "with no frequency prior the exact trace must win, got \(words)")
         #expect(GestureDecoder.Weights.default == GestureDecoder.Weights(
-            shape: 1.0, location: 4.0, frequency: 0.5, endpoint: 0.8,
-            coverage: 1.0, turns: 0.5, loopBulge: 0.25, dtw: 0))
+            shape: 3.0, location: 2.85, frequency: 0.92, endpoint: 1.15,
+            coverage: 0, turns: 0, loopBulge: 0.25, warped: 4.35, visits: 0.57, length: 2.9),
+            "the shipping weights are fitted on recordings — refit, don't nudge")
+    }
+
+    /// The terms the fit sees are the ones the score is made of.
+    @Test func decodeTermsReproducesTheScore() throws {
+        let decoder = try #require(GestureDecoder.bundled())
+        let s = stroke("монгол")
+        let plain = decoder.decode(s, limit: 10)
+        let detailed = decoder.decodeTerms(s, limit: 10)
+        #expect(plain == detailed.map(\.candidate))
+        for (candidate, terms) in detailed {
+            #expect(abs(decoder.score(terms) - candidate.score) < 1e-9)
+            #expect(terms.warped <= terms.location + 1e-9, "warping can only shorten the distance")
+            #expect(candidate.logFrequency == decoder.logFrequency(of: candidate.word))
+        }
+        let top = try #require(detailed.first)
+        #expect(top.candidate.word == "монгол")
+        #expect(top.terms.visits < 0.2, "an exact trace passes every key in order")
     }
 }
 
