@@ -11,6 +11,7 @@
 		1249B4EC4C2A0FEFF058EE04 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE677672867EC7205A25C3D /* KeyboardViewController.swift */; };
 		1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */; };
 		1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */; };
+		2394E18673E473C9E2382A0E /* EmojiKeywordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4A760905E337DDF5FEB582 /* EmojiKeywordsView.swift */; };
 		3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E384226E4087FD9FB55F006B /* TipJarView.swift */; };
 		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
 		4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2654A9795435565176FD5E6E /* Assets.xcassets */; };
@@ -21,6 +22,8 @@
 		7D7E1473001EF8F9FFD5D8AE /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DDFB5826EB63749CC2F15DA /* WelcomeView.swift */; };
 		82AE85D26CA55CFF82826F42 /* SwipePrompts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FCEA82E1FC40410FEE7FB8 /* SwipePrompts.swift */; };
 		878592FB944E7E61F73ED393 /* TextDocumentProxyAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */; };
+		87B76C15F8FEB12EF44C1FA4 /* LatinMappingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382081C42BCAC2C7CF427580 /* LatinMappingView.swift */; };
+		8A657CAAF3E00A07C00F7F66 /* SharedData in Resources */ = {isa = PBXBuildFile; fileRef = C0E0C458FC1279A881EA3300 /* SharedData */; };
 		8EFA8A7346B3E9BB4F48C416 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E430E9558D35021F7F47A587 /* AppIcon.icon */; };
 		A215A863378AD8C94ABBF619 /* MonKeyboardKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AB398C8C6C362C7FCFA8713 /* MonKeyboardKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B111C7C20B3BB4AD81FC6C3C /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65491DD8A74D8C2271A0C1AE /* MonKeyboardKit */; };
@@ -74,6 +77,7 @@
 		269C71772EDB4A4A3F249FAC /* MonKeyboardKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MonKeyboardKit; path = Packages/MonKeyboardKit; sourceTree = SOURCE_ROOT; };
 		26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
 		3489E4A6B157F00654E482ED /* TextDocumentProxyAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDocumentProxyAdapter.swift; sourceTree = "<group>"; };
+		382081C42BCAC2C7CF427580 /* LatinMappingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatinMappingView.swift; sourceTree = "<group>"; };
 		44A8720872D6DCF394440C4B /* MonKeyboard.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MonKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipePromptStore.swift; sourceTree = "<group>"; };
 		660708D6ABBCAE6A1F70827A /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
@@ -86,9 +90,11 @@
 		B28E39EDA170E6049484699F /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		B2FCEA82E1FC40410FEE7FB8 /* SwipePrompts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipePrompts.swift; sourceTree = "<group>"; };
 		BCB5A39488577520F0C4F8BA /* MonKeyboardUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MonKeyboardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0E0C458FC1279A881EA3300 /* SharedData */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedData; path = Packages/MonKeyboardKit/SharedData; sourceTree = SOURCE_ROOT; };
 		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
 		D92979C83F86DF3470A257B1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DB18F7DC499CE1456791B090 /* GapPressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GapPressUITests.swift; sourceTree = "<group>"; };
+		DC4A760905E337DDF5FEB582 /* EmojiKeywordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiKeywordsView.swift; sourceTree = "<group>"; };
 		E384226E4087FD9FB55F006B /* TipJarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipJarView.swift; sourceTree = "<group>"; };
 		E430E9558D35021F7F47A587 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -144,6 +150,14 @@
 			);
 			sourceTree = "<group>";
 		};
+		5848107F68C65CFA54A0BC04 /* MonKeyboardKit */ = {
+			isa = PBXGroup;
+			children = (
+				C0E0C458FC1279A881EA3300 /* SharedData */,
+			);
+			path = MonKeyboardKit;
+			sourceTree = "<group>";
+		};
 		7DF80BD1ED40F2E0F216C5A6 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -160,8 +174,10 @@
 				B28E39EDA170E6049484699F /* AboutView.swift */,
 				9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */,
 				660708D6ABBCAE6A1F70827A /* DictionaryView.swift */,
+				DC4A760905E337DDF5FEB582 /* EmojiKeywordsView.swift */,
 				D92979C83F86DF3470A257B1 /* HomeView.swift */,
 				C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */,
+				382081C42BCAC2C7CF427580 /* LatinMappingView.swift */,
 				7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */,
 				F28AAF36E4ED5195F4567F04 /* RootView.swift */,
 				899570808C057071099F70C7 /* SettingsView.swift */,
@@ -197,6 +213,7 @@
 			isa = PBXGroup;
 			children = (
 				269C71772EDB4A4A3F249FAC /* MonKeyboardKit */,
+				5848107F68C65CFA54A0BC04 /* MonKeyboardKit */,
 			);
 			path = Packages;
 			sourceTree = "<group>";
@@ -327,6 +344,7 @@
 			files = (
 				8EFA8A7346B3E9BB4F48C416 /* AppIcon.icon in Resources */,
 				4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */,
+				8A657CAAF3E00A07C00F7F66 /* SharedData in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -360,8 +378,10 @@
 				F2C188A5EC8EA4B174308827 /* AboutView.swift in Sources */,
 				EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */,
 				6F13D4BC2216E56028E1BA02 /* DictionaryView.swift in Sources */,
+				2394E18673E473C9E2382A0E /* EmojiKeywordsView.swift in Sources */,
 				B238FA9B9188026A0C878D38 /* HomeView.swift in Sources */,
 				3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */,
+				87B76C15F8FEB12EF44C1FA4 /* LatinMappingView.swift in Sources */,
 				C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */,
 				67896CE8DB86DFAE3A7885BB /* RootView.swift in Sources */,
 				06588FF44F8DC564550CA35C /* SettingsView.swift in Sources */,
@@ -514,7 +534,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -621,7 +641,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

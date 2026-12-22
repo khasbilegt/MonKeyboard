@@ -10,11 +10,21 @@ public struct KeyboardMetrics {
     public let keyGap: CGFloat
     public let rowGap: CGFloat
     public let suggestionBarHeight: CGFloat
+    /// Space under the last row of keys.
+    public var bottomInset: CGFloat = 6
     /// Key-press balloons show on iPhone-class widths only, like the system.
     public var showsKeyPopups: Bool { rowHeight < 60 }
 
     public var keyboardHeight: CGFloat {
-        suggestionBarHeight + 4 * rowHeight + 3 * rowGap + 8
+        suggestionBarHeight + 2 + 4 * rowHeight + 3 * rowGap + bottomInset
+    }
+
+    /// The emoji panel (and emoji search) stand taller than the letters, as
+    /// on iOS, whose panel measures 316.7 pt (its letters 256.7). On iPhone
+    /// portrait ours is the same 317 (owner-approved 2026-11-03): 74 pt over
+    /// our 243 pt keyboard. Landscape has no room for that, so it grows less.
+    public var emojiPanelHeight: CGFloat {
+        rowHeight < 60 && suggestionBarHeight == 36 ? 317 : keyboardHeight + 30
     }
 
     public static func forWidth(_ width: CGFloat) -> KeyboardMetrics {
@@ -31,17 +41,17 @@ public struct KeyboardMetrics {
                 suggestionBarHeight: 40
             )
         } else {
-            // iPhone portrait. Measured on device: our window is exactly this
-            // tall in every host (safe area 0, window == bounds, origin y0) —
-            // the Liquid Glass container's padding is drawn by the host around
-            // our whole view, invisibly. The bar stays 36pt to hold the total
-            // keyboard height at the system's; the pill that used to crop
-            // against the top is fixed by centering it in the bar (see
-            // SuggestionBarView), not by growing the bar — which would make us
-            // taller than the system keyboard.
+            // iPhone portrait. Keys measured against the system Mongolian
+            // keyboard in the same host (owner screenshots, iPhone 15 Pro,
+            // 2026-11-03): 43 pt keys, 11 pt between rows, 6 pt between keys,
+            // 6.5 pt side margins. The system's last row ends below our
+            // window's bottom edge, so ours sits flush on it (no bottom
+            // inset) — the closest an extension can get. The 36 pt bar is
+            // the system predictive bar's height; the system Mongolian
+            // keyboard has none, so the bar is all the height we add.
             return KeyboardMetrics(
-                rowHeight: 42, horizontalInset: 7.5, keyGap: 5.5, rowGap: 12,
-                suggestionBarHeight: 36
+                rowHeight: 43, horizontalInset: 6.5, keyGap: 6, rowGap: 11,
+                suggestionBarHeight: 36, bottomInset: 0
             )
         }
     }

@@ -347,6 +347,173 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForNonExistence(timeout: 5), "sheet did not close")
     }
 
+    /// Emoji key → panel → pick an emoji → swipe between sections → scrub
+    /// the category bar → back to letters. Screenshots for review.
+    @MainActor
+    func testEmojiPanel() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        attach(app, name: "emoji-0-key")
+
+        key(in: app, "emoji").tap()
+        let grid = app.collectionViews["emoji-grid"]
+        XCTAssertTrue(grid.waitForExistence(timeout: 5), "emoji panel did not open")
+        attach(app, name: "emoji-1-panel")
+
+        // Cells are keyboard keys to accessibility, like the system's.
+        let first = grid.keys.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let picked = first.label
+        first.tap()
+        XCTAssertTrue(output.label.contains(picked), "emoji not typed: \(output.label)")
+
+        grid.swipeLeft()
+        attach(app, name: "emoji-2-swiped")
+
+        // Drag along the category bar: the grid follows the finger.
+        let people = key(in: app, "people")
+        let flags = key(in: app, "flags")
+        XCTAssertTrue(people.exists && flags.exists, "category bar icons missing")
+        people.press(forDuration: 0.05, thenDragTo: flags)
+        attach(app, name: "emoji-3-scrubbed-to-flags")
+
+        key(in: app, "delete").tap()
+        XCTAssertFalse(output.label.contains(picked), "delete left the emoji: \(output.label)")
+
+        key(in: app, "АБВ").tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "letters did not come back")
+        attach(app, name: "emoji-4-back")
+    }
+
+    /// Search field → our keys type the query → results → pick one; a query
+    /// matching nothing shows the recents; ✓ returns to the panel.
+    @MainActor
+    func testEmojiSearch() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 10), "Lab screen missing")
+        key(in: app, "emoji").tap()
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5))
+
+        key(in: app, "Эможи хайх").tap()
+        for letter in ["г", "а", "л"] { key(in: app, letter).tap() }
+        let fire = app.scrollViews["emoji-results"].keys["🔥"]
+        XCTAssertTrue(fire.waitForExistence(timeout: 5), "🔥 not among the results for гал")
+        attach(app, name: "emoji-search-1-gal")
+        XCTAssertEqual(output.label, "…", "search typed into the text")
+        fire.tap()
+        XCTAssertTrue(output.label.contains("🔥"), "result not typed: \(output.label)")
+
+        key(in: app, "clear search").tap()
+        for letter in ["ш", "ж", "ф", "к"] { key(in: app, letter).tap() }
+        XCTAssertTrue(app.scrollViews["emoji-results"].keys["🔥"].waitForExistence(timeout: 5),
+                      "no-match search should show recents, which now hold 🔥")
+        attach(app, name: "emoji-search-2-no-match")
+
+        // Many results scroll sideways, even when the drag starts on one.
+        key(in: app, "clear search").tap()
+        key(in: app, "з").tap()
+        let strip = app.scrollViews["emoji-results"]
+        let firstResult = strip.keys.firstMatch
+        XCTAssertTrue(firstResult.waitForExistence(timeout: 5))
+        let before = firstResult.frame.minX
+        strip.swipeLeft()
+        XCTAssertLessThan(strip.keys.firstMatch.frame.minX, before - 50, "results strip did not scroll")
+
+        key(in: app, "буцах").tap() // the blue ✓
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForExistence(timeout: 5), "✓ did not return to the panel")
+        attach(app, name: "emoji-search-3-back")
+
+        // The keyboard button after the field: out of search and the panel,
+        // to the letters.
+        key(in: app, "Эможи хайх").tap()
+        let back = key(in: app, "keyboard")
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "no keyboard button in search")
+        back.tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "back did not return to the letters")
+        XCTAssertFalse(app.collectionViews["emoji-grid"].exists, "emoji panel still up after back")
+        XCTAssertTrue(key(in: app, "буцах").exists, "the letters' return key should be back")
+    }
+
+    /// Settings → Эможи түлхүүр үг: a keyword added there leads the
+    /// keyboard's emoji search (CLDR has no «баярлалаа» for 🙏).
+    @MainActor
+    func testEmojiUserKeywords() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let link = app.buttons["Эможи түлхүүр үг"].firstMatch
+        for _ in 0..<6 where !(link.exists && link.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        link.tap()
+
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "keyword screen has no search")
+        search.tap()
+        search.typeText("хавсарсан")
+        let row = app.descendants(matching: .any)["emoji-keywords-🙏"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "🙏 not found by its Unicode name")
+        let field = row.textFields.firstMatch
+        // A row back at its defaults (swipe → Анхны) shows the Unicode
+        // keywords. Earlier runs may have changed it.
+        if ((field.value as? String) ?? "") != "хавсарсан гарын алга, алга, гар, хавсрах" {
+            row.swipeLeft()
+            app.buttons["Анхны"].tap()
+        }
+        let value = field.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("хавсарсан гарын алга"), "defaults not shown: \(value)")
+        // At the end of the field, after the defaults.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.85)).tap()
+        field.typeText(", баярлалаа")
+        let edited = field.value as? String ?? ""
+        XCTAssertTrue(edited.hasPrefix("хавсарсан гарын алга") && edited.hasSuffix(", баярлалаа"),
+                      "keyword not appended to the defaults: \(edited)")
+        attach(app, name: "emoji-keywords-1-added")
+        // Return puts the keyboard away (owner, build 156).
+        field.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "return did not put the keyboard away")
+        let after = field.value as? String ?? ""
+        XCTAssertFalse(after.contains("\n"), "return left a new line: \(after.debugDescription)")
+        XCTAssertTrue(after.hasPrefix("хавсарсан гарын алга") && after.contains("баярлалаа"),
+                      "return changed the keywords: \(after.debugDescription)")
+
+        // Fresh launch: the Lab reads the saved keywords.
+        app.terminate()
+        app.launch()
+        app.openKeyboardLab()
+        XCTAssertTrue(app.staticTexts["labOutput"].waitForExistence(timeout: 10))
+        key(in: app, "emoji").tap()
+        key(in: app, "Эможи хайх").tap()
+        for letter in ["б", "а", "я", "р", "л", "а", "л", "а", "а"] { key(in: app, letter).tap() }
+        let first = app.scrollViews["emoji-results"].keys.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.label, "🙏", "the user's keyword should lead the search")
+        attach(app, name: "emoji-keywords-2-search")
+    }
+
+    /// The introduction scrolls when its features don't fit: here with the
+    /// largest text size, its last item is reached by swiping.
+    @MainActor
+    func testIntroductionScrolls() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let intro = app.buttons["Танилцуулга"].firstMatch
+        for _ in 0..<8 where !(intro.exists && intro.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        intro.tap()
+        let last = app.staticTexts["Нууцлалтай"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertFalse(last.isHittable, "expected the last feature below the fold at this text size")
+        for _ in 0..<4 where !last.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(last.isHittable, "the introduction did not scroll to its last feature")
+        attach(app, name: "intro-scrolled")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()
@@ -385,12 +552,10 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "7-landscape")
     }
 
-    /// KeyViews are UIControls; match by label regardless of element type.
-    /// Space-bar cursor mode is a joystick: holding the finger off to one
-    /// side keeps the caret running that way until the finger lifts, faster
-    /// toward the edge — no dragging back and forth to cross a word.
+    /// Space-bar cursor mode: holding the finger in an edge seek zone keeps
+    /// the caret stepping that way until the finger pulls back or lifts.
     @MainActor
-    func testSpaceBarJoystickRunsTheCaretToEitherEnd() throws {
+    func testSpaceBarEdgeSeekRunsTheCaretToEitherEnd() throws {
         let app = XCUIApplication.monKeyboard()
         app.launch()
         app.openKeyboardLab()
@@ -424,9 +589,10 @@ final class KeyboardUITests: XCTestCase {
                    thenHoldForDuration: 1.0)
         key(in: app, "ы").tap()
         XCTAssertEqual(output.label.lowercased(), "бсайн ууы", "caret did not reach the end")
-        attach(app, name: "17-cursor-joystick")
+        attach(app, name: "17-cursor-edge-seek")
     }
 
+    /// KeyViews are UIControls; match by label regardless of element type.
     private func key(in app: XCUIApplication, _ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", label)

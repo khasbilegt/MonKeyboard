@@ -14,7 +14,7 @@ import Testing
         var due: TimeInterval?
         var now: TimeInterval = 0
         while now < duration {
-            if let d = due, d <= now { shown.append(d); due = nil; pacing.reset() }
+            if let d = due, d <= now { shown.append(d); due = nil; pacing.reset(shownAt: d) }
             due = now + pacing.delay(forListArrivingAt: now)
             now += interval
         }
@@ -43,6 +43,13 @@ import Testing
         }
         // Once they stop, the last one lands after the settle wait.
         #expect(shown.last.map { $0 > 1.5 } == true)
+    }
+
+    @Test func swipeChangesAtMostTenASecond() {
+        let shown = shows(.swipe, every: 0.04, for: 1.5)
+        for (a, b) in zip(shown, shown.dropFirst()) {
+            #expect(b - a >= 0.1 - 1e-9, "changes \(b - a) s apart")
+        }
     }
 
     @Test func aPauseShowsAfterTheSettleWait() {

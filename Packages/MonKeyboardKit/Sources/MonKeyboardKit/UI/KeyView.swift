@@ -18,8 +18,6 @@ final class KeyView: UIView {
     }
 
     var visualFrameInSelf: CGRect { bounds.inset(by: visualInsets) }
-    /// Non-letter layers paint every key in the special gray (system does).
-    var forceSpecialColor = false
     /// Drawn as the iOS number pad: big digits with their phone letters
     /// underneath, and the pad's controls (delete, АБВ) as bare glyphs with no
     /// keycap until pressed. Pad keys never raise a callout, like the system's.
@@ -27,16 +25,22 @@ final class KeyView: UIView {
     /// One of the pad's symbols in the suggestion bar's band: a bare glyph,
     /// keycap only while pressed.
     var stripStyle = false
+    /// Return as the system's blue ✓ (emoji search).
+    var doneStyle = false
 
     private let label = UILabel()
+    /// Caption of the key that returns to the letter layer: the letter
+    /// layer's own alphabet (АБВ, or ABC on the Latin layer).
+    var lettersTitle = "АБВ"
     /// The pad's phone letters under a digit ("ABC" under 2).
     private let subtitle = UILabel()
     private let imageView = UIImageView()
     private let background = UIView()
     /// Input-mode watermark on the space bar ("МО"), like the system keyboard.
     private let watermark = UILabel()
-    /// Build/version watermark on the space bar's left, mirroring "МО" — a dev
-    /// aid to read the running build straight off the keyboard.
+    /// Build/version watermark on the space bar's left, mirroring "МО" in
+    /// font, colour and baseline — a dev aid to read the running build
+    /// straight off the keyboard.
     private let versionWatermark = UILabel()
     private var callout: CalloutView?
     private var appearance: UIKeyboardAppearance = .light
@@ -61,12 +65,28 @@ final class KeyView: UIView {
         return "v\(short) (\(build))"
     }()
 
+    /// Keycap corner, continuous curve; matched to the system keys' corner
+    /// profile on device screenshots (9 was visibly rounder).
+    static let cornerRadius: CGFloat = 7.5
+    /// The system draws letters a little above the keycap's centre:
+    /// measured 1.2 pt high where a centred label lands 0.3 pt low.
+    static let letterLift: CGFloat = 1.5
+
+    /// The system's space-bar "МО": SF Pro compressed, regular weight. Size
+    /// fitted to its device-measured 9.67 pt cap height (and the pair's
+    /// 12.67 pt ink width); the glyphs' ink ends 5.67 pt from the key's
+    /// right edge, baseline 6 pt above its bottom.
+    static let watermarkFont = UIFont.systemFont(ofSize: 13.7, weight: .regular, width: .compressed)
+    private static let watermarkRightInset: CGFloat = 5
+    private static let watermarkBaselineInset: CGFloat = 6
+    private static let versionLeftInset: CGFloat = 5.4
+
     init(key: Key) {
         self.key = key
         super.init(frame: .zero)
         isUserInteractionEnabled = false // KeyboardView orchestrates touches
 
-        background.layer.cornerRadius = 9
+        background.layer.cornerRadius = Self.cornerRadius
         background.layer.cornerCurve = .continuous
         // iOS 26 keys are flat — no drop shadow.
         addSubview(background)
@@ -77,10 +97,10 @@ final class KeyView: UIView {
         label.adjustsFontSizeToFitWidth = false
         label.clipsToBounds = false
         imageView.contentMode = .center
-        watermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
+        watermark.font = Self.watermarkFont
         watermark.textAlignment = .right
         watermark.isHidden = true
-        versionWatermark.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
+        versionWatermark.font = Self.watermarkFont
         versionWatermark.textAlignment = .left
         versionWatermark.isHidden = true
         subtitle.textAlignment = .center
@@ -120,6 +140,7 @@ final class KeyView: UIView {
             case .switchLayer(.letters): "АБВ"
             case .switchLayer(.numpad): "numpad"
             case .nextKeyboard: "Next keyboard"
+            case .emoji: "emoji"
             }
         }
         set {}
@@ -129,6 +150,9 @@ final class KeyView: UIView {
         super.layoutSubviews()
         background.frame = visualFrameInSelf
         label.frame = background.bounds
+        if !padStyle, !stripStyle, case .input = key.action {
+            label.frame = background.bounds.offsetBy(dx: 0, dy: -Self.letterLift)
+        }
         subtitle.frame = .zero
         if padStyle, !stripStyle, case .input = key.action {
             // Digit in the upper part, letters below it. Every digit sits at
@@ -141,13 +165,20 @@ final class KeyView: UIView {
             )
         }
         imageView.frame = background.bounds
+        let font = Self.watermarkFont
         watermark.frame = CGRect(
-            x: 0, y: background.bounds.height - 20,
-            width: background.bounds.width - 7, height: 14
+            x: 0,
+            y: background.bounds.height - Self.watermarkBaselineInset - font.ascender,
+            width: background.bounds.width - Self.watermarkRightInset,
+            height: font.lineHeight
         )
+        // Mirrors "МО": same baseline, ink 5.67 pt in from the left edge
+        // ("v" starts 0.28 pt inside its advance).
         versionWatermark.frame = CGRect(
-            x: 7, y: background.bounds.height - 20,
-            width: background.bounds.width / 2, height: 14
+            x: Self.versionLeftInset,
+            y: background.bounds.height - Self.watermarkBaselineInset - font.ascender,
+            width: background.bounds.width / 2,
+            height: font.lineHeight
         )
     }
 
@@ -193,10 +224,17 @@ final class KeyView: UIView {
         case .space:
             watermark.isHidden = false
             watermark.text = "МО"
-            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
+            watermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
             versionWatermark.isHidden = false
             versionWatermark.text = Self.versionString
-            versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.28)
+            versionWatermark.textColor = (dark ? UIColor.white : .black).withAlphaComponent(0.30)
+        case .return where doneStyle:
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: "checkmark",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+            )
+            imageView.tintColor = .white
         case .return:
             imageView.isHidden = false
             imageView.image = UIImage(
@@ -226,7 +264,7 @@ final class KeyView: UIView {
             label.isHidden = false
             label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
             label.text = switch layer {
-            case .letters: "АБВ"
+            case .letters: lettersTitle
             case .numbers, .numpad: "123"
             case .symbols: "#+="
             }
@@ -236,18 +274,33 @@ final class KeyView: UIView {
                 systemName: "globe",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
+        case .emoji:
+            // A line icon, not a colour emoji, as on the system keyboard,
+            // where it is drawn 19 pt square.
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: "face.smiling",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+            )
         }
     }
 
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
-        let special = isSpecial || forceSpecialColor
+        if doneStyle, key.action == .return {
+            // The system's blue done key, sampled from the owner's
+            // screenshots: rgb(0,122,255), the same in dark and light.
+            let blue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+            return pressed ? blue.withAlphaComponent(0.7) : blue
+        }
         // The pad's controls float on the panel; pressing lights a keycap.
         if padStyle, isSpecial || stripStyle, !pressed { return .clear }
         if dark {
-            // Device-sampled: letters ≈0.20, specials ≈0.16 over the blur.
+            // Device-sampled against the system Mongolian keyboard in the
+            // same host (2026-11-03): letters and specials share one fill,
+            // gray 69 over the panel's 33 — our old 0.20 letters read 77.
             if pressed { return UIColor(white: 1, alpha: 0.32) }
-            return UIColor(white: 1, alpha: special ? 0.16 : 0.20)
+            return UIColor(white: 1, alpha: 0.16)
         }
         // iOS 26 light mode: every key is white; pressed turns gray
         // (sampled rgb 205,206,207). No more two-tone.

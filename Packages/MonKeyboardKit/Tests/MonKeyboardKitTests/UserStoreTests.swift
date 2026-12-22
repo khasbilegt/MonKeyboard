@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import MonKeyboardKit
 
@@ -39,6 +40,42 @@ import Testing
         #expect(store.excludedWords() == ["бөйна"])
         #expect(!store.isExcluded("оюутэлмэн"))
         #expect(!store.containsWord("бөйна"))
+    }
+
+    /// A word tapped in from the bar and then removed with a long press
+    /// leaves Миний үгс; teaching it again takes it off the removed list.
+    @Test func aWordIsNeverInBothLists() throws {
+        let store = try makeStore()
+        store.addWord("Хасбилэгт")
+        store.excludeWord("хасбилэгт")
+        #expect(store.words().isEmpty)
+        #expect(store.excludedWords() == ["хасбилэгт"])
+
+        store.addWord("хасбилэгт")
+        #expect(store.words() == ["хасбилэгт"])
+        #expect(store.excludedWords().isEmpty)
+    }
+
+    /// Stores written before the rule may hold a word in both lists: the
+    /// later action wins when the store opens.
+    @Test func openingResolvesWordsAlreadyInBothLists() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mkb-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("monkeyboard.db").path
+        var db: OpaquePointer?
+        #expect(sqlite3_open(url, &db) == SQLITE_OK)
+        sqlite3_exec(db, """
+        CREATE TABLE user_words (word TEXT PRIMARY KEY, created_at REAL NOT NULL);
+        CREATE TABLE excluded_words (word TEXT PRIMARY KEY, created_at REAL NOT NULL);
+        INSERT INTO user_words VALUES ('removedlater', 1), ('addedlater', 5), ('onlymine', 1);
+        INSERT INTO excluded_words VALUES ('removedlater', 2), ('addedlater', 4), ('onlyremoved', 1);
+        """, nil, nil, nil)
+        sqlite3_close(db)
+
+        let store = try #require(UserStore(directory: dir))
+        #expect(Set(store.words()) == ["addedlater", "onlymine"])
+        #expect(store.excludedWords() == ["removedlater", "onlyremoved"])
     }
 
     @Test func wordCRUD() throws {

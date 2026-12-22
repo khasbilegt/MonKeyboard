@@ -47,6 +47,37 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    /// The user chose a letter layer (Cyrillic ↔ Latin) on the suggestion
+    /// bar. No key — the bar is the one strip with room for a gesture: a
+    /// sideways drag. From the first movement the keys and the bar's words
+    /// fade out and the layout names fade in, the selection following the
+    /// finger; lifting commits. A quick flick is the same gesture ended
+    /// early — the fade just completes into the new layout. A stationary
+    /// hold is a different gesture (remove-word prompt) and never collides.
+    /// The host applies the mode (it owns settings and engine) and sets
+    /// `inputMode`, which rebuilds the keys; the fades are handled here.
+    public var onSelectInputMode: ((InputMode) -> Void)? {
+        didSet {
+            if modePan == nil {
+                let pan = UIPanGestureRecognizer(target: self, action: #selector(modePanChanged(_:)))
+                pan.delegate = self
+                suggestionBar.addGestureRecognizer(pan)
+                modePan = pan
+            }
+        }
+    }
+    private var modePan: UIPanGestureRecognizer?
+    private lazy var modePicker = InputModePickerView()
+    private var modePanStartX: CGFloat = 0
+    /// The picker is on screen (a drag is under way).
+    private var pickingMode = false
+    private var pickedMode: InputMode = .cyrillic
+    /// Sideways travel that moves the selection to the neighbouring layer.
+    private static let pickerSelectDistance: CGFloat = 24
+    /// A flick released before travelling that far still means "the other
+    /// one" when it was clearly going somewhere.
+    private static let flickVelocity: CGFloat = 250
+
     /// The user held a suggestion and confirmed removing that word from the
     /// dictionary. The prompt itself lives in the bar; this fires only on
     /// confirmation.
@@ -111,9 +142,53 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Include a globe key in the bottom row. False on Face ID devices,
     /// where the system draws globe/mic below the keyboard.
+    /// Which letter layer to draw. Changing it rebuilds the keys.
+    public var inputMode: InputMode = .cyrillic {
+        didSet {
+            guard inputMode != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+        }
+    }
+
     public var showsGlobeKey = true {
         didSet {
             guard showsGlobeKey != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Emoji search: no suggestion bar, rows from the very top at their
+    /// normal height (the search field and results sit above this view).
+    public var hidesSuggestionBar = false {
+        didSet {
+            guard hidesSuggestionBar != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Room above this view that top-row callouts may rise into. In emoji
+    /// search the keys sit under the panel's results row, which the
+    /// balloons may cover while pressed, as on iOS.
+    public var calloutHeadroom: CGFloat = 0 {
+        didSet { if calloutHeadroom != oldValue { setNeedsLayout() } }
+    }
+
+    /// Return drawn as the system's blue ✓ (emoji search: "done").
+    public var returnKeyIsDone = false {
+        didSet {
+            guard returnKeyIsDone != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Include the emoji key left of the space bar. Off in fields that don't
+    /// take emoji (see `FieldKind.acceptsEmoji`).
+    public var showsEmojiKey = false {
+        didSet {
+            guard showsEmojiKey != oldValue, let layer = currentLayer else { return }
             rebuildKeys(for: layer)
             renderKeys()
         }
@@ -152,6 +227,92 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return generator
     }()
 
+    // MARK: - Input mode gestures
+
+    @objc private func modePanChanged(_ recognizer: UIPanGestureRecognizer) {
+        let x = recognizer.location(in: self).x
+        switch recognizer.state {
+        case .began:
+            modePanStartX = x
+            pickedMode = inputMode
+            openModePicker()
+        case .changed:
+            guard pickingMode else { return }
+            select(forTravel: x - modePanStartX)
+        case .ended:
+            guard pickingMode else { return }
+            let dx = x - modePanStartX
+            let vx = recognizer.velocity(in: self).x
+            // A flick that ended short of the selection distance still picks
+            // the layer it was heading for.
+            if pickedMode == inputMode, abs(vx) >= Self.flickVelocity {
+                select(forTravel: vx > 0 ? Self.pickerSelectDistance : -Self.pickerSelectDistance)
+            } else {
+                select(forTravel: dx)
+            }
+            closeModePicker(applying: pickedMode)
+        case .cancelled, .failed:
+            guard pickingMode else { return }
+            closeModePicker(applying: nil)
+        default:
+            break
+        }
+    }
+
+    /// Slide right for the layer to the right, left for the left; the names
+    /// sit in `InputMode.allCases` order.
+    private func select(forTravel dx: CGFloat) {
+        let modes = InputMode.allCases
+        let current = modes.firstIndex(of: inputMode) ?? 0
+        let step = dx >= Self.pickerSelectDistance ? 1 : dx <= -Self.pickerSelectDistance ? -1 : 0
+        let candidate = modes[min(max(current + step, 0), modes.count - 1)]
+        if candidate != pickedMode {
+            pickedMode = candidate
+            if playsHaptics { haptics.impactOccurred(intensity: 0.7) }
+            haptics.prepare()
+        }
+        modePicker.select(pickedMode, animated: true)
+    }
+
+    private func openModePicker() {
+        pickingMode = true
+        if modePicker.superview == nil {
+            addSubview(modePicker)
+        }
+        modePicker.frame = bounds
+        modePicker.appearance = appearance
+        modePicker.alpha = 0
+        modePicker.select(inputMode, animated: false)
+        bringSubviewToFront(modePicker)
+        UIView.animate(withDuration: 0.3) {
+            self.setKeysAlpha(0)
+            self.suggestionBar.alpha = 0
+            self.modePicker.alpha = 1
+        }
+    }
+
+    private func closeModePicker(applying mode: InputMode?) {
+        pickingMode = false
+        if let mode, mode != inputMode {
+            if playsHaptics { haptics.impactOccurred(intensity: 1.0) }
+            haptics.prepare()
+            onSelectInputMode?(mode)
+            setKeysAlpha(0) // the rebuilt keys start invisible and fade in
+        }
+        UIView.animate(withDuration: 0.25, animations: {
+            self.modePicker.alpha = 0
+            self.setKeysAlpha(1)
+            self.suggestionBar.alpha = 1
+        }, completion: { _ in
+            if !self.pickingMode { self.modePicker.removeFromSuperview() }
+        })
+    }
+
+    private func setKeysAlpha(_ alpha: CGFloat) {
+        for view in keyViews.flatMap({ $0 }) { view.alpha = alpha }
+        for line in stripSeparators { line.alpha = alpha }
+    }
+
     // MARK: - State updates
 
     /// Rebuild the key grid for the given state; cheap no-op if layer
@@ -181,17 +342,12 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
             return
         }
-        // Whatever the gesture ended on lands shortly after it; let that
-        // change fade too rather than snap.
-        showOnBar(suggestions, fade: CACurrentMediaTime() < fadeSuggestionsUntil)
+        suggestionBar.show(suggestions, animated: true)
     }
 
     private var suggestionPacing: SuggestionPacing?
     private var deferredSuggestions: [Suggestion]?
     private var suggestionSettleTimer: Timer?
-    private var fadeSuggestionsUntil: CFTimeInterval = 0
-    /// Quick enough to read as a change, not a dissolve (0.2 s was dreamy).
-    private static let suggestionFade: TimeInterval = 0.1
 
     private func beginSuggestionPacing(_ pacing: SuggestionPacing) {
         suggestionPacing = pacing
@@ -210,30 +366,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             suggestionSettleTimer = nil
             deferredSuggestions = nil
         }
-        fadeSuggestionsUntil = CACurrentMediaTime() + 0.3
     }
 
     private func flushDeferredSuggestions() {
         suggestionSettleTimer?.invalidate()
         suggestionSettleTimer = nil
-        suggestionPacing?.reset()
-        guard let list = deferredSuggestions else { return }
-        deferredSuggestions = nil
-        showOnBar(list, fade: true)
-    }
-
-    private func showOnBar(_ list: [Suggestion], fade: Bool) {
-        // An unchanged list is a no-op; fading it would only blink the bar.
-        guard fade, list != suggestionBar.suggestions else {
-            suggestionBar.show(list)
+        guard let list = deferredSuggestions else {
+            suggestionPacing?.reset()
             return
         }
-        UIView.transition(
-            with: suggestionBar, duration: Self.suggestionFade,
-            options: [.transitionCrossDissolve, .allowUserInteraction]
-        ) {
-            self.suggestionBar.show(list)
-        }
+        suggestionPacing?.reset(shownAt: CACurrentMediaTime())
+        deferredSuggestions = nil
+        suggestionBar.show(list, animated: true)
     }
 
     private func rebuildKeys(for layer: Layer) {
@@ -246,10 +390,17 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // The pad is for numbers only: word suggestions have nothing to offer
         // there, so the bar goes. The field's few useful characters take its
         // place, or with none, the pad's keys take its height.
-        suggestionBar.isHidden = layer == .numpad
-        let layout = MongolianLayout.layout(
-            for: layer, withGlobe: showsGlobeKey, numpadSymbols: numpadSymbols
-        )
+        suggestionBar.isHidden = layer == .numpad || hidesSuggestionBar
+        let layout = switch inputMode {
+        case .cyrillic:
+            MongolianLayout.layout(
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+            )
+        case .latin:
+            LatinLayout.layout(
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+            )
+        }
         hasSymbolStrip = layout.hasSymbolStrip
         stripSeparators.forEach { $0.removeFromSuperview() }
         stripSeparators = hasSymbolStrip
@@ -264,12 +415,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
                 let view = KeyView(key: key)
+                view.lettersTitle = inputMode == .latin ? "ABC" : "АБВ"
                 view.showsPopup = popups
-                // The pad paints its digits like letters, the way the system
-                // pad does; the other non-letter layers go all special gray.
-                view.forceSpecialColor = layer != .letters && layer != .numpad
                 view.padStyle = layer == .numpad
                 view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
+                view.doneStyle = returnKeyIsDone
                 addSubview(view)
                 return view
             }
@@ -302,9 +452,19 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let grid = hasSymbolStrip ? Array(keyViews.dropFirst()) : keyViews
         // The bottom row (space bar etc.) always fills the width; only the
         // letter/symbol rows define the shared key unit.
-        let maxUnits = grid.dropLast()
-            .map { row in row.reduce(CGFloat(0)) { $0 + $1.key.width } }
-            .max() ?? 1
+        let units: ([KeyView]) -> CGFloat = { $0.reduce(CGFloat(0)) { $0 + $1.key.width } }
+        // Ties go to the row with more keys: its gaps bound the key width.
+        let widest = grid.dropLast().max {
+            (units($0), $0.count) < (units($1), $1.count)
+        }
+        let maxUnits = widest.map(units) ?? 1
+        // A letter row keeps the widest row's key width, as on the system
+        // keyboard: shift and delete sit at the margins and the letters stay
+        // centred between them, the slack going to the two gaps beside the
+        // letters (the system's wider gap around shift).
+        let letterUnit = widest.map {
+            (contentWidth - CGFloat($0.count - 1) * m.keyGap) / maxUnits
+        } ?? 1
 
         // The pad's symbol strip stands in for the bar: same band, its
         // characters spread evenly across it, touch tiles meeting the first
@@ -341,9 +501,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // keyboard keeps its size and the pad gets the tall keys of the
         // system pad.
         let barless = suggestionBar.isHidden && !hasSymbolStrip
-        var y = barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
-        let rowHeight = barless
-            ? (bounds.height - y - Self.barlessBottomInset
+        var y = hidesSuggestionBar ? 0 : barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
+        let rowHeight = barless && !hidesSuggestionBar
+            ? (bounds.height - y - m.bottomInset
                 - CGFloat(grid.count - 1) * m.rowGap) / CGFloat(grid.count)
             : m.rowHeight
         // Where the first row's touch tiles begin: inside the bar's lower
@@ -352,12 +512,21 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             ? m.suggestionBarHeight - 8
             : (hasSymbolStrip ? m.suggestionBarHeight + 1 : 0)
         for (rowIndex, row) in grid.enumerated() {
-            let units = row.reduce(CGFloat(0)) { $0 + $1.key.width }
+            let rowUnits = units(row)
             let gaps = CGFloat(row.count - 1) * m.keyGap
             let isBottomRow = rowIndex == grid.count - 1
-            let unitWidth = (contentWidth - gaps) / (isBottomRow ? units : maxUnits)
-            let rowWidth = units * unitWidth + gaps
-            var x = m.horizontalInset + (contentWidth - rowWidth) / 2
+            let isLetterRow = !isBottomRow && row.count > 2
+                && row.dropFirst().dropLast().allSatisfy { $0.key.width == 1 }
+            let flanked = isLetterRow
+                && !Self.typesText(row.first) && !Self.typesText(row.last)
+            let unitWidth = isLetterRow
+                ? letterUnit
+                : (contentWidth - gaps) / (isBottomRow ? rowUnits : maxUnits)
+            let rowWidth = rowUnits * unitWidth + gaps
+            // Flanked letter rows put their slack beside the flanking keys;
+            // every other row is centred.
+            let flankSlack = flanked ? max(contentWidth - rowWidth, 0) / 2 : 0
+            var x = m.horizontalInset + (flanked ? 0 : (contentWidth - rowWidth) / 2)
 
             // Touch tiles are contiguous: each key's frame absorbs half of
             // every surrounding gap (edge keys absorb the margins) and the
@@ -367,9 +536,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
             let extendBottom = isBottomRow ? bounds.height - y - rowHeight : m.rowGap / 2
             for (keyIndex, view) in row.enumerated() {
+                if keyIndex == row.count - 1 { x += flankSlack }
                 let w = view.key.width * unitWidth
-                let tileLeft = keyIndex == 0 ? 0 : x - m.keyGap / 2
-                let tileRight = keyIndex == row.count - 1 ? bounds.width : x + w + m.keyGap / 2
+                // The slack beside a flanking key belongs to that key's tile.
+                let gapBefore = keyIndex == row.count - 1 ? m.keyGap + flankSlack : m.keyGap
+                let gapAfter = keyIndex == 0 ? m.keyGap + flankSlack : m.keyGap
+                let tileLeft = keyIndex == 0 ? 0 : x - gapBefore / 2
+                let tileRight = keyIndex == row.count - 1 ? bounds.width : x + w + gapAfter / 2
                 view.frame = CGRect(
                     x: tileLeft,
                     y: y - extendTop,
@@ -384,19 +557,21 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 )
                 // Custom keyboards cannot draw above their window: top-row
                 // callouts compress to the available rise.
-                view.calloutMaxRise = y - 2
-                x += w + m.keyGap
+                view.calloutMaxRise = y - 2 + calloutHeadroom
+                x += w + m.keyGap + (keyIndex == 0 ? flankSlack : 0)
             }
             y += rowHeight + m.rowGap
         }
     }
 
-    /// Margins of a layer drawn without the suggestion bar. The bottom one
-    /// matches the lettered layers' (the keyboard height formula leaves 6 pt
-    /// under the last row); the top is a touch more, clear of the rounded
-    /// container.
+    private static func typesText(_ view: KeyView?) -> Bool {
+        if case .input = view?.key.action { return true }
+        return false
+    }
+
+    /// Top margin of a layer drawn without the suggestion bar, clear of the
+    /// rounded container. Its bottom margin is the lettered layers'.
     private static let barlessTopInset: CGFloat = 8
-    private static let barlessBottomInset: CGFloat = 6
 
     // MARK: - Touch orchestration
 
@@ -423,6 +598,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         /// switcher key. Set means the layer is only being held: a character
         /// picked off it springs back, a lift in place latches.
         var momentaryReturn: Layer?
+        /// The press raised a new layer under the finger. Lifting without
+        /// travelling only latches it: whatever key of the new layer happens
+        /// to sit under the finger (the emoji key under the pad's wide АБВ)
+        /// must not fire.
+        var raisedLayer = false
 
         init(view: KeyView) {
             self.view = view
@@ -437,81 +617,97 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// `endAllTouches`.
     private var momentaryTouch: UITouch?
 
-    // MARK: Space-bar cursor mode (joystick: offset sets speed)
+    // MARK: Space-bar cursor mode (Gboard-style: strictly 1D)
 
-    /// Live while the space bar is held in cursor mode; see `CursorJoystick`.
-    private var cursorStick: CursorJoystick?
-    /// Where the indicator's dot sits: the hold's x, centred on the space
-    /// bar's height. (Halfway up the keys, build 124, drew too much
-    /// attention.)
-    private var cursorAnchorPoint = CGPoint.zero
-    private var cursorLink: CADisplayLink?
-    private var cursorLastTick: CFTimeInterval = 0
-    private var cursorLastHaptic: CFTimeInterval = 0
-    private let cursorIndicator = CursorJoystickIndicator()
-    /// Step ticks while the caret moves, throttled so a fast run is felt as
-    /// pace rather than a buzz. Separate from the key-press generator so the
-    /// two don't share a prepare cycle.
-    private let cursorTicks = UISelectionFeedbackGenerator()
-    private static let cursorTickInterval: CFTimeInterval = 1.0 / 12
+    /// Finger travel → characters: 1:1 when slow, amplified when quick.
+    private var cursorAcceleration = CursorAcceleration()
+    /// Within this fraction of the keyboard's width from either edge the
+    /// drag becomes a seeker: the cursor keeps stepping in that direction
+    /// until the finger pulls back — how long text is crossed without
+    /// re-dragging. A fraction (not a fixed point count) so the zone scales
+    /// with keyboard width — iPad and landscape included.
+    private static let cursorSeekFraction: CGFloat = 0.20
+    /// Seek speed ramps continuously the longer the finger is held past the
+    /// threshold, rather than jumping between fixed tiers: starts at
+    /// `cursorSeekBaseSpeed` chars/tick and gains `cursorSeekAcceleration`
+    /// chars/tick for every second held, up to `cursorSeekMaxSpeed`.
+    private static let cursorSeekBaseSpeed: CGFloat = 3
+    private static let cursorSeekAcceleration: CGFloat = 3
+    private static let cursorSeekMaxSpeed: CGFloat = 18
+    /// Last seen point and its time, plus the fractional step remainder
+    /// (movement between emitted steps must accumulate or slow drags lose
+    /// sub-step motion).
+    private var cursorLast = CGPoint.zero
+    private var cursorLastTime: TimeInterval = 0
+    private var cursorCharRemainder: CGFloat = 0
+    private var cursorSeekTimer: Timer?
+    private var cursorSeekDirection = 0
+    private var cursorActive = false
 
-    private func beginCursorMode(at point: CGPoint) {
-        cursorStick = CursorJoystick(anchor: point.x, width: bounds.width)
+    /// ±1 inside an edge seek zone, nil in the middle of the keyboard.
+    private func cursorSeekDirection(at point: CGPoint) -> Int? {
+        let zone = bounds.width * Self.cursorSeekFraction
+        if point.x <= zone { return -1 }
+        if point.x >= bounds.width - zone { return 1 }
+        return nil
+    }
+
+    private func startCursorSeek(_ direction: Int) {
+        guard cursorSeekDirection != direction else { return }
+        stopCursorSeek()
+        cursorSeekDirection = direction
+        onCursorMove?(direction) // first step lands with the finger
+        let engagedAt = CACurrentMediaTime()
+        cursorSeekTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let held = CACurrentMediaTime() - engagedAt
+            let speed = min(
+                Self.cursorSeekBaseSpeed + Self.cursorSeekAcceleration * CGFloat(held),
+                Self.cursorSeekMaxSpeed
+            )
+            self.onCursorMove?(direction * Int(speed.rounded()))
+        }
+    }
+
+    private func stopCursorSeek() {
+        cursorSeekTimer?.invalidate()
+        cursorSeekTimer = nil
+        cursorSeekDirection = 0
+    }
+
+    private func beginCursorMode(at point: CGPoint, time: TimeInterval) {
+        cursorActive = true
+        cursorLast = point
+        cursorLastTime = time
+        cursorCharRemainder = 0
+        cursorAcceleration.reset()
         beginSuggestionPacing(.cursor)
-        let spaceBar = keyViews.joined().first { $0.key.action == .space }
-        cursorAnchorPoint = CGPoint(x: point.x, y: spaceBar?.frame.midY ?? point.y)
-        cursorIndicator.frame = bounds
-        addSubview(cursorIndicator)
-        cursorIndicator.show(anchor: cursorAnchorPoint, fingerX: point.x, level: 0)
-        cursorTicks.prepare()
-        cursorLastTick = CACurrentMediaTime()
-        let link = CADisplayLink(target: self, selector: #selector(cursorTick))
-        link.add(to: .main, forMode: .common)
-        cursorLink = link
     }
 
-    private func moveCursorFinger(to point: CGPoint) {
-        guard var stick = cursorStick else { return }
-        let change = stick.moveFinger(to: point.x)
-        cursorStick = stick
-        cursorIndicator.show(anchor: cursorAnchorPoint, fingerX: point.x, level: stick.level(at: point.x))
-        if change.steps != 0 {
-            onCursorMove?(change.steps)
-            cursorHaptic(force: true)
+    private func moveCursorFinger(to point: CGPoint, time: TimeInterval) {
+        let delta = point.x - cursorLast.x
+        let interval = time - cursorLastTime
+        cursorLast = point
+        cursorLastTime = time
+        if let direction = cursorSeekDirection(at: point) {
+            startCursorSeek(direction)
+        } else {
+            stopCursorSeek()
+            cursorCharRemainder += cursorAcceleration.characters(
+                forTravel: delta, over: interval
+            )
+            let chars = Int(cursorCharRemainder.rounded(.towardZero))
+            if chars != 0 {
+                cursorCharRemainder -= CGFloat(chars)
+                onCursorMove?(chars)
+            }
         }
-        if change.stopped, playsHaptics {
-            // Back at the centre: a firmer click than the step ticks.
-            haptics.impactOccurred(intensity: 0.6)
-            haptics.prepare()
-        }
-    }
-
-    @objc private func cursorTick() {
-        let now = CACurrentMediaTime()
-        defer { cursorLastTick = now }
-        guard var stick = cursorStick else { return }
-        let steps = stick.advance(by: CGFloat(now - cursorLastTick))
-        cursorStick = stick
-        guard steps != 0 else { return }
-        onCursorMove?(steps)
-        cursorHaptic(force: false)
-    }
-
-    /// One step haptic, at most every `cursorTickInterval` unless forced.
-    private func cursorHaptic(force: Bool) {
-        guard playsHaptics else { return }
-        let now = CACurrentMediaTime()
-        guard force || now - cursorLastHaptic >= Self.cursorTickInterval else { return }
-        cursorLastHaptic = now
-        cursorTicks.selectionChanged()
-        cursorTicks.prepare()
     }
 
     private func endCursorMode() {
-        cursorLink?.invalidate()
-        cursorLink = nil
-        cursorStick = nil
-        cursorIndicator.removeFromSuperview()
+        stopCursorSeek()
+        guard cursorActive else { return }
+        cursorActive = false
         endSuggestionPacing(flush: true)
     }
 
@@ -661,7 +857,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     guard let self, let state else { return }
                     state.inCursorMode = true
                     state.view?.setPressed(false)
-                    self.beginCursorMode(at: touch.location(in: self))
+                    self.beginCursorMode(at: touch.location(in: self), time: touch.timestamp)
                     if self.playsHaptics { self.haptics.impactOccurred() }
                     self.setCursorMode(true)
                 }
@@ -690,6 +886,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 // without travelling latches the layer, which is all a tap ever
                 // did, so the old behavior is the no-travel case of this one.
                 state.firedOnDown = true
+                state.raisedLayer = true
                 state.momentaryReturn = currentLayer
                 momentaryTouch = touch
                 onKey?(view.key) // rebuilds the grid under the finger
@@ -716,6 +913,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                         state.timer = nil
                         state.momentaryReturn = nil
                         state.firedOnDown = true
+                        state.raisedLayer = true
                         state.view?.setPressed(false)
                         if self.playsHaptics { self.haptics.impactOccurred() }
                         self.momentaryTouch = touch
@@ -738,7 +936,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let point = touch.location(in: self)
 
             if state.inCursorMode {
-                moveCursorFinger(to: point)
+                moveCursorFinger(to: point, time: touch.timestamp)
                 continue
             }
             // Long-press alternate locks onto its key.
@@ -821,6 +1019,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 continue
             }
             guard let view = state.view, !state.inCursorMode else { continue }
+            if state.raisedLayer, !state.glided { continue } // a latch, see raisedLayer
 
             switch view.key.action {
             case .backspace:
@@ -907,7 +1106,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 onKey?(state.alternateEngaged
                     ? Key(.input(view.key.alternates.first ?? ""))
                     : view.key)
-            case .space, .return, .switchLayer:
+            case .space, .return, .switchLayer, .emoji:
                 onKey?(view.key)
             default:
                 break
@@ -1009,13 +1208,11 @@ final class SuggestionBarView: UIView {
         return view
     }
 
-    private let labels: [UILabel] = (0..<3).map { _ in
-        let label = UILabel()
+    /// Each slot's word changes letter by letter (see `MorphingLabel`).
+    private let labels: [MorphingLabel] = (0..<3).map { _ in
+        let label = MorphingLabel()
         label.font = .systemFont(ofSize: 18)
-        label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
-        label.isUserInteractionEnabled = false
         return label
     }
 
@@ -1061,6 +1258,10 @@ final class SuggestionBarView: UIView {
         restyle()
     }
 
+    /// Drop the remove-word prompt (the held finger went on to do something
+    /// else, e.g. slide into the layout picker).
+    func dismissPrompt() { cancelPrompt() }
+
     private func cancelPrompt() {
         promptTimeout?.invalidate()
         promptTimeout = nil
@@ -1082,14 +1283,29 @@ final class SuggestionBarView: UIView {
     // it fires harmlessly at most once after the bar goes away. (A nonisolated
     // deinit cannot touch the non-Sendable Timer under Swift 6 anyway.)
 
-    func show(_ suggestions: [Suggestion]) {
+    /// `animated` morphs each slot's word into its new one and fades the
+    /// capsule; the system bar animates every change this way.
+    func show(_ suggestions: [Suggestion], animated: Bool = false) {
         self.suggestions = suggestions
         // Typing on dismisses a pending prompt — the candidate it referred to
         // is already gone.
         promptTimeout?.invalidate()
         promptTimeout = nil
         pendingExclusion = nil
-        restyle()
+        restyle(animated: animated)
+    }
+
+    private func setPill(_ index: Int, visible: Bool, animated: Bool) {
+        let alpha: CGFloat = visible ? 1 : 0
+        guard pills[index].alpha != alpha else { return }
+        if animated {
+            UIView.animate(withDuration: MorphingLabel.fadeInDuration, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.pills[index].alpha = alpha
+            }
+        } else {
+            pills[index].alpha = alpha
+        }
     }
 
     /// `[“word”] [Хасах] [Болих]` in place of the candidates.
@@ -1097,11 +1313,11 @@ final class SuggestionBarView: UIView {
         let titles = ["\u{201C}\(pending.text)\u{201D}", "Хасах", "Болих"]
         let pillColor = dark ? UIColor(white: 1, alpha: 0.24) : UIColor.white
         for index in 0..<3 {
-            labels[index].text = titles[index]
+            labels[index].setText(titles[index], animated: false)
             labels[index].textColor = index == 1
                 ? .systemRed
                 : (dark ? .white : .black)
-            pills[index].isHidden = index == 0
+            setPill(index, visible: index != 0, animated: false)
             pills[index].backgroundColor = pillColor
             buttons[index].isEnabled = true
             buttons[index].accessibilityLabel = titles[index]
@@ -1109,7 +1325,7 @@ final class SuggestionBarView: UIView {
         separators.forEach { $0.isHidden = true }
     }
 
-    private func restyle() {
+    private func restyle(animated: Bool = false) {
         let dark = appearance == .dark
         let textColor: UIColor = dark ? .white : .black
         if let pending = pendingExclusion {
@@ -1122,7 +1338,7 @@ final class SuggestionBarView: UIView {
             if suggestion?.isQuoted == true {
                 title = "\u{201C}\(title)\u{201D}"
             }
-            labels[index].text = title
+            labels[index].setText(title, animated: animated)
             labels[index].textColor = textColor
             // The would-be-applied candidate sits on a capsule, like iOS —
             // and any candidate lights up with the pill while pressed.
@@ -1131,9 +1347,9 @@ final class SuggestionBarView: UIView {
                 pills[index].backgroundColor = dark
                     ? UIColor(white: 1, alpha: 0.32)
                     : UIColor(white: 1, alpha: 0.85)
-                pills[index].isHidden = false
+                setPill(index, visible: true, animated: false)
             } else {
-                pills[index].isHidden = suggestion?.isAutocorrect != true
+                setPill(index, visible: suggestion?.isAutocorrect == true, animated: animated)
                 pills[index].backgroundColor = pillColor
             }
             // A blank slot is a spacer, not a target: gesture previews put the
@@ -1200,6 +1416,103 @@ final class SuggestionBarView: UIView {
                 height: pillHeight - 10
             )
         }
+    }
+}
+
+
+/// Full-keyboard overlay while a held finger slides between letter layers:
+/// the layout names side by side, the one under selection on a pill.
+final class InputModePickerView: UIView {
+
+    var appearance: UIKeyboardAppearance = .light {
+        didSet { restyle() }
+    }
+
+    /// The layout names, small, under the codes.
+    private let labels: [UILabel] = InputMode.allCases.map { mode in
+        let label = UILabel()
+        label.text = mode.displayName
+        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.textAlignment = .center
+        return label
+    }
+    /// MN / EN — the mark people recognise without reading.
+    private let codes: [UILabel] = InputMode.allCases.map { mode in
+        let label = UILabel()
+        label.attributedText = NSAttributedString(string: mode.shortCode, attributes: [
+            .font: UIFont.systemFont(ofSize: 44, weight: .bold),
+            .kern: 2,
+        ])
+        label.textAlignment = .center
+        return label
+    }
+    private let pill = UIView()
+    private var selected: InputMode = .cyrillic
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false // the bar's gesture keeps driving
+        pill.layer.cornerCurve = .continuous
+        addSubview(pill)
+        labels.forEach(addSubview)
+        codes.forEach(addSubview)
+        restyle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func select(_ mode: InputMode, animated: Bool) {
+        selected = mode
+        guard animated else { layoutPill(); restyle(); return }
+        UIView.animate(withDuration: 0.15) {
+            self.layoutPill()
+            self.restyle()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let count = CGFloat(labels.count)
+        let slotWidth = bounds.width / count
+        let centerY = bounds.midY
+        for (index, label) in labels.enumerated() {
+            codes[index].frame = CGRect(x: slotWidth * CGFloat(index), y: centerY - 40, width: slotWidth, height: 52)
+            label.frame = CGRect(x: slotWidth * CGFloat(index), y: centerY + 12, width: slotWidth, height: 20)
+        }
+        layoutPill()
+    }
+
+    private func layoutPill() {
+        guard let index = InputMode.allCases.firstIndex(of: selected) else { return }
+        let label = labels[index]
+        let width = max(codes[index].intrinsicContentSize.width, label.intrinsicContentSize.width) + 64
+        // Wraps the code and the name together.
+        pill.frame = CGRect(x: label.frame.midX - width / 2, y: codes[index].frame.minY - 8,
+                            width: width, height: label.frame.maxY - codes[index].frame.minY + 18)
+        pill.layer.cornerRadius = 26
+    }
+
+    private func restyle() {
+        let dark = appearance == .dark
+        pill.backgroundColor = dark ? UIColor(white: 1, alpha: 0.24) : .white
+        for (index, label) in labels.enumerated() {
+            let isSelected = InputMode.allCases[index] == selected
+            codes[index].textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 1 : 0.4)
+            label.textColor = (dark ? UIColor.white : .black).withAlphaComponent(isSelected ? 0.75 : 0.35)
+        }
+    }
+}
+
+
+extension KeyboardView: UIGestureRecognizerDelegate {
+    /// The layer picker's drag must be sideways; anything steeper is not it.
+    public override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard recognizer === modePan, let pan = recognizer as? UIPanGestureRecognizer else {
+            return super.gestureRecognizerShouldBegin(recognizer)
+        }
+        let v = pan.velocity(in: self)
+        return abs(v.x) > abs(v.y) * 1.5
     }
 }
 #endif

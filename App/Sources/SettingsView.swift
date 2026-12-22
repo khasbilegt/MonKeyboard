@@ -18,10 +18,60 @@ struct SettingsView: View {
     private var swipeTyping = true
     @AppStorage(InputSettings.Keys.swipeRecordCorrections, store: AppGroup.sharedDefaults)
     private var swipeRecordCorrections = false
+    @AppStorage(InputSettings.Keys.inputMode, store: AppGroup.sharedDefaults)
+    private var inputMode = InputMode.cyrillic.rawValue
+    @AppStorage(InputSettings.Keys.latinLiveCyrillic, store: AppGroup.sharedDefaults)
+    private var latinLiveCyrillic = false
+    @AppStorage(InputSettings.Keys.latinMarkedText, store: AppGroup.sharedDefaults)
+    private var latinMarkedText = true
+    @AppStorage(InputSettings.Keys.learnFromTyping, store: AppGroup.sharedDefaults)
+    private var learnFromTyping = true
+    @State private var learnedWordCount = 0
+    @State private var confirmingForget = false
     @State private var showingIntroduction = false
+    @State private var confirmingClearEmoji = false
+    @State private var emojiCleared = false
+
+    private var isLatin: Bool { inputMode == InputMode.latin.rawValue }
 
     var body: some View {
         List {
+            Section {
+                Picker("Оролтын хувилбар", selection: $inputMode) {
+                    Text("Кирилл").tag(InputMode.cyrillic.rawValue)
+                    Text("Латин").tag(InputMode.latin.rawValue)
+                }
+                .pickerStyle(.segmented)
+                if isLatin {
+                    NavigationLink {
+                        LatinMappingView()
+                    } label: {
+                        Label("Латин үсгийн харгалзаа", systemImage: "character.book.closed")
+                    }
+                    Toggle(isOn: $latinLiveCyrillic) {
+                        Label("Шууд кирилл харуулах", systemImage: "character.cursor.ibeam")
+                    }
+                    Toggle(isOn: $latinMarkedText) {
+                        Label("Бичиж буй үгийг тэмдэглэх", systemImage: "underline")
+                    }
+                }
+            } header: {
+                Text("Оролтын хувилбар")
+            } footer: {
+                if isLatin {
+                    Text("Латин үсгээр бичсэн үг зай дарахад кирилл болж хувирна; "
+                         + "англи үг латинаараа үлдэнэ. Шууд кирилл: бичиж байх үед "
+                         + "латин үсгийн оронд таамагласан кирилл үгийг харуулна. "
+                         + "Тэмдэглэх: бичиж буй үг доогуур зураастай түр үг байдлаар "
+                         + "харагдана — зарим апп үүнийг дэмждэггүй бол унтраана.")
+                } else {
+                    Text("Кирилл үсгийн гар. Латин: кирилл гар мэддэггүй хүмүүст "
+                         + "зориулж латин үсгээр бичихэд кирилл болгон хувиргана. "
+                         + "Санал болгосон үгийн цэсийг хоёр тийш нь гүйлгэн хувилбарыг "
+                         + "сольж болно.")
+                }
+            }
+
             Section("Бичвэр") {
                 Toggle(isOn: $autocorrect) {
                     Label("Автозасвар", systemImage: "wand.and.sparkles")
@@ -32,6 +82,41 @@ struct SettingsView: View {
                 Toggle(isOn: $doubleSpacePeriod) {
                     Label("Давхар зай → цэг", systemImage: "space")
                 }
+            }
+
+            Section {
+                Toggle(isOn: $learnFromTyping) {
+                    Label("Бичсэнээс суралцах", systemImage: "brain")
+                }
+                if learnedWordCount > 0 {
+                    LabeledContent("Сурсан үг", value: "\(learnedWordCount)")
+                    Button(role: .destructive) {
+                        confirmingForget = true
+                    } label: {
+                        Label("Сурсан зүйлсийг арилгах", systemImage: "trash")
+                    }
+                }
+            } header: {
+                Text("Суралцах")
+            } footer: {
+                Text("Таны байнга бичдэг үгийг түрүүлж санал болгож, нэг үгийн "
+                     + "араас ихэвчлэн бичдэг үг тань дараагийн үгээр гарч ирнэ. "
+                     + "Толь бичигт байхгүй үгийг гурван удаа засуулалгүй бичвэл "
+                     + "засахаа болино. Бүгд зөвхөн энэ утсан дээр хадгалагдана.")
+            }
+            .confirmationDialog(
+                "Бичсэнээс сурсан бүх зүйл устана.",
+                isPresented: $confirmingForget,
+                titleVisibility: .visible
+            ) {
+                Button("Арилгах", role: .destructive) {
+                    UserStore.shared()?.clearLearned()
+                    learnedWordCount = 0
+                }
+                Button("Болих", role: .cancel) {}
+            }
+            .onAppear {
+                learnedWordCount = UserStore.shared()?.learnedWordCount() ?? 0
             }
 
             Section {
@@ -79,6 +164,37 @@ struct SettingsView: View {
                 Text("Дуу ба чичиргээ")
             } footer: {
                 Text("Чичиргээ ажиллахад Full Access шаардлагатай.")
+            }
+
+            Section {
+                NavigationLink {
+                    EmojiKeywordsView()
+                } label: {
+                    Label("Эможи түлхүүр үг", systemImage: "text.magnifyingglass")
+                }
+                Button(role: .destructive) {
+                    confirmingClearEmoji = true
+                } label: {
+                    Label(emojiCleared ? "Цэвэрлэсэн" : "Сүүлд ашигласан эможи цэвэрлэх",
+                          systemImage: emojiCleared ? "checkmark" : "clock.arrow.circlepath")
+                }
+                .disabled(emojiCleared)
+                .confirmationDialog(
+                    "Сүүлд ашигласан эможиг цэвэрлэх үү?",
+                    isPresented: $confirmingClearEmoji,
+                    titleVisibility: .visible
+                ) {
+                    Button("Цэвэрлэх", role: .destructive) {
+                        EmojiRecents.clear(in: AppGroup.sharedDefaults)
+                        emojiCleared = true
+                    }
+                }
+            } header: {
+                Text("Эможи")
+            } footer: {
+                Text("Түлхүүр үг: эможи хайлтад өөрийн үгээ нэмнэ (жишээ нь 🙏 — баярлалаа). "
+                     + "Full Access-гүй үед гар өөрийн сүүлийн жагсаалтыг хадгалдаг тул энд "
+                     + "цэвэрлэгдэхгүй, нэмсэн түлхүүр үгээ ч уншиж чадахгүй.")
             }
 
             Section {

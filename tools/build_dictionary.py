@@ -26,6 +26,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from encode_lexicon import write_mkd1
+
 MONGOLIAN = re.compile(r"^[а-яёөү]+(?:-[а-яёөү]+)?$")
 TOKEN = re.compile(r"[а-яёөүА-ЯЁӨҮ]+(?:-[а-яёөүА-ЯЁӨҮ]+)?")
 
@@ -347,31 +349,17 @@ def main(paths):
     # tail forms swipe badly anyway. Coverage for the tail comes from offering
     # inflected siblings of the matched stem, not from swiping them directly.
     ranked = sorted(top.items(), key=lambda kv: -kv[1])[:SWIPE_WORDS]
-    swipe_path = (out_dir.parent / "Packages/MonKeyboardKit/Sources"
-                  "/MonKeyboardKit/Resources/swipe-words.tsv")
+    # Large data ships once, from the app bundle (see SharedData.swift).
+    swipe_path = out_dir.parent / "Packages/MonKeyboardKit/SharedData/swipe-words.tsv"
     with open(swipe_path, "w", encoding="utf-8") as f:
         for w, c in ranked:
             f.write(f"{w}\t{c}\n")
     print(f"wrote swipe-words.tsv: {len(ranked):,} words "
           f"({swipe_path.stat().st_size / 1e6:.1f} MB)")
 
-    # Encode MKD1 (sort by UTF-8 bytes to match Swift's binary search).
-    entries = sorted(top.items(), key=lambda kv: kv[0].encode("utf-8"))
-    blob = b""
-    offsets = [0]
-    freqs = []
-    for w, c in entries:
-        blob += w.encode("utf-8")
-        offsets.append(len(blob))
-        freqs.append(min(c, 0xFFFFFFFF))
-
-    dict_path = out_dir.parent / "Packages/MonKeyboardKit/Sources/MonKeyboardKit/Resources/main.dict"
-    with open(dict_path, "wb") as f:
-        f.write(b"MKD1")
-        f.write(struct.pack("<III", len(entries), len(blob), 0))
-        f.write(struct.pack(f"<{len(offsets)}I", *offsets))
-        f.write(struct.pack(f"<{len(freqs)}I", *freqs))
-        f.write(blob)
+    # Encode MKD1 with its precomputed correction-bucket index.
+    dict_path = out_dir.parent / "Packages/MonKeyboardKit/SharedData/main.dict"
+    write_mkd1(dict_path, dict(top))
 
     size_mb = dict_path.stat().st_size / 1e6
     print(f"wrote {dict_path.name}: {len(entries):,} words, {size_mb:.1f} MB")

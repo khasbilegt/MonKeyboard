@@ -22,16 +22,18 @@ public enum MongolianLayout {
         "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя".map(String.init)
     )
 
-    public static func letters(withGlobe globe: Bool = true) -> LayerLayout {
+    public static func letters(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in
             row.map { Key(.input($0), alternates: alternates[$0] ?? []) }
         }
-        rows[2] = [Key(.shift, width: 1.5)] + rows[2] + [Key(.backspace, width: 1.5)]
-        rows.append(bottomRow(switchTo: .numbers, globe: globe))
+        // 1.37 letter widths: the system Mongolian keyboard's shift and
+        // delete (35.8 pt beside 26.2 pt letters on a 393 pt iPhone).
+        rows[2] = [Key(.shift, width: 1.37)] + rows[2] + [Key(.backspace, width: 1.37)]
+        rows.append(bottomRow(switchTo: .numbers, globe: globe, emoji: emoji))
         return LayerLayout(rows: rows)
     }
 
-    public static func numbers(withGlobe globe: Bool = true) -> LayerLayout {
+    public static func numbers(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
             ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { Key(.input($0)) },
             ["-", "/", ":", ";", "(", ")"].map { Key(.input($0)) }
@@ -39,17 +41,17 @@ public enum MongolianLayout {
                 + ["&", "@", "\""].map { Key(.input($0)) },
         ]
         rows.append(punctuationRow(switchTo: .symbols))
-        rows.append(bottomRow(switchTo: .letters, globe: globe))
+        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
         return LayerLayout(rows: rows)
     }
 
-    public static func symbols(withGlobe globe: Bool = true) -> LayerLayout {
+    public static func symbols(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
             ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { Key(.input($0)) },
             ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map { Key(.input($0)) },
         ]
         rows.append(punctuationRow(switchTo: .numbers))
-        rows.append(bottomRow(switchTo: .letters, globe: globe))
+        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
         return LayerLayout(rows: rows)
     }
 
@@ -91,29 +93,52 @@ public enum MongolianLayout {
     /// On Face ID iPhones the system draws globe/mic below the keyboard, so
     /// the layout only includes a globe key when the host asks for one
     /// (`needsInputModeSwitchKey`).
-    private static func bottomRow(switchTo layer: Layer, globe: Bool) -> [Key] {
-        if globe {
+    ///
+    /// With `emoji` the row is the system keyboard's, measured on an iPhone
+    /// 15 Pro (2026-11-03): 123 · emoji · space · return at 42 · 42 · 186.7 ·
+    /// 90.3 pt, widths here in pt/21. Fields that don't take emoji (URL,
+    /// email, ASCII-only) leave it out, as iOS does.
+    static func bottomRow(switchTo layer: Layer, globe: Bool, emoji: Bool = false) -> [Key] {
+        switch (globe, emoji) {
+        case (true, true):
+            return [
+                Key(.switchLayer(layer), width: 2.0),
+                Key(.nextKeyboard, width: 2.0),
+                Key(.emoji, width: 2.0),
+                Key(.space, width: 6.9),
+                Key(.return, width: 4.3),
+            ]
+        case (false, true):
+            return [
+                Key(.switchLayer(layer), width: 2.0),
+                Key(.emoji, width: 2.0),
+                Key(.space, width: 8.89),
+                Key(.return, width: 4.3),
+            ]
+        case (true, false):
             return [
                 Key(.switchLayer(layer), width: 2.0),
                 Key(.nextKeyboard, width: 1.2),
                 Key(.space, width: 6.0),
                 Key(.return, width: 2.4),
             ]
+        case (false, false):
+            return [
+                Key(.switchLayer(layer), width: 2.4),
+                Key(.space, width: 6.7),
+                Key(.return, width: 2.9),
+            ]
         }
-        return [
-            Key(.switchLayer(layer), width: 2.4),
-            Key(.space, width: 6.7),
-            Key(.return, width: 2.9),
-        ]
     }
 
     public static func layout(
-        for layer: Layer, withGlobe globe: Bool = true, numpadSymbols: [String] = []
+        for layer: Layer, withGlobe globe: Bool = true, emoji: Bool = false,
+        numpadSymbols: [String] = []
     ) -> LayerLayout {
         switch layer {
-        case .letters: letters(withGlobe: globe)
-        case .numbers: numbers(withGlobe: globe)
-        case .symbols: symbols(withGlobe: globe)
+        case .letters: letters(withGlobe: globe, emoji: emoji)
+        case .numbers: numbers(withGlobe: globe, emoji: emoji)
+        case .symbols: symbols(withGlobe: globe, emoji: emoji)
         case .numpad: numpad(symbols: numpadSymbols)
         }
     }

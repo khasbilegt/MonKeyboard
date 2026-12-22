@@ -31,15 +31,35 @@ final class KeyboardLabModel: ObservableObject {
             self?.reloadSharedData()
         }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
-        if let store = UserStore.shared() {
-            let userWords = store.words().map { (word: $0, frequency: 40_000) }
-            input.engine = CorrectionEngine(
-                lexicon: Dictionaries.bundled(),
-                userLexicon: userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+        inputMode = input.settings.inputMode
+        let userWords = UserStore.shared()?.words().map { (word: $0, frequency: 40_000) } ?? []
+        let userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+        switch input.settings.inputMode {
+        case .cyrillic:
+            input.engine = CorrectionEngine(lexicon: Dictionaries.bundled(), userLexicon: userLexicon)
+        case .latin:
+            input.engine = TransliterationEngine(
+                lexicon: Dictionaries.bundled(), userLexicon: userLexicon,
+                map: TransliterationMap.load(from: AppGroup.sharedDefaults)
             )
+        }
+        if let store = UserStore.shared() {
             input.shortcuts = store.shortcutMap()
         }
     }
+    /// Mirrors the setting so the Lab keyboard draws the chosen layer.
+    @Published var inputMode: InputMode = .cyrillic
+    /// The emoji panel is up (the keyboard stands taller, as in the extension).
+    @Published var showingEmoji = false
+    /// Same store choice as the extension with Full Access.
+    lazy var emojiRecents = EmojiRecents(defaults: AppGroup.sharedDefaults ?? .standard)
+    static let emojiCatalog = EmojiCatalog.bundled.drawable()
+    /// Rebuilt per Lab visit, so keywords edited in Settings apply here too.
+    lazy var emojiSearch = EmojiSearch.bundled(
+        catalog: Self.emojiCatalog, user: EmojiUserKeywords.load(from: AppGroup.sharedDefaults)
+    )
+    /// Emoji search in progress: the keys type into the panel's field.
+    var emojiSearchInput: EmojiSearchInput?
 }
 
 struct KeyboardLabView: View {
@@ -61,10 +81,11 @@ struct KeyboardLabView: View {
             Spacer()
 
             GeometryReader { geo in
+                let metrics = KeyboardMetrics.forWidth(geo.size.width)
                 LabKeyboard(model: model, dark: isDark)
                     .frame(
                         width: geo.size.width,
-                        height: KeyboardMetrics.forWidth(geo.size.width).keyboardHeight
+                        height: model.showingEmoji ? metrics.emojiPanelHeight : metrics.keyboardHeight
                     )
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
@@ -118,15 +139,115 @@ private struct ContentSwipeBackDisabled: UIViewControllerRepresentable {
     }
 }
 
+/// The keyboard and the emoji panel, swapped in place like the extension's
+/// controller does.
+final class LabKeyboardHost: UIView {
+    let keyboard = KeyboardView()
+    let emoji = EmojiPanelView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(keyboard)
+        addSubview(emoji)
+        emoji.isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let top = emoji.isSearching ? EmojiPanelView.searchKeysTop : 0
+        keyboard.frame = CGRect(x: 0, y: top, width: bounds.width, height: bounds.height - top)
+        emoji.frame = bounds
+    }
+
+    /// Same steps as the extension controller's begin/endEmojiSearch.
+    func beginSearch() {
+        emoji.beginSearch()
+        EmojiPanelView.arrange(keyboard: keyboard, under: emoji, searching: true)
+        keyboard.isHidden = false
+        setNeedsLayout()
+    }
+
+    func endSearch() {
+        emoji.endSearch()
+        EmojiPanelView.arrange(keyboard: keyboard, under: emoji, searching: false)
+        keyboard.isHidden = true
+        setNeedsLayout()
+    }
+}
+
 private struct LabKeyboard: UIViewRepresentable {
     @ObservedObject var model: KeyboardLabModel
     var dark: Bool
 
-    func makeUIView(context: Context) -> KeyboardView {
-        let view = KeyboardView()
+    func makeUIView(context: Context) -> LabKeyboardHost {
+        let host = LabKeyboardHost()
+        let view = host.keyboard
         view.showsGlobeKey = false
-        view.onKey = { [weak model] key in
-            model?.input.handle(key.action)
+        view.showsEmojiKey = true
+        view.onKey = { [weak model, weak host] key in
+            guard let model, let host else { return }
+            if var search = model.emojiSearchInput {
+                let outcome = search.handle(key.action)
+                model.emojiSearchInput = search
+                switch outcome {
+                case .changed: Self.updateSearch(model: model, host: host)
+                case .done:
+                    model.emojiSearchInput = nil
+                    host.endSearch()
+                    host.keyboard.update(layer: model.input.layer, shift: model.input.shiftState)
+                case .ignored: break
+                }
+                return
+            }
+            if key.action == .emoji {
+                host.emoji.lettersTitle = model.inputMode == .latin ? "ABC" : "АБВ"
+                host.emoji.isHidden = false
+                host.keyboard.isHidden = true
+                model.showingEmoji = true
+                host.layoutIfNeeded()
+                let catalog = KeyboardLabModel.emojiCatalog
+                host.emoji.reload(
+                    catalog: catalog,
+                    recents: model.emojiRecents.shown(fallback: catalog.defaultRecents)
+                )
+                return
+            }
+            model.input.handle(key.action)
+        }
+        host.emoji.onEmoji = { [weak model] emoji in
+            model?.input.insertEmoji(emoji)
+            model?.emojiRecents.record(emoji)
+        }
+        host.emoji.onDelete = { [weak model] in
+            model?.input.handle(.backspace)
+        }
+        host.emoji.onSearch = { [weak model, weak host] in
+            guard let model, let host, model.emojiSearchInput == nil else { return }
+            model.emojiSearchInput = EmojiSearchInput()
+            host.beginSearch()
+            Self.updateSearch(model: model, host: host)
+        }
+        host.emoji.onClearSearch = { [weak model, weak host] in
+            guard let model, let host, model.emojiSearchInput != nil else { return }
+            model.emojiSearchInput?.clear()
+            Self.updateSearch(model: model, host: host)
+        }
+        host.emoji.onBack = { [weak model, weak host] in
+            guard let model, let host else { return }
+            model.emojiSearchInput = nil
+            host.endSearch()
+            host.emoji.isHidden = true
+            host.keyboard.isHidden = false
+            model.showingEmoji = false
+            host.keyboard.update(layer: model.input.layer, shift: model.input.shiftState)
+        }
+        host.emoji.onDismiss = { [weak model, weak host] in
+            host?.emoji.isHidden = true
+            host?.keyboard.isHidden = false
+            model?.showingEmoji = false
         }
         view.onCapsLock = { [weak model] in
             model?.input.engageCapsLock()
@@ -137,9 +258,16 @@ private struct LabKeyboard: UIViewRepresentable {
         view.onCursorMove = { [weak model] steps in
             model?.input.moveCursor(by: steps)
         }
+        view.onSelectInputMode = { [weak model] mode in
+            guard let model else { return }
+            AppGroup.sharedDefaults?.set(mode.rawValue, forKey: InputSettings.Keys.inputMode)
+            model.reloadSharedData() // re-reads the mode and rebuilds the engine
+            model.input.onStateChange?()
+        }
         model.input.onStateChange = { [weak model, weak view] in
             guard let model, let view else { return }
             model.text = model.proxy.buffer
+            guard model.emojiSearchInput == nil else { return }
             view.update(layer: model.input.layer, shift: model.input.shiftState)
             let (word, compute) = model.input.suggestionComputation()
             model.suggestionScheduler.schedule(compute: compute) { [weak model, weak view] list in
@@ -150,18 +278,30 @@ private struct LabKeyboard: UIViewRepresentable {
         }
         view.update(layer: model.input.layer, shift: model.input.shiftState)
         view.showSuggestions(model.input.suggestions)
-        apply(to: view)
-        return view
+        apply(to: host)
+        return host
     }
 
-    func updateUIView(_ uiView: KeyboardView, context: Context) {
+    /// Keys for the search's layer/shift; results, or recents for none.
+    static func updateSearch(model: KeyboardLabModel, host: LabKeyboardHost) {
+        guard let search = model.emojiSearchInput else { return }
+        host.keyboard.update(layer: search.layer, shift: search.shift)
+        let recents = model.emojiRecents.shown(fallback: KeyboardLabModel.emojiCatalog.defaultRecents)
+        let found = model.emojiSearch.search(search.query, boost: recents)
+        host.emoji.showSearch(query: search.query, results: found.isEmpty ? recents : found)
+    }
+
+    func updateUIView(_ uiView: LabKeyboardHost, context: Context) {
         apply(to: uiView)
     }
 
     /// KeyboardView paints its own panel background per appearance.
-    private func apply(to view: KeyboardView) {
+    private func apply(to host: LabKeyboardHost) {
+        let view = host.keyboard
         view.appearance = dark ? .dark : .light
+        host.emoji.appearance = view.appearance
         view.numpadSymbols = model.fieldKind.numpadSymbols
+        view.inputMode = model.inputMode
     }
 }
 

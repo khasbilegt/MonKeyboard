@@ -28,4 +28,15 @@ final class TextDocumentProxyAdapter: TextProxy {
     func adjustPosition(by offset: Int) {
         controller.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
+
+    func setMarkedText(_ text: String) {
+        // Caret at the end of the provisional text, as when typing it.
+        controller.textDocumentProxy.setMarkedText(
+            text, selectedRange: NSRange(location: text.utf16.count, length: 0)
+        )
+    }
+
+    func unmarkText() {
+        controller.textDocumentProxy.unmarkText()
+    }
 }

@@ -41,16 +41,28 @@ public struct CorrectionEngine: SuggestionEngine {
     /// unigram-scored candidates stay comparable in one ranked list.
     private static let lnCorpusTokens = log(806_832_999.0)
 
+    /// What this person's own typing taught (see PersonalModel): a ranking
+    /// bonus and their own next words. Nil when learning is off.
+    private let personal: PersonalModel?
+    /// The words they use most, searched like personal words — unpruned —
+    /// so a habitual word is always considered, even where the corpus scan
+    /// would have stopped before reaching it.
+    private let habitual: (any Lexicon)?
+
     public init(lexicon: any Lexicon,
                 userLexicon: (any Lexicon)? = nil,
                 abbreviations: [String: String] = Abbreviations.bundled,
                 contextModel: ContextModel? = ContextModel.bundled,
-                excludedWords: Set<String> = []) {
+                excludedWords: Set<String> = [],
+                personal: PersonalModel? = nil,
+                habitual: (any Lexicon)? = nil) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.abbreviations = abbreviations
         self.contextModel = contextModel
         self.excludedWords = excludedWords
+        self.personal = personal
+        self.habitual = habitual
     }
 
     public func contains(_ word: String) -> Bool {
@@ -72,9 +84,17 @@ public struct CorrectionEngine: SuggestionEngine {
             // successors (owner-requested after seeing the context model —
             // "after Сайн there's no байна"). Unknown/rare previous words
             // fall back to the static sentence starters.
-            if let previous = context.last,
-               let successors = NextWords.bundled[previous] {
-                return successors.prefix(3).map { Suggestion(text: $0) }
+            // Their own habits first, then the corpus's.
+            if let previous = context.last {
+                var next = personal?.successors(of: previous, limit: 3) ?? []
+                for word in NextWords.bundled?.successors(of: previous) ?? []
+                where next.count < 3 && !next.contains(word) {
+                    next.append(word)
+                }
+                next.removeAll { excludedWords.contains($0) }
+                if !next.isEmpty {
+                    return next.prefix(3).map { Suggestion(text: $0) }
+                }
             }
             return Self.starterCandidates
                 .compactMap { starter in
@@ -154,9 +174,10 @@ public struct CorrectionEngine: SuggestionEngine {
                let logProbability = model.score(word: candidate, context: context) {
                 base = logProbability * log(10.0) + Self.lnCorpusTokens
             }
+            let habit = personal?.bonus(for: candidate, after: context.last) ?? 0
             scored.append(Scored(
                 word: candidate,
-                score: base - alpha * cost
+                score: base + habit - alpha * cost
             ))
         }
 
@@ -174,6 +195,17 @@ public struct CorrectionEngine: SuggestionEngine {
             add(completion,
                 cost: 0.3 * min(missing, 3),
                 frequency: lexicon.frequency(of: completion) ?? 1)
+        }
+        // Frequency for a candidate from wherever it is known.
+        func knownFrequency(_ word: String) -> Int {
+            lexicon.frequency(of: word) ?? userLexicon?.frequency(of: word)
+                ?? habitual?.frequency(of: word) ?? 1
+        }
+        if let habitual {
+            for completion in habitual.completions(of: typed, limit: 3) {
+                let missing = Double(completion.count - typed.count)
+                add(completion, cost: 0.3 * min(missing, 3), frequency: knownFrequency(completion))
+            }
         }
         if let user = userLexicon {
             for completion in user.completions(of: typed, limit: 3) {
@@ -221,7 +253,14 @@ public struct CorrectionEngine: SuggestionEngine {
         // the rest of its bucket can't either.
         if typed.count >= 3 {
             let typedUnits = EditDistance.prepare(typed)
-            // User words first: the pool is tiny, no pruning needed.
+            // Habitual words, then user words: small pools, no pruning.
+            habitual?.enumerateCorrectionCandidates(for: typed) { candidate, _ in
+                let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
+                if cost <= suggestMaxCost {
+                    add(candidate, cost: cost, frequency: knownFrequency(candidate))
+                }
+                return true
+            }
             userLexicon?.enumerateCorrectionCandidates(for: typed) { candidate, frequency in
                 let cost = EditDistance.weighted(typedUnits, candidate, cap: suggestMaxCost)
                 if cost <= suggestMaxCost {

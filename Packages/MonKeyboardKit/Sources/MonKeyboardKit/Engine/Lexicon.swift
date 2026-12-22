@@ -8,6 +8,9 @@ public protocol Lexicon: Sendable {
     /// Words starting with `prefix` (excluding the prefix itself), most
     /// frequent first.
     func completions(of prefix: String, limit: Int) -> [String]
+    /// Whether any word starts with `prefix` (the prefix itself counts).
+    /// Cheap — a lattice decoder asks this for every partial path.
+    func hasWords(withPrefix prefix: String) -> Bool
     /// Enumerate correction candidates for `typed`: length within ±2 and
     /// first letter plausible (same, confusion pair, or adjacent key) —
     /// mirrors how iOS anchors the first letter when correcting.
@@ -86,16 +89,26 @@ public final class MemoryLexicon: Lexicon {
         frequencies[word.lowercased()]
     }
 
-    public func completions(of prefix: String, limit: Int) -> [String] {
-        guard !prefix.isEmpty else { return [] }
+    public func hasWords(withPrefix prefix: String) -> Bool {
         let p = prefix.lowercased()
+        let index = lowerBound(p)
+        return index < sorted.count && sorted[index].hasPrefix(p)
+    }
 
+    private func lowerBound(_ p: String) -> Int {
         var start = sorted.startIndex
         var end = sorted.endIndex
         while start < end {
             let mid = (start + end) / 2
             if sorted[mid] < p { start = mid + 1 } else { end = mid }
         }
+        return start
+    }
+
+    public func completions(of prefix: String, limit: Int) -> [String] {
+        guard !prefix.isEmpty else { return [] }
+        let p = prefix.lowercased()
+        let start = lowerBound(p)
 
         var matches: [String] = []
         var index = start

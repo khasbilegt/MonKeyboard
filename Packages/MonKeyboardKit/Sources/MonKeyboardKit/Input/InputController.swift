@@ -18,6 +18,20 @@ public struct InputSettings: Equatable, Sendable {
     /// in the bar, or deleting the word whole and entering another). Training
     /// data for the decoder; off by default, never leaves the phone.
     public var swipeRecordCorrections: Bool = false
+    /// Which letter layer the keyboard shows. Latin means transliterated
+    /// input: Latin letters compose a word that commits as Cyrillic.
+    public var inputMode: InputMode = .cyrillic
+    /// Latin mode: show the best Cyrillic reading in the composing word
+    /// instead of the Latin letters as typed. The two feels under test.
+    public var latinLiveCyrillic: Bool = false
+    /// Latin mode: compose in the host's marked (provisional) text. Off
+    /// falls back to writing the letters and replacing them on commit, for
+    /// fields that ignore marked text.
+    public var latinMarkedText: Bool = true
+    /// Learn from what the user types (PersonalModel): their frequent words
+    /// rank higher, their own next words come first, and an unknown word
+    /// they keep typing stops being corrected. On-device only.
+    public var learnFromTyping: Bool = true
 
     public init() {}
 
@@ -30,6 +44,10 @@ public struct InputSettings: Equatable, Sendable {
         public static let debugOverlay = "settings.debugOverlay"
         public static let swipeTyping = "settings.swipeTyping"
         public static let swipeRecordCorrections = "settings.swipeRecordCorrections"
+        public static let inputMode = "settings.inputMode"
+        public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
+        public static let latinMarkedText = "settings.latinMarkedText"
+        public static let learnFromTyping = "settings.learnFromTyping"
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -47,6 +65,13 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.debugOverlay, &settings.debugOverlay)
         flag(Keys.swipeTyping, &settings.swipeTyping)
         flag(Keys.swipeRecordCorrections, &settings.swipeRecordCorrections)
+        flag(Keys.latinLiveCyrillic, &settings.latinLiveCyrillic)
+        flag(Keys.latinMarkedText, &settings.latinMarkedText)
+        flag(Keys.learnFromTyping, &settings.learnFromTyping)
+        if let raw = defaults.string(forKey: Keys.inputMode),
+           let mode = InputMode(rawValue: raw) {
+            settings.inputMode = mode
+        }
         return settings
     }
 }
@@ -89,6 +114,11 @@ public final class InputController {
     /// the caret (re-derived from the document, e.g. the word a whole-word
     /// delete leaves behind) does not count: nothing was composed.
     public var onWordCommitted: ((String, WordCommitSource) -> Void)?
+    /// A word was finished, with the word finished right before it in the
+    /// same sentence (nil at a sentence start). Feeds on-device learning
+    /// (PersonalModel); fires wherever `onWordCommitted` does, and also for a
+    /// word ended by punctuation.
+    public var onWordFinished: ((_ word: String, _ previous: String?) -> Void)?
     /// Observation only — a swiped word was removed whole by backspace.
     public var onGestureDeleted: ((String) -> Void)?
     /// Observation only — a swiped word was swapped for one of the bar's
@@ -102,6 +132,17 @@ public final class InputController {
     /// Set when the last space applied an autocorrection; backspace right
     /// after reverts it (system behavior).
     private var lastAutocorrect: (typed: String, corrected: String)?
+
+    // MARK: Latin (transliterated) composition
+
+    /// What the field currently shows for the Latin letters being composed —
+    /// provisional (marked) text, or plainly written letters when marked text
+    /// is off. Nil when no Latin composition is on screen. The composition
+    /// itself is `currentWord`; this is only what was rendered for it, so a
+    /// commit knows how much to replace.
+    private var latinDisplayed: String?
+    private var isLatinMode: Bool { settings.inputMode == .latin }
+    private var composingLatin: Bool { latinDisplayed != nil }
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
     private static let wordBreakers: Set<Character> = [
         " ", "\n", ".", ",", "!", "?", ":", ";", "(", ")", "\"", "…",
@@ -121,6 +162,15 @@ public final class InputController {
     /// Re-derive state from the document context (call on launch and whenever
     /// the host app moves the cursor).
     public func synchronize() {
+        // While a Latin word is being composed in marked text the host
+        // reports every provisional change as a text change — and the
+        // document context excludes the marked text, so re-deriving here
+        // would wipe the composition on each keystroke. The composition is
+        // the truth until it commits.
+        if composingLatin {
+            onStateChange?()
+            return
+        }
         let before = proxy.textBeforeCursor ?? ""
         currentWord = Self.trailingWord(of: before)
         composedLetters = 0
@@ -171,6 +221,10 @@ public final class InputController {
     public func acceptComputedSuggestions(_ list: [Suggestion], for word: String) {
         guard word == currentWord, !showingGestureAlternatives else { return }
         cachedSuggestions = (word, list)
+        // The live-Cyrillic composition shows the reading once it is known.
+        if composingLatin, settings.latinLiveCyrillic {
+            renderLatinComposition()
+        }
     }
 
     /// Empty-composition starters follow the shift key (auto-shift at
@@ -203,7 +257,7 @@ public final class InputController {
         switch action {
         case .input, .space, .return, .backspace:
             finishedWord = nil // the text changes; backspace re-marks it below
-        case .shift, .switchLayer, .nextKeyboard:
+        case .shift, .switchLayer, .nextKeyboard, .emoji:
             break // the next swipe may still need to know
         }
         switch action {
@@ -212,7 +266,7 @@ public final class InputController {
             endGestureAlternatives()
             pendingSpace = false
             autoSpaceTrailing = false
-        case .shift, .switchLayer, .nextKeyboard:
+        case .shift, .switchLayer, .nextKeyboard, .emoji:
             // Navigation, not text. Reaching a digit means switching layers
             // first, and clearing the owed space there is why a digit after a
             // swipe arrived unspaced while a letter did not.
@@ -248,8 +302,12 @@ public final class InputController {
         case .backspace:
             handleBackspace()
         case .return:
-            if composedLetters > 0, !currentWord.isEmpty {
-                onWordCommitted?(currentWord, .typed)
+            if composingLatin {
+                if let word = commitLatinComposition(trailing: "") {
+                    finished(word, .typed)
+                }
+            } else if composedLetters > 0, !currentWord.isEmpty {
+                finished(currentWord, .typed)
             }
             composedLetters = 0
             proxy.insertText("\n")
@@ -259,9 +317,44 @@ public final class InputController {
             toggleShift()
         case .switchLayer(let target):
             layer = target
-        case .nextKeyboard:
-            break // handled by the UI layer (UIKit API)
+        case .nextKeyboard, .emoji:
+            break // handled by the UI layer
         }
+        onStateChange?()
+    }
+
+    /// Type an emoji picked from the emoji panel. It ends the word being
+    /// composed like punctuation does, but takes an owed space the way a new
+    /// word would ("сайн 😊", not "сайн😊"), and leaves shift alone.
+    public func insertEmoji(_ emoji: String) {
+        lastAutocorrect = nil
+        lastKeyWasSpace = false
+        finishedWord = nil
+        if composingLatin {
+            if let word = commitLatinComposition(trailing: "") {
+                onWordCommitted?(word, .typed)
+            }
+        }
+        endGestureAlternatives()
+        if pendingSpace {
+            pendingSpace = false
+            proxy.insertText(" ")
+        }
+        autoSpaceTrailing = false // a written space stays: the emoji follows it
+        proxy.insertText(emoji)
+        currentWord = ""
+        composedLetters = 0
+        onStateChange?()
+    }
+
+    /// Swap letter layers. A word being composed in Latin commits first — it
+    /// cannot be continued in Cyrillic — and the suggestion cache is dropped
+    /// because the engine is about to change with the mode.
+    public func setInputMode(_ mode: InputMode) {
+        guard mode != settings.inputMode else { return }
+        commitLatinComposition(trailing: "")
+        settings.inputMode = mode
+        cachedSuggestions = nil
         onStateChange?()
     }
 
@@ -274,6 +367,9 @@ public final class InputController {
     /// Space-bar cursor mode: move the insertion point and re-derive state.
     public func moveCursor(by offset: Int) {
         lastAutocorrect = nil
+        // Leaving the word finishes it: a provisional word cannot be moved
+        // away from.
+        commitLatinComposition(trailing: "")
         proxy.adjustPosition(by: offset)
         synchronize()
     }
@@ -303,10 +399,15 @@ public final class InputController {
         lastAutocorrect = nil
         if suggestion.isLiteral, suggestion.text.count >= 2,
            !engine.contains(suggestion.text) {
+            // In Latin mode this keeps a Latin word Latin from now on.
             onLearnWord?(suggestion.text)
         }
-        for _ in 0..<currentWord.count { proxy.deleteBackward() }
-        proxy.insertText(suggestion.text + " ")
+        if composingLatin {
+            commitLatinComposition(with: suggestion.text, trailing: " ")
+        } else {
+            for _ in 0..<currentWord.count { proxy.deleteBackward() }
+            proxy.insertText(suggestion.text + " ")
+        }
         // A fresh word replaced whatever was here, so an older gesture is no
         // longer the thing backspace should remove.
         endGestureAlternatives()
@@ -315,7 +416,7 @@ public final class InputController {
         currentWord = ""
         composedLetters = 0
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-        onWordCommitted?(suggestion.text, .suggestion)
+        finished(suggestion.text, .suggestion)
         onStateChange?()
     }
 
@@ -372,7 +473,7 @@ public final class InputController {
         pendingSpace = true
         autoSpaceTrailing = false
         if shiftState == .shifted { shiftState = .lowercase }
-        onWordCommitted?(cased, .gesture)
+        finished(cased, .gesture)
         onStateChange?()
     }
 
@@ -502,6 +603,17 @@ public final class InputController {
     // MARK: - Behaviors
 
     private func insertLetter(_ text: String) {
+        if isLatinMode {
+            insertLatinLetter(text)
+            return
+        }
+        // Punctuation or a digit after a composed word finishes it. Reported
+        // before the mark is written, so a full stop doesn't hide the word
+        // before it.
+        if !MongolianLayout.alphabet.contains(text.lowercased()),
+           composedLetters > 0, !currentWord.isEmpty {
+            finished(currentWord, .typed, reportCommit: false)
+        }
         let output = shiftState.isUppercased ? text.uppercased() : text
         proxy.insertText(output)
 
@@ -522,6 +634,17 @@ public final class InputController {
         // before the paths below reset the composition.
         let composed = composedLetters > 0 && !currentWord.isEmpty
         defer { composedLetters = 0 }
+        if composingLatin {
+            let typed = currentWord
+            let expansion = shortcuts[typed.lowercased()]
+            guard let word = commitLatinComposition(with: expansion, trailing: " ") else { return }
+            if word != typed { lastAutocorrect = (typed: typed, corrected: word) }
+            lastKeyWasSpace = true
+            lastSpaceAt = now()
+            applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
+            if composed { finished(word, .typed) }
+            return
+        }
         // Shortcuts expand first and win over autocorrect (system behavior).
         if !currentWord.isEmpty,
            let expansion = shortcuts[currentWord.lowercased()] {
@@ -545,10 +668,10 @@ public final class InputController {
             lastKeyWasSpace = true
             currentWord = ""
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-            if composed { onWordCommitted?(correction.text, .typed) }
+            if composed { finished(correction.text, .typed) }
             return
         }
-        if composed { onWordCommitted?(currentWord, .typed) }
+        if composed { finished(currentWord, .typed) }
         // Two space PRESSES make a full stop — not "the text happens to end with
         // a space". Testing the text alone meant a single press turned into a
         // period whenever a space was already there for some other reason:
@@ -604,9 +727,24 @@ public final class InputController {
         if let revert = lastAutocorrect {
             lastAutocorrect = nil
             for _ in 0..<(revert.corrected.count + 1) { proxy.deleteBackward() }
-            proxy.insertText(revert.typed)
             currentWord = revert.typed
             composedLetters = revert.typed.count
+            if isLatinMode {
+                // Back to composing the Latin letters, shown as typed.
+                renderLatinComposition(showing: revert.typed)
+            } else {
+                proxy.insertText(revert.typed)
+            }
+            return
+        }
+        if composingLatin {
+            if !currentWord.isEmpty { currentWord.removeLast() }
+            composedLetters = max(0, composedLetters - 1)
+            if currentWord.isEmpty {
+                clearLatinComposition()
+            } else {
+                renderLatinComposition()
+            }
             return
         }
         proxy.deleteBackward()
@@ -617,6 +755,94 @@ public final class InputController {
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
             composedLetters = 0
         }
+    }
+
+    // MARK: - Latin (transliterated) composition
+
+    /// Latin mode: letters extend a provisional composition instead of being
+    /// written; anything else finishes it first.
+    private func insertLatinLetter(_ text: String) {
+        let output = shiftState.isUppercased ? text.uppercased() : text
+        let lower = text.lowercased()
+        if LatinLayout.alphabet.contains(lower)
+            || (composingLatin && LatinLayout.compositionMarks.contains(lower)) {
+            if !composingLatin {
+                // Whatever word the caret sat on is finished text — a Latin
+                // composition cannot extend a Cyrillic word.
+                currentWord = ""
+                composedLetters = 0
+            }
+            currentWord += output
+            composedLetters += 1
+            renderLatinComposition()
+        } else {
+            // Punctuation and digits finish the word (its Cyrillic reading
+            // commits) and follow it directly.
+            commitLatinComposition(trailing: "")
+            proxy.insertText(output)
+            currentWord = ""
+            composedLetters = 0
+        }
+        if shiftState == .shifted {
+            shiftState = .lowercase
+        }
+    }
+
+    /// Show the composition: the Latin as typed, or (live-Cyrillic setting)
+    /// the reading space would commit. Marked text when the setting allows,
+    /// else written letters replaced wholesale.
+    private func renderLatinComposition(showing forced: String? = nil) {
+        var display = forced ?? currentWord
+        // Only an already-computed reading: the engine runs off the main
+        // thread and a long unknown word can take it a few hundred ms.
+        // `acceptComputedSuggestions` re-renders when the answer lands.
+        if forced == nil, settings.latinLiveCyrillic,
+           let cached = cachedSuggestions, cached.word == currentWord,
+           let pill = cached.list.first(where: \.isAutocorrect) {
+            display = pill.text
+        }
+        if settings.latinMarkedText {
+            proxy.setMarkedText(display)
+        } else {
+            for _ in 0..<(latinDisplayed?.count ?? 0) { proxy.deleteBackward() }
+            proxy.insertText(display)
+        }
+        latinDisplayed = display
+    }
+
+    /// Take the composition off screen without committing anything.
+    private func clearLatinComposition() {
+        guard let displayed = latinDisplayed else { return }
+        if settings.latinMarkedText {
+            proxy.setMarkedText("")
+            proxy.unmarkText()
+        } else {
+            for _ in 0..<displayed.count { proxy.deleteBackward() }
+        }
+        latinDisplayed = nil
+    }
+
+    /// Finish the Latin composition: `chosen`, else the bar's pill — the
+    /// Cyrillic reading, or the Latin itself when it reads as English —
+    /// replaces the provisional text, followed by `trailing`. Returns the
+    /// committed word; nil when nothing was composing.
+    @discardableResult
+    private func commitLatinComposition(with chosen: String? = nil, trailing: String) -> String? {
+        guard let displayed = latinDisplayed else { return nil }
+        let word = chosen
+            ?? suggestions.first(where: \.isAutocorrect)?.text
+            ?? currentWord
+        if settings.latinMarkedText {
+            proxy.insertText(word + trailing) // final text replaces the marked text
+        } else {
+            for _ in 0..<displayed.count { proxy.deleteBackward() }
+            proxy.insertText(word + trailing)
+        }
+        latinDisplayed = nil
+        currentWord = ""
+        composedLetters = 0
+        cachedSuggestions = nil
+        return word
     }
 
     private func toggleShift() {
@@ -653,6 +879,29 @@ public final class InputController {
             word.append(ch)
         }
         return String(word.reversed())
+    }
+
+    /// A composed word is finished: tell the observers. `reportCommit: false`
+    /// keeps a punctuation-ended word out of `onWordCommitted`, whose swipe
+    /// recorder semantics predate it.
+    private func finished(_ word: String, _ source: WordCommitSource, reportCommit: Bool = true) {
+        if reportCommit { onWordCommitted?(word, source) }
+        guard let onWordFinished else { return }
+        onWordFinished(word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))
+    }
+
+    /// The word before `word` in the same sentence, read from the document.
+    /// Commit points report either just after the word is written followed
+    /// by a space (the text ends with a breaker: the word is the last token)
+    /// or with the caret still touching it (precedingWords skips the word
+    /// under the caret, so its last token is the one before).
+    static func previousWord(before word: String, in text: String) -> String? {
+        let tokens = precedingWords(of: text)
+        guard let lastCharacter = text.last, wordBreakers.contains(lastCharacter) else {
+            return tokens.last
+        }
+        guard tokens.last == word.lowercased(), tokens.count >= 2 else { return nil }
+        return tokens[tokens.count - 2]
     }
 
     /// The words preceding the current composition within the same sentence
