@@ -453,10 +453,15 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // The bottom row (space bar etc.) always fills the width; only the
         // letter/symbol rows define the shared key unit.
         let units: ([KeyView]) -> CGFloat = { $0.reduce(CGFloat(0)) { $0 + $1.key.width } }
-        // Ties go to the row with more keys: its gaps bound the key width.
-        let widest = grid.dropLast().max {
-            (units($0), $0.count) < (units($1), $1.count)
+        // The binding row is the one that needs the narrowest key unit to fit
+        // (units and gaps together), so every row fits the margins. Comparing
+        // unit sums alone breaks on float noise: the punctuation row's
+        // 1.3 + 5 × 1.48 + 1.3 sums to 10.000000000000002, outranked the
+        // 10-key digit rows, and its 6 gaps pushed the digits past the edges.
+        let fitUnit: ([KeyView]) -> CGFloat = {
+            (contentWidth - CGFloat($0.count - 1) * m.keyGap) / units($0)
         }
+        let widest = grid.dropLast().min { fitUnit($0) < fitUnit($1) }
         let maxUnits = widest.map(units) ?? 1
         // A letter row keeps the widest row's key width, as on the system
         // keyboard: shift and delete sit at the margins and the letters stay
