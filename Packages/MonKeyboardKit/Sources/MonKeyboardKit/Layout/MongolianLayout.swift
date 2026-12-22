@@ -11,11 +11,29 @@ public enum MongolianLayout {
         ["я", "ч", "ё", "с", "м", "и", "т", "ь", "в"],
     ]
 
-    /// Long-press alternates, as on the system keyboard.
+    /// What each held key offers, in the system keyboard's order (iOS 27).
+    /// The key's own character is among them, and is the one a hold starts on.
     public static let alternates: [String: [String]] = [
-        "ш": ["щ"],
-        "ь": ["ъ"],
+        "ш": ["ш", "щ"],
+        "ь": ["ъ", "ь"],
+        "-": ["-", "–", "—", "•"],
+        "/": ["/", "\\"],
+        // The system has none here. Ordered so that ₮ stays over its key and
+        // the likeliest two, € and $, are one step away.
+        "₮": ["₽", "₩", "¥", "£", "€", "₮", "$", "¢"],
+        "&": ["&", "§"],
+        "\"": ["«", "»", "„", "“", "”", "\""],
+        ".": [".", "…"],
+        "?": ["?", "¿"],
+        "!": ["!", "¡"],
+        "'": ["`", "‘", "’", "'"],
+        "%": ["%", "‰"],
+        "=": ["≈", "≠", "="],
     ]
+
+    private static func key(_ text: String, width: CGFloat = 1) -> Key {
+        Key(.input(text), alternates: alternates[text] ?? [], width: width)
+    }
 
     /// The 35 letters of the Mongolian Cyrillic alphabet.
     public static let alphabet: Set<String> = Set(
@@ -24,7 +42,7 @@ public enum MongolianLayout {
 
     public static func letters(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in
-            row.map { Key(.input($0), alternates: alternates[$0] ?? []) }
+            row.map { key($0) }
         }
         // 1.37 letter widths: the system Mongolian keyboard's shift and
         // delete (35.8 pt beside 26.2 pt letters on a 393 pt iPhone).
@@ -35,10 +53,8 @@ public enum MongolianLayout {
 
     public static func numbers(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
-            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { Key(.input($0)) },
-            ["-", "/", ":", ";", "(", ")"].map { Key(.input($0)) }
-                + [Key(.input("₮"), alternates: ["$", "€", "£", "¥"])]
-                + ["&", "@", "\""].map { Key(.input($0)) },
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { key($0) },
+            ["-", "/", ":", ";", "(", ")", "₮", "&", "@", "\""].map { key($0) },
         ]
         rows.append(punctuationRow(switchTo: .symbols))
         rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
@@ -47,8 +63,8 @@ public enum MongolianLayout {
 
     public static func symbols(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
-            ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { Key(.input($0)) },
-            ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map { Key(.input($0)) },
+            ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { key($0) },
+            ["_", "\\", "|", "~", "<", ">", "$", "¥", "₽", "•"].map { key($0) },
         ]
         rows.append(punctuationRow(switchTo: .numbers))
         rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
@@ -82,12 +98,12 @@ public enum MongolianLayout {
         "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ",
     ]
 
-    /// Third row of the number/symbol layers: wide punctuation keys filling
-    /// the row, as on the system keyboard.
+    /// Third row of the number/symbol layers, in digit-key widths: 44 pt side
+    /// keys at the margins and five 48 pt punctuation keys between them.
     private static func punctuationRow(switchTo layer: Layer) -> [Key] {
-        [Key(.switchLayer(layer), width: 1.3)]
-            + [".", ",", "?", "!", "'"].map { Key(.input($0), width: 1.48) }
-            + [Key(.backspace, width: 1.3)]
+        [Key(.switchLayer(layer), width: 1.35)]
+            + [".", ",", "?", "!", "'"].map { key($0, width: 1.4725) }
+            + [Key(.backspace, width: 1.35)]
     }
 
     /// On Face ID iPhones the system draws globe/mic below the keyboard, so

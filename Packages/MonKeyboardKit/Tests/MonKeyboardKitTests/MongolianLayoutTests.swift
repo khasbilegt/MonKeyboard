@@ -80,11 +80,21 @@ import Testing
     }
 
     @Test func hiddenLettersReachableViaLongPress() {
-        #expect(MongolianLayout.alternates["ш"] == ["щ"])
-        #expect(MongolianLayout.alternates["ь"] == ["ъ"])
+        #expect(MongolianLayout.alternates["ш"] == ["ш", "щ"])
+        #expect(MongolianLayout.alternates["ь"] == ["ъ", "ь"])
         let keys = MongolianLayout.letters().rows.flatMap { $0 }
         let shKey = keys.first { $0.action == .input("ш") }
-        #expect(shKey?.alternates == ["щ"])
+        #expect(shKey?.alternates == ["ш", "щ"])
+        #expect(keys.first { $0.action == .input("ь") }?.ownAlternateIndex == 1)
+    }
+
+    /// A hold that opened a strip without the key's own character would type
+    /// something else when the finger lifts in place.
+    @Test func everyStripHoldsItsOwnCharacterOnce() {
+        for (own, strip) in MongolianLayout.alternates {
+            #expect(strip.filter { $0 == own }.count == 1, "\(own)")
+            #expect(Set(strip).count == strip.count)
+        }
     }
 
     @Test func globeKeyOmittedWhenSystemProvidesOne() {
@@ -97,7 +107,8 @@ import Testing
     @Test func dollarSignOnTugrikLongPress() {
         let keys = MongolianLayout.numbers().rows.flatMap { $0 }
         let tugrik = keys.first { $0.action == .input("₮") }
-        #expect(tugrik?.alternates.first == "$")
+        // One step to the right of ₮, which the hold starts on.
+        #expect(tugrik.map { $0.alternates[$0.ownAlternateIndex + 1] } == "$")
         #expect(!keys.contains { $0.action == .input("$") })
         #expect(MongolianLayout.symbols().inputCharacters.contains("•"))
     }

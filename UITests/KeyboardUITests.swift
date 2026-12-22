@@ -40,11 +40,21 @@ final class KeyboardUITests: XCTestCase {
         let tugrik = key(in: app, "₮")
         XCTAssertTrue(tugrik.waitForExistence(timeout: 3), "number layer missing ₮")
         attach(app, name: "3-number-layer")
+        // Held and let go, a key types its own character; sliding along the
+        // strip picks another.
         tugrik.press(forDuration: 0.7)
-        XCTAssertEqual(output.label, "Сайн уу$", "long-press ₮ should type $")
+        XCTAssertEqual(output.label, "Сайн уу₮", "holding ₮ should start on ₮")
+        key(in: app, "delete").tap()
+        holdAndSlide(tugrik, options: 1)
+        XCTAssertEqual(output.label, "Сайн уу$", "one step right of ₮ should be $")
         key(in: app, "delete").tap()
         key(in: app, "АБВ").tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters layer did not return")
+        holdAndSlide(key(in: app, "ш"), options: 1)
+        holdAndSlide(key(in: app, "ь"), options: -1)
+        XCTAssertEqual(output.label, "Сайн уущъ")
+        key(in: app, "delete").tap()
+        key(in: app, "delete").tap()
 
         // Double-space → period, and auto-shift capitalizes the next letter.
         // A real double tap: two separate taps arrive slower than the 0.25 s
@@ -639,6 +649,15 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "ы").tap()
         XCTAssertEqual(output.label.lowercased(), "бсайн ууы", "caret did not reach the end")
         attach(app, name: "17-cursor-edge-seek")
+    }
+
+    /// Hold a key until its strip opens, then slide this many options along it.
+    private func holdAndSlide(_ key: XCUIElement, options: Int) {
+        let middle = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let step = key.frame.width - 2
+        middle.press(forDuration: 0.7,
+                     thenDragTo: middle.withOffset(CGVector(dx: CGFloat(options) * step, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
     /// KeyViews are UIControls; match by label regardless of element type.

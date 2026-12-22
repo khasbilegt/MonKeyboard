@@ -455,6 +455,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 view.padStyle = layer == .numpad
                 view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
                 view.doneStyle = returnKeyIsDone
+                view.isBottomRow = rowIndex == layout.rows.count - 1
                 addSubview(view)
                 return view
             }
@@ -556,7 +557,6 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let gaps = CGFloat(row.count - 1) * m.keyGap
             let isBottomRow = rowIndex == grid.count - 1
             let isLetterRow = !isBottomRow && row.count > 2
-                && row.dropFirst().dropLast().allSatisfy { $0.key.width == 1 }
             let flanked = isLetterRow
                 && !Self.typesText(row.first) && !Self.typesText(row.last)
             let unitWidth = isLetterRow
@@ -617,7 +617,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     private final class ActiveTouch {
         var view: KeyView?
+        /// The key was held until its strip of other characters opened.
         var alternateEngaged = false
+        /// Finger position when it did, and the option lit.
+        var alternateOrigin = CGPoint.zero
+        var alternateIndex = 0
         var firedOnDown = false
         var inCursorMode = false
         var glided = false
@@ -940,11 +944,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     self.setCursorMode(true)
                 }
             case .input where !view.key.alternates.isEmpty:
-                state.timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak state] _ in
-                    guard let state else { return }
-                    state.alternateEngaged = true
-                    state.view?.showAlternateInCallout()
-                }
+                startAlternateHold(state, touch: touch)
             case .shift where currentShift == .lowercase:
                 // Engage on the PRESS so the keys show their capitals while the
                 // finger travels across them — the switcher's one-off, for one
@@ -1008,6 +1008,54 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    // MARK: Held keys
+
+    private static let alternateHoldDelay: TimeInterval = 0.4
+
+    private func startAlternateHold(_ state: ActiveTouch, touch: UITouch) {
+        state.timer = Timer.scheduledTimer(
+            withTimeInterval: Self.alternateHoldDelay, repeats: false
+        ) { [weak self, weak state] _ in
+            guard let self, let state, let view = state.view else { return }
+            state.timer = nil
+            state.alternateEngaged = true
+            state.alternateOrigin = touch.location(in: self)
+            state.alternateIndex = view.key.ownAlternateIndex
+            view.showAlternates(selected: state.alternateIndex)
+        }
+    }
+
+    /// Slide along the strip: every option's width of travel lights the next.
+    private func moveAlternate(_ state: ActiveTouch, to point: CGPoint) {
+        guard let view = state.view, !view.key.alternates.isEmpty else { return }
+        let steps = Int(((point.x - state.alternateOrigin.x) / view.alternatePitch).rounded())
+        let index = min(max(view.key.ownAlternateIndex + steps, 0), view.key.alternates.count - 1)
+        guard index != state.alternateIndex else { return }
+        state.alternateIndex = index
+        view.selectAlternate(index)
+        if playsHaptics { haptics.impactOccurred(intensity: 0.5) }
+        haptics.prepare()
+    }
+
+    /// The finger has gone where the strip does not reach: past either end,
+    /// or a row and more away. On a letter that is a word swiped after a
+    /// moment's rest on the first key.
+    private func hasLeftAlternates(_ state: ActiveTouch, at point: CGPoint) -> Bool {
+        guard swipeTypingEnabled, !state.path.isEmpty, let view = state.view else { return false }
+        let steps = (point.x - state.alternateOrigin.x) / view.alternatePitch
+        let own = CGFloat(view.key.ownAlternateIndex), last = CGFloat(view.key.alternates.count - 1)
+        return own + steps < -1.5 || own + steps > last + 1.5
+            || abs(point.y - state.alternateOrigin.y) > KeyboardMetrics.forWidth(bounds.width).rowHeight * 1.2
+    }
+
+    /// What lifting the finger types.
+    private func keyTyped(by state: ActiveTouch, on view: KeyView) -> Key {
+        guard state.alternateEngaged, view.key.alternates.indices.contains(state.alternateIndex) else {
+            return view.key
+        }
+        return Key(.input(view.key.alternates[state.alternateIndex]))
+    }
+
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             guard let state = activeTouches[touch] else { continue }
@@ -1017,12 +1065,20 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 moveCursorFinger(to: point, time: touch.timestamp)
                 continue
             }
-            // Long-press alternate locks onto its key.
-            if state.alternateEngaged { continue }
-
             if !state.path.isEmpty {
                 state.path.append(point)
                 state.pathTimes.append(CACurrentMediaTime() - state.startedAt)
+            }
+            if state.alternateEngaged {
+                guard hasLeftAlternates(state, at: point) else {
+                    moveAlternate(state, to: point)
+                    continue
+                }
+                state.alternateEngaged = false
+                state.view?.setPressed(false)
+            }
+
+            if !state.path.isEmpty {
                 // A finger on the move is not holding for the other letter of
                 // ш or ь: a word begun slowly there would lock onto it.
                 if swipeTypingEnabled, state.timer != nil, let start = state.path.first,
@@ -1073,6 +1129,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             state.firedOnDown = false
             state.glided = true
             newView?.setPressed(true)
+            if let newView, !newView.key.alternates.isEmpty { startAlternateHold(state, touch: touch) }
         }
     }
 
@@ -1101,11 +1158,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             case .backspace:
                 if !state.firedOnDown { onKey?(view.key) } // arrived by glide
             case .input:
-                if state.alternateEngaged, let alternate = view.key.alternates.first {
-                    onKey?(Key(.input(alternate)))
-                } else {
-                    onKey?(view.key)
-                }
+                onKey?(keyTyped(by: state, on: view))
             case .shift:
                 // Double-tap engages caps lock, like the system keyboard. The
                 // second press leaves shift already on, so it never engages on
@@ -1197,9 +1250,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                   CACurrentMediaTime() - state.startedAt < 0.35 else { continue }
             switch view.key.action {
             case .input:
-                onKey?(state.alternateEngaged
-                    ? Key(.input(view.key.alternates.first ?? ""))
-                    : view.key)
+                onKey?(keyTyped(by: state, on: view))
             case .space, .return, .switchLayer, .emoji:
                 onKey?(view.key)
             default:

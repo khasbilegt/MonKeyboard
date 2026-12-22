@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import CoreText
 import UIKit
 
 /// A single key: rendering and press visuals only. All touch handling lives
@@ -42,11 +43,19 @@ final class KeyView: UIView {
     /// font, colour and baseline — a dev aid to read the running build
     /// straight off the keyboard.
     private let versionWatermark = UILabel()
-    private var callout: CalloutView?
+    private var callout: KeyCalloutView?
     private var appearance: UIKeyboardAppearance = .light
     /// Pressed visual persists across re-renders for the whole press (the
     /// engine re-renders on every keystroke, e.g. backspace-on-touch-down).
     private var isPressedVisual = false
+    private var isUppercase = false
+    /// Set by KeyboardView: the row with the space bar.
+    var isBottomRow = true
+    /// Where the label's baseline goes, below the keycap's centre; nil
+    /// centres the label.
+    private var keycapBaseline: CGFloat? {
+        didSet { if oldValue != keycapBaseline { setNeedsLayout() } }
+    }
 
     var isSpecial: Bool {
         switch key.action {
@@ -68,9 +77,6 @@ final class KeyView: UIView {
     /// Keycap corner, continuous curve; matched to the system keys' corner
     /// profile on device screenshots (9 was visibly rounder).
     static let cornerRadius: CGFloat = 7.5
-    /// The system draws letters a little above the keycap's centre:
-    /// measured 1.2 pt high where a centred label lands 0.3 pt low.
-    static let letterLift: CGFloat = 1.5
 
     /// The system's space-bar "МО": SF Pro compressed, regular weight. Size
     /// fitted to its device-measured 9.67 pt cap height (and the pair's
@@ -150,8 +156,9 @@ final class KeyView: UIView {
         super.layoutSubviews()
         background.frame = visualFrameInSelf
         label.frame = background.bounds
-        if !padStyle, !stripStyle, case .input = key.action {
-            label.frame = background.bounds.offsetBy(dx: 0, dy: -Self.letterLift)
+        if let baseline = keycapBaseline, let font = label.font {
+            label.frame = CGRect(x: 0, y: background.bounds.midY + baseline - font.ascender,
+                                 width: background.bounds.width, height: font.lineHeight)
         }
         subtitle.frame = .zero
         if padStyle, !stripStyle, case .input = key.action {
@@ -164,7 +171,8 @@ final class KeyView: UIView {
                 x: 0, y: bounds.height * 0.64, width: bounds.width, height: bounds.height * 0.3
             )
         }
-        imageView.frame = background.bounds
+        // The system's arrows sit a touch below the centre.
+        imageView.frame = background.bounds.offsetBy(dx: 0, dy: key.action == .emoji ? 0 : 0.4)
         let font = Self.watermarkFont
         watermark.frame = CGRect(
             x: 0,
@@ -187,10 +195,13 @@ final class KeyView: UIView {
     func render(shift: ShiftState, appearance: UIKeyboardAppearance) {
         self.appearance = appearance
         let dark = appearance == .dark
+        isUppercase = shift.isUppercased
+        isShiftOn = key.action == .shift && shift != .lowercase
         background.backgroundColor = keyColor(pressed: isPressedVisual)
         label.textColor = dark ? .white : .black
         imageView.tintColor = dark ? .white : .black
 
+        keycapBaseline = nil
         label.isHidden = true
         subtitle.isHidden = true
         imageView.isHidden = true
@@ -219,8 +230,11 @@ final class KeyView: UIView {
             }
         case .input(let text):
             label.isHidden = false
-            label.font = .systemFont(ofSize: text.first?.isLetter == true ? 22 : 23)
-            label.text = shift.isUppercased ? text.uppercased() : text
+            let shown = Self.keycapQuotes[text] ?? (shift.isUppercased ? text.uppercased() : text)
+            let glyph = KeycapGlyph(shown)
+            label.font = glyph.font
+            label.text = shown
+            keycapBaseline = glyph.baseline
         case .space:
             watermark.isHidden = false
             watermark.text = "МО"
@@ -239,7 +253,7 @@ final class KeyView: UIView {
             imageView.isHidden = false
             imageView.image = UIImage(
                 systemName: "return.left",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.2, weight: .regular)
             )
         case .shift:
             imageView.isHidden = false
@@ -250,19 +264,23 @@ final class KeyView: UIView {
             }
             imageView.image = UIImage(
                 systemName: symbol,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.5, weight: .regular)
             )
         case .backspace:
             imageView.isHidden = false
             imageView.image = UIImage(
-                systemName: "delete.left",
+                systemName: isPressedVisual ? "delete.left.fill" : "delete.left",
                 withConfiguration: UIImage.SymbolConfiguration(
-                    pointSize: padStyle ? 19 : 18, weight: padStyle ? .regular : .medium
+                    pointSize: padStyle ? 19 : 19.5, weight: .regular
                 )
             )
         case .switchLayer(let layer):
             label.isHidden = false
-            label.font = .systemFont(ofSize: layer == .symbols ? 14 : 16)
+            // The two that swap the numbers and symbols, beside the
+            // punctuation, are smaller than the one in the bottom row.
+            label.font = layer == .symbols ? KeycapGlyph.raised(size: 13.5, weight: .medium)
+                : .systemFont(ofSize: isBottomRow ? 18 : 15)
+            keycapBaseline = layer == .symbols ? 4.1 : isBottomRow ? 5.8 : 5.4
             label.text = switch layer {
             case .letters: lettersTitle
             case .numbers, .numpad: "123"
@@ -275,15 +293,18 @@ final class KeyView: UIView {
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             )
         case .emoji:
-            // A line icon, not a colour emoji, as on the system keyboard,
-            // where it is drawn 19 pt square.
             imageView.isHidden = false
-            imageView.image = UIImage(
-                systemName: "face.smiling",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
-            )
+            imageView.image = dark ? EmojiKeyIcon.solid : EmojiKeyIcon.line
         }
     }
+
+    /// The system draws these keys with the curly mark, though they type the
+    /// straight one.
+    private static let keycapQuotes = ["\"": "”", "'": "’"]
+
+    /// Shift is on: the dark keyboard lights its key as well as filling the
+    /// arrow.
+    private var isShiftOn = false
 
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
@@ -295,29 +316,38 @@ final class KeyView: UIView {
         }
         // The pad's controls float on the panel; pressing lights a keycap.
         if padStyle, isSpecial || stripStyle, !pressed { return .clear }
+        // Sampled on the system keyboard, iOS 26 and 27. Letters and specials
+        // share one fill at rest; pressed, a special key changes more, since
+        // no callout rises from it.
+        let special = isSpecial || key.action == .space
         if dark {
-            // Device-sampled against the system Mongolian keyboard in the
-            // same host (2026-11-03): letters and specials share one fill,
-            // gray 69 over the panel's 33 — our old 0.20 letters read 77.
-            if pressed { return UIColor(white: 1, alpha: 0.32) }
-            return UIColor(white: 1, alpha: 0.16)
+            // Gray 68, 105 and 130 over the panel's 32.
+            if special, pressed || isShiftOn { return UIColor(white: 1, alpha: 0.44) }
+            return UIColor(white: 1, alpha: pressed ? 0.327 : 0.16)
         }
-        // iOS 26 light mode: every key is white; pressed turns gray
-        // (sampled rgb 205,206,207). No more two-tone.
-        return pressed
-            ? UIColor(red: 0.804, green: 0.808, blue: 0.812, alpha: 1)
-            : .white
+        guard pressed else { return .white }
+        return special
+            ? UIColor(red: 197 / 255, green: 197 / 255, blue: 201 / 255, alpha: 1)
+            : UIColor(white: 227 / 255, alpha: 1)
     }
 
     // MARK: - Press visuals (driven by KeyboardView)
 
     func setPressed(_ pressed: Bool) {
         isPressedVisual = pressed
-        if pressed, case .input = key.action, showsPopup, !padStyle {
-            showCallout(text: label.text ?? "")
-            return
-        }
         background.backgroundColor = keyColor(pressed: pressed)
+        if key.action == .backspace {
+            imageView.image = UIImage(
+                systemName: pressed ? "delete.left.fill" : "delete.left",
+                withConfiguration: imageView.image?.symbolConfiguration
+            )
+        }
+        if pressed, case .input = key.action, showsPopup, !padStyle {
+            showCallout { callout, keycap, width in
+                callout.showTile(label.text ?? "", font: label.font, key: keycap, width: width,
+                                 rise: calloutMaxRise, dark: appearance == .dark)
+            }
+        }
         if !pressed { hideCallout() }
     }
 
@@ -331,42 +361,32 @@ final class KeyView: UIView {
         versionWatermark.alpha = alpha
     }
 
-    /// Long-press: swap the callout to the alternate character (ш→щ, ь→ъ).
-    func showAlternateInCallout() {
-        guard let alternate = key.alternates.first else { return }
-        showCallout(text: alternate)
+    /// The key has been held: the callout turns into the strip of its other
+    /// characters, with the finger still on the key's own.
+    func showAlternates(selected: Int) {
+        let options = key.alternates.map { isUppercase ? $0.uppercased() : $0 }
+        showCallout { callout, keycap, width in
+            callout.showOptions(options, selected: selected, font: label.font, key: keycap,
+                                width: width, rise: calloutMaxRise, dark: appearance == .dark)
+        }
     }
 
-    private func showCallout(text: String) {
+    func selectAlternate(_ index: Int) { callout?.select(index) }
+
+    /// Finger travel from one option of the strip to the next.
+    var alternatePitch: CGFloat { KeyCalloutView.optionPitch(keyWidth: visualFrameInSelf.width) }
+
+    /// Lay out the callout around the visible keycap, not the touch tile, in
+    /// coordinates that start at the keyboard's left edge.
+    private func showCallout(_ configure: (KeyCalloutView, CGRect, CGFloat) -> Void) {
         let view = callout ?? {
-            let view = CalloutView()
+            let view = KeyCalloutView()
             addSubview(view)
             callout = view
             return view
         }()
-        // Edge keys: the balloon goes flush with the key's outer edge and
-        // the screen side renders flat, like the system callout. All
-        // geometry is relative to the visible keycap, not the touch tile.
-        let visual = visualFrameInSelf
-        var edge = 0
-        if let container = superview {
-            let overhang = (max(visual.width * 1.55, 52) - visual.width) / 2
-            if frame.minX + visualInsets.left < overhang {
-                edge = -1
-            } else if container.bounds.width - (frame.maxX - visualInsets.right) < overhang {
-                edge = 1
-            }
-        }
-        view.configure(
-            text: text,
-            keySize: visual.size,
-            maxRise: calloutMaxRise,
-            edge: edge,
-            dark: appearance == .dark,
-            keyColor: keyColor(pressed: false)
-        )
-        view.frame.origin.x += visual.minX
-        view.frame.origin.y += visual.minY
+        configure(view, visualFrameInSelf.offsetBy(dx: frame.minX, dy: 0), superview?.bounds.width ?? bounds.width)
+        view.frame.origin.x -= frame.minX
         view.isHidden = false
         layer.zPosition = 100
     }
@@ -377,123 +397,43 @@ final class KeyView: UIView {
     }
 }
 
-/// The system-style key callout: an enlarged balloon that tapers down into
-/// the key itself, drawn as one continuous shape.
-private final class CalloutView: UIView {
+/// Size and baseline of a character on its keycap, measured key by key on the
+/// iOS 27 system keyboard: small letters are drawn larger than capitals, and
+/// several marks have a size or height of their own.
+struct KeycapGlyph {
+    let font: UIFont
+    /// Below the keycap's centre.
+    let baseline: CGFloat
 
-    private let shape = CAShapeLayer()
-    private let text = UILabel()
-
-    init() {
-        super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        layer.addSublayer(shape)
-        text.textAlignment = .center
-        text.font = .systemFont(ofSize: 36, weight: .light)
-        addSubview(text)
-
-        shape.shadowColor = UIColor.black.cgColor
-        shape.shadowOpacity = 0.30
-        shape.shadowRadius = 5
-        shape.shadowOffset = CGSize(width: 0, height: 2)
+    init(_ text: String) {
+        if text.first?.isLetter == true {
+            font = .systemFont(ofSize: text == text.uppercased() ? 22 : 24.5)
+            baseline = 6.2
+            return
+        }
+        let (size, baseline) = Self.marks[text] ?? (22, 6.25)
+        // The raised forms SF has for brackets, dashes and signs beside
+        // capitals and digits.
+        font = Self.lowForms.contains(text) ? .systemFont(ofSize: size) : Self.raised(size: size)
+        self.baseline = baseline
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func configure(text string: String, keySize: CGSize, maxRise: CGFloat, edge: Int, dark: Bool, keyColor: UIColor) {
-        let keyWidth = keySize.width
-        let balloonWidth = max(keyWidth * 1.55, 52)
-        // `balloonCap` is the balloon height where there's room (lower rows);
-        // `neck` is the balloon→key gap. On the tight top row the popup can't
-        // draw above the keyboard window, so balloon + neck must fit `rise`.
-        // Allocate balloon-first: the neck gives up its height (down to
-        // `neckFloor`) before the balloon does, so the balloon keeps room for
-        // the enlarged glyph instead of both shrinking together and crowding
-        // the letter against the balloon's top edge. The waist drops into the
-        // key (which has room), so it needn't compress.
-        let idealNeck: CGFloat = 14
-        let balloonCap: CGFloat = 40
-        let neckFloor: CGFloat = 3
-        let rise = min(balloonCap + idealNeck, maxRise)
-        let balloonHeight = min(balloonCap, rise - neckFloor)
-        let neck = rise - balloonHeight
-        let waistDrop: CGFloat = 18
-        // The glyph sits a touch below the balloon's centre, scaled with the
-        // balloon so the compressed top row keeps the same proportion.
-        let glyphDrop = 4 * balloonHeight / balloonCap
-        let height = balloonHeight + neck + keySize.height
-
-        // edge: -1 left screen edge (flat left), +1 right (flat right).
-        let balloonLeftInKey: CGFloat = switch edge {
-        case 1: keyWidth - balloonWidth
-        case -1: 0
-        default: (keyWidth - balloonWidth) / 2
-        }
-        let minX = min(0, balloonLeftInKey)
-        let maxX = max(keyWidth, balloonLeftInKey + balloonWidth)
-        frame = CGRect(x: minX, y: keySize.height - height, width: maxX - minX, height: height)
-
-        let keyLeft = -minX
-        let keyRight = keyLeft + keyWidth
-        let balloonLeft = balloonLeftInKey - minX
-        let balloonRight = balloonLeft + balloonWidth
-        let radius: CGFloat = 13
-        let keyRadius: CGFloat = 10.5
-        // The waist is a symmetric S: it leaves the balloon side and arrives at
-        // the key side with a vertical tangent at both ends, so the join reads
-        // as one continuous sweep with no kink (the funny bulge came from the
-        // old lopsided handles). `handle` is each control point's reach; equal
-        // reach top and bottom keeps the S symmetric.
-        let waistTop = balloonHeight
-        let waistBottom = min(balloonHeight + neck + waistDrop, height - keyRadius)
-        let handle = (waistBottom - waistTop) * 0.5
-
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: balloonLeft, y: radius))
-        path.addQuadCurve(to: CGPoint(x: balloonLeft + radius, y: 0),
-                          controlPoint: CGPoint(x: balloonLeft, y: 0))
-        path.addLine(to: CGPoint(x: balloonRight - radius, y: 0))
-        path.addQuadCurve(to: CGPoint(x: balloonRight, y: radius),
-                          controlPoint: CGPoint(x: balloonRight, y: 0))
-        if edge == 1 {
-            // Flat screen-side: straight down, flush with the key edge.
-            path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
-        } else {
-            path.addLine(to: CGPoint(x: balloonRight, y: waistTop))
-            path.addCurve(
-                to: CGPoint(x: keyRight, y: waistBottom),
-                controlPoint1: CGPoint(x: balloonRight, y: waistTop + handle),
-                controlPoint2: CGPoint(x: keyRight, y: waistBottom - handle)
-            )
-            path.addLine(to: CGPoint(x: keyRight, y: height - keyRadius))
-        }
-        path.addQuadCurve(to: CGPoint(x: keyRight - keyRadius, y: height),
-                          controlPoint: CGPoint(x: keyRight, y: height))
-        path.addLine(to: CGPoint(x: keyLeft + keyRadius, y: height))
-        path.addQuadCurve(to: CGPoint(x: keyLeft, y: height - keyRadius),
-                          controlPoint: CGPoint(x: keyLeft, y: height))
-        if edge == -1 {
-            // Flat screen-side on the left.
-            path.addLine(to: CGPoint(x: balloonLeft, y: radius))
-        } else {
-            path.addLine(to: CGPoint(x: keyLeft, y: waistBottom))
-            path.addCurve(
-                to: CGPoint(x: balloonLeft, y: waistTop),
-                controlPoint1: CGPoint(x: keyLeft, y: waistBottom - handle),
-                controlPoint2: CGPoint(x: balloonLeft, y: waistTop + handle)
-            )
-        }
-        path.close()
-
-        shape.path = path.cgPath
-        shape.fillColor = (dark
-            ? UIColor(red: 0.42, green: 0.42, blue: 0.44, alpha: 1)
-            : keyColor).cgColor
-
-        text.text = string
-        text.textColor = dark ? .white : .black
-        text.frame = CGRect(x: balloonLeft, y: glyphDrop, width: balloonWidth, height: balloonHeight)
+    static func raised(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        let plain = UIFont.systemFont(ofSize: size, weight: weight)
+        return UIFont(descriptor: plain.fontDescriptor.addingAttributes([.featureSettings: [[
+            UIFontDescriptor.FeatureKey.type: kCaseSensitiveLayoutType,
+            UIFontDescriptor.FeatureKey.selector: kCaseSensitiveLayoutOnSelector,
+        ]]]), size: size)
     }
+
+    private static let lowForms: Set<String> = [":", "#", "•"]
+    private static let marks: [String: (CGFloat, CGFloat)] = [
+        "/": (19.8, 5.2), "\\": (19.8, 5.2), "|": (19.8, 5.2),
+        ":": (24.5, 7.0), ";": (21, 6.2), ".": (25, 9.7), ",": (25, 9.7),
+        "&": (21.6, 6.6), "@": (22, 6.9), "#": (25, 7.3), "%": (21.5, 6.2),
+        "*": (20.5, 6.0), "=": (18.8, 5.2), "_": (21, 9.8), "~": (22, 4.6),
+        "<": (22, 6.2), ">": (22, 6.2), "₽": (22, 7.2), "•": (35, 8.6),
+    ]
 }
+
 #endif
