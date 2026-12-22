@@ -166,4 +166,36 @@ import Testing
                                        personal: model, habitual: habitual)
         #expect(learned.suggestions(forCurrentWord: "бай", context: []).dropFirst().first?.text == "байгаа")
     }
+
+    // MARK: - What the engines are told
+
+    private func vocabulary(_ model: PersonalModel, taught: Set<String> = [],
+                            excluded: Set<String> = []) -> LearnedVocabulary {
+        LearnedVocabulary(model: model, dictionary: lexicon, taught: taught, excluded: excluded,
+                          abbreviations: ["уих": "УИХ"], promotedLimit: 100, habitualLimit: 100)
+    }
+
+    /// Learning is case-blind, so accepting УИХ records уих. Promoting that to
+    /// a word would switch the correction off after three uses.
+    @Test func acceptingAnAbbreviationNeverSwitchesItOff() {
+        let model = PersonalModel()
+        for _ in 0..<5 { model.record("УИХ", after: "тэр"); model.record("УИХ-ын", after: nil) }
+        #expect(vocabulary(model).promoted.isEmpty)
+        #expect(vocabulary(model).habitual.isEmpty)
+        #expect(vocabulary(model, taught: ["уих"]).habitual == ["уих"], "taught on purpose")
+        let engine = CorrectionEngine(lexicon: lexicon, abbreviations: ["уих": "УИХ"],
+                                      contextModel: nil, personal: model)
+        #expect(engine.suggestions(forCurrentWord: "", context: ["тэр"]).first?.text == "УИХ")
+    }
+
+    /// Twice is not enough to correct other words towards it.
+    @Test func anUnknownWordIsNoCorrectionTargetUntilPromoted() {
+        let model = PersonalModel()
+        for _ in 0..<2 { model.record("сайхм", after: nil); model.record("байна", after: nil) }
+        #expect(vocabulary(model).habitual == ["байна"])
+        model.record("сайхм", after: nil)
+        #expect(vocabulary(model).promoted == ["сайхм"])
+        #expect(Set(vocabulary(model).habitual) == ["сайхм", "байна"])
+        #expect(vocabulary(model, excluded: ["сайхм"]).promoted.isEmpty)
+    }
 }

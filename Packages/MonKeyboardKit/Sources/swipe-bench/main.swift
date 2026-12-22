@@ -134,6 +134,15 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "fit" {
     exit(0)
 }
 
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "typing" {
+    runTyping()
+    exit(0)
+}
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "typos" {
+    runTypos(dump: CommandLine.arguments.contains("--dump"))
+    exit(0)
+}
+
 let options = parse(CommandLine.arguments)
 guard !options.paths.isEmpty else {
     print("usage: swipe-bench <dir-or-.jsonl files>... [--sources a,b] [--weights S,L,F,E] [--grid] [--misses [N]] [--words]")

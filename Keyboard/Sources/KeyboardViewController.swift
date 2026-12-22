@@ -425,20 +425,13 @@ final class KeyboardViewController: UIInputViewController {
         if let store = UserStore.shared() {
             flushUsage(to: store)
             let newExcluded = store.excludedWords()
-            loadPersonal(from: store, excluded: newExcluded)
-            // Unknown words the user kept typing (PersonalModel.promotionCount
-            // times, never corrected away) count as their words: known, and
-            // swipeable.
-            let dictionary = Dictionaries.bundled()
-            let promoted = (personal?.frequentWords(minimumCount: PersonalModel.promotionCount,
-                                                    limit: Self.personalWordLimit) ?? [])
-                .map(\.word)
-                .filter { !dictionary.contains($0) && !newExcluded.contains($0) }
             var userWords = store.words().map {
                 (word: $0, frequency: GestureDecoder.userWordFrequency)
             }
-            let taught = Set(userWords.map(\.word))
-            userWords += promoted.filter { !taught.contains($0) }
+            // Unknown words the user kept typing (PersonalModel.promotionCount
+            // times, never corrected away) count as their words: known, and
+            // swipeable.
+            userWords += loadPersonal(from: store, taught: Set(userWords.map(\.word)), excluded: newExcluded)
                 .map { (word: $0, frequency: Self.promotedWordFrequency) }
             let newUserWords = Set(userWords.map(\.word))
             // Only rebuild when the word lists actually moved: reloadSharedData
@@ -458,12 +451,13 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// Load what was learned, capped for memory.
-    private func loadPersonal(from store: UserStore, excluded: Set<String>) {
+    /// Load what was learned, capped for memory. Returns the unknown words
+    /// that have earned their place (`LearnedVocabulary.promoted`).
+    private func loadPersonal(from store: UserStore, taught: Set<String>, excluded: Set<String>) -> [String] {
         guard input.settings.learnFromTyping else {
             personal = nil
             habitual = nil
-            return
+            return []
         }
         let model = PersonalModel(
             unigrams: store.learnedWords(limit: Self.personalWordLimit)
@@ -472,10 +466,14 @@ final class KeyboardViewController: UIInputViewController {
                 .filter { !excluded.contains($0.word) && !excluded.contains($0.previous) }
         )
         personal = model
-        let frequent = model.frequentWords(minimumCount: 2, limit: Self.habitualLimit)
-        habitual = frequent.isEmpty ? nil : MemoryLexicon(
-            entries: frequent.map { (word: $0.word, frequency: Self.promotedWordFrequency) }
+        let vocabulary = LearnedVocabulary(
+            model: model, dictionary: Dictionaries.bundled(), taught: taught, excluded: excluded,
+            promotedLimit: Self.personalWordLimit, habitualLimit: Self.habitualLimit
         )
+        habitual = vocabulary.habitual.isEmpty ? nil : MemoryLexicon(
+            entries: vocabulary.habitual.map { (word: $0, frequency: Self.promotedWordFrequency) }
+        )
+        return vocabulary.promoted
     }
 
     /// Record a finished word (and the one before it) unless learning is off

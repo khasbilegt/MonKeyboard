@@ -184,20 +184,27 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
         let p = prefix.lowercased()
         let key = Array(p.utf8)
 
-        var results: [(String, Int)] = []
-        var id = lowerBound(key)
-        while id < wordCount {
-            let bytes = wordBytes(id)
-            guard bytes.count >= key.count, bytes.prefix(key.count).elementsEqual(key) else { break }
-            if bytes.count > key.count {
-                results.append((word(id), frequency(id: id)))
+        // One letter matches up to 66K words. Only the few winners become
+        // strings; everything else is a byte comparison and a frequency read.
+        var top: [(id: Int, frequency: UInt32)] = []
+        let first = lowerBound(key)
+        guard limit > 0, first < wordCount else { return [] }
+        data.withUnsafeBytes { raw in
+            for id in first..<wordCount {
+                let start = blobBase + Int(Self.u32(raw, offsetsBase + id * 4))
+                let length = blobBase + Int(Self.u32(raw, offsetsBase + (id + 1) * 4)) - start
+                guard length >= key.count,
+                      memcmp(raw.baseAddress! + start, key, key.count) == 0 else { break }
+                guard length > key.count else { continue }
+                let frequency = Self.u32(raw, frequenciesBase + id * 4)
+                if top.count == limit, frequency <= top[limit - 1].frequency { continue }
+                // Ties keep dictionary order: insert after equals.
+                let slot = top.firstIndex { $0.frequency < frequency } ?? top.count
+                top.insert((id, frequency), at: slot)
+                if top.count > limit { top.removeLast() }
             }
-            id += 1
         }
-        return results
-            .sorted { $0.1 > $1.1 }
-            .prefix(limit)
-            .map(\.0)
+        return top.map { word($0.id) }
     }
 
     public func enumerateCorrectionCandidates(
@@ -219,6 +226,69 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
         }
     }
 
+    /// Scored straight from the mapped bytes: a long word has tens of
+    /// thousands of candidates and only a handful of them become strings.
+    public func enumerateCorrections(
+        for typed: String, scorer: EditDistance.Scorer, cap: Double,
+        isWorthScoring: (_ frequency: Int) -> Bool,
+        _ body: (_ word: String, _ cost: Double, _ frequency: Int) -> Void
+    ) {
+        let length = typed.count
+        // Bucket lengths count characters and the scorer counts UTF-16 units.
+        // They agree for everything the keyboard types; where they don't,
+        // don't skip any length.
+        let unitsAreCharacters = typed.utf16.count == length
+        withUnsafeTemporaryAllocation(of: UInt16.self, capacity: EditDistance.Scorer.maxLength) { units in
+            data.withUnsafeBytes { raw in
+                for first in plausibleFirstLetters(for: typed) {
+                    let utf8 = Array(String(first).utf8)
+                    let b1: UInt8 = utf8.count > 1 ? utf8[1] : 0
+                    for candidateLength in max(1, length - 2)...(length + 2) {
+                        if unitsAreCharacters,
+                           !scorer.canReach(lengthDifference: candidateLength - length) { continue }
+                        for id in bucket(Self.bucketKey(utf8[0], b1, candidateLength)) {
+                            let frequency = Int(Self.u32(raw, frequenciesBase + id * 4))
+                            guard isWorthScoring(frequency) else { break }
+                            let start = blobBase + Int(Self.u32(raw, offsetsBase + id * 4))
+                            let end = blobBase + Int(Self.u32(raw, offsetsBase + (id + 1) * 4))
+                            guard let count = Self.decode(raw, start..<end, into: units) else { continue }
+                            let cost = scorer.cost(of: UnsafeBufferPointer(rebasing: units[..<count]))
+                            if cost <= cap { body(word(id), cost, frequency) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @inline(__always)
+    private static func u32(_ raw: UnsafeRawBufferPointer, _ offset: Int) -> UInt32 {
+        UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+    }
+
+    /// UTF-8 → UTF-16 for words of one- and two-byte letters, which is every
+    /// word a Mongolian dictionary holds. Nil for anything else, or too long.
+    @inline(__always)
+    private static func decode(_ raw: UnsafeRawBufferPointer, _ range: Range<Int>,
+                               into units: UnsafeMutableBufferPointer<UInt16>) -> Int? {
+        var count = 0, i = range.lowerBound
+        while i < range.upperBound {
+            guard count < units.count else { return nil }
+            let lead = raw[i]
+            if lead < 0x80 {
+                units[count] = UInt16(lead)
+                i += 1
+            } else if lead & 0xE0 == 0xC0, i + 1 < range.upperBound {
+                units[count] = UInt16(lead & 0x1F) << 6 | UInt16(raw[i + 1] & 0x3F)
+                i += 2
+            } else {
+                return nil
+            }
+            count += 1
+        }
+        return count
+    }
+
     /// Word ids in one correction bucket, most frequent first.
     private func bucket(_ key: UInt32) -> [Int] {
         switch buckets {
@@ -232,7 +302,9 @@ public final class BinaryLexicon: Lexicon, @unchecked Sendable {
                 if candidate == key {
                     let from = Int(u32(starts + mid * 4))
                     let to = Int(u32(starts + (mid + 1) * 4))
-                    return (from..<to).map { Int(u32(ids + $0 * 4)) }
+                    return data.withUnsafeBytes { raw in
+                        (from..<to).map { Int(Self.u32(raw, ids + $0 * 4)) }
+                    }
                 }
                 if candidate < key { low = mid + 1 } else { high = mid - 1 }
             }
