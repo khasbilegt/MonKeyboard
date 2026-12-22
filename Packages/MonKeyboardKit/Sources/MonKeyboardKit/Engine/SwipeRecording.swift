@@ -58,6 +58,14 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
     public var layoutWidth: Double
     /// App build number the stroke was decoded by.
     public var build: String?
+    /// Set when this swipe's arrival rewrote the swipe before it (post-
+    /// correction): what that previous word became. Its own sample keeps the
+    /// word as first committed, so the final text of a session is each
+    /// sample's `committed`, overridden by the next sample's `revisedPrevious`.
+    public var revisedPrevious: String?
+    /// The learned touch offset taken out of this stroke before decoding,
+    /// `[dx, dy]` in key units (`TouchOffset`). `points` stay raw, as touched.
+    public var touchOffset: [Double]?
 
     public init(id: UUID = UUID(),
                 sessionID: UUID?,
@@ -68,7 +76,9 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
                 stroke: GestureStroke,
                 candidates: [GestureCandidate],
                 layoutWidth: Double,
-                build: String?) {
+                build: String?,
+                revisedPrevious: String? = nil,
+                touchOffset: TouchOffset? = nil) {
         self.id = id
         self.sessionID = sessionID
         self.recordedAt = recordedAt
@@ -89,6 +99,8 @@ public struct SwipeSample: Codable, Sendable, Identifiable, Equatable {
         self.keyHeight = Double(stroke.keyHeight)
         self.layoutWidth = layoutWidth
         self.build = build
+        self.revisedPrevious = revisedPrevious
+        self.touchOffset = touchOffset.map { [$0.dx, $0.dy] }
     }
 
     /// The stroke exactly as the decoder received it, for replay.

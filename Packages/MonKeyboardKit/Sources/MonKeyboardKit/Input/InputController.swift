@@ -124,6 +124,9 @@ public final class InputController {
     /// Observation only — a swiped word was swapped for one of the bar's
     /// alternatives. The argument is the replacement.
     public var onGestureReplaced: ((String) -> Void)?
+    /// Observation only — the next swipe rewrote the previous swiped word
+    /// (post-correction). Arguments: the old and new word, as cased on screen.
+    public var onGestureRevised: ((String, String) -> Void)?
     /// Letters inserted into the current composition by this controller, so
     /// `onWordCommitted` can tell a composed word from one under the caret.
     private var composedLetters = 0
@@ -215,6 +218,22 @@ public final class InputController {
         let word = currentWord
         let context = Self.precedingWords(of: proxy.textBeforeCursor ?? "")
         return (word, { engine.suggestions(forCurrentWord: word, context: context) })
+    }
+
+    /// The words a swipe should be ranked against: the same window the
+    /// typed-word ranking uses, with one difference. `precedingWords(of:)`
+    /// treats the last word before the caret as the composition and skips
+    /// it — right while typing, wrong after a swipe, whose word sits there
+    /// with its space still owed and is exactly the context the next swipe
+    /// needs. So when the swipe will *add* a word (the text under the caret
+    /// is finished), the last word counts; when it will *replace* a typed
+    /// composition, it does not.
+    public var precedingWords: [String] {
+        let text = proxy.textBeforeCursor ?? ""
+        let replacesComposition = !currentWord.isEmpty
+            && committedGesture == nil
+            && finishedWord != currentWord
+        return Self.precedingWords(of: replacesComposition ? text : text + " ")
     }
 
     /// Store an asynchronously computed list; ignored if composition moved on.
@@ -429,6 +448,9 @@ public final class InputController {
     /// at the start of a sentence is capitalised like a typed word.
     public func applyGesture(_ candidates: [GestureCandidate]) {
         guard let best = candidates.first else { return }
+        // What this swipe was ranked against, kept so the next swipe can
+        // reconsider it (see `revisableGesture`).
+        let rankedAgainst = precedingWords
         let cased = shiftState.isUppercased ? best.word.capitalized : best.word
         // A word the LAST gesture committed is finished text, not a composition
         // to overwrite. `currentWord` deliberately stays on it so typing can
@@ -461,10 +483,13 @@ public final class InputController {
         lastKeyWasSpace = false
         committedGesture = cased
         committedGestureLength = inserted.count
+        committedGestureRanking = (best.word.lowercased(), candidates, rankedAgainst)
         // No pill on any of these: the word is already written, so a capsule
         // would read as a pending action waiting to be confirmed. The pill
         // belongs to the live preview, where it does mean "this is what you get".
-        cachedSuggestions = (cased, candidates.dropFirst().map {
+        // Three alternatives: the bar has three columns, and the decoder may
+        // hand over a deeper list so the context rerank has room to work.
+        cachedSuggestions = (cased, candidates.dropFirst().prefix(3).map {
             Suggestion(text: shiftState.isUppercased ? $0.word.capitalized : $0.word)
         })
         showingGestureAlternatives = true
@@ -517,7 +542,47 @@ public final class InputController {
         showingGestureAlternatives = false
         committedGesture = nil
         committedGestureLength = 0
+        committedGestureRanking = nil
         cachedSuggestions = nil
+    }
+
+    /// The previous swipe, while it is still exactly as it was written — no
+    /// key, bar tap, backspace or caret move since — so the next swipe may
+    /// rewrite it (post-correction, `GestureContext.revise`). Nil otherwise.
+    public var revisableGesture: RevisableGesture? {
+        guard committedGesture != nil, showingGestureAlternatives,
+              let ranking = committedGestureRanking else { return nil }
+        return RevisableGesture(word: ranking.word, candidates: ranking.candidates,
+                                context: ranking.context)
+    }
+
+    public struct RevisableGesture: Equatable, Sendable {
+        /// The word the swipe wrote, lowercase.
+        public let word: String
+        /// Its candidates as ranked when it was written.
+        public let candidates: [GestureCandidate]
+        /// The words it was ranked against, oldest first.
+        public let context: [String]
+    }
+
+    /// Rewrite the previous swipe as `word`, keeping its capitalisation and
+    /// its leading space. Called just before the next swipe is applied, when
+    /// that swipe has made a different reading of the previous one likelier.
+    public func reviseGesture(to word: String) {
+        guard let old = committedGesture, revisableGesture != nil,
+              word.lowercased() != old.lowercased() else { return }
+        let capitalised = old.first?.isUppercase == true
+        let cased = capitalised ? word.capitalized : word.lowercased()
+        let separator = String(repeating: " ", count: max(committedGestureLength - old.count, 0))
+        for _ in 0..<committedGestureLength { proxy.deleteBackward() }
+        proxy.insertText(separator + cased)
+        committedGesture = cased
+        committedGestureLength = separator.count + cased.count
+        currentWord = cased
+        if let ranking = committedGestureRanking {
+            committedGestureRanking = (word.lowercased(), ranking.candidates, ranking.context)
+        }
+        onGestureRevised?(old, cased)
     }
 
     /// The word the last gesture committed, so tapping an alternative replaces
@@ -526,6 +591,8 @@ public final class InputController {
     /// Characters the gesture inserted, word plus any leading space, so undoing
     /// it restores exactly the previous text.
     private var committedGestureLength = 0
+    /// The committed swipe's word, candidates and context, for post-correction.
+    private var committedGestureRanking: (word: String, candidates: [GestureCandidate], context: [String])?
     /// The word left under the caret by backspacing a swiped word whole.
     /// `currentWord` goes back onto it so typing can still extend it, but it is
     /// finished text: a swipe that follows must not treat it as a composition.
@@ -908,7 +975,7 @@ public final class InputController {
     /// (oldest first, at most two) — the context-ranking trigram's window.
     /// Sentence-ending punctuation or a newline resets it; the proxy's
     /// truncated context therefore degrades gracefully to sentence start.
-    static func precedingWords(of context: String) -> [String] {
+    public static func precedingWords(of context: String) -> [String] {
         var words: [String] = []
         var word = ""
         var sawCurrentWordBoundary = false

@@ -98,6 +98,20 @@ final class KeyboardViewController: UIInputViewController {
     /// Footprint sampling while visible (see MemoryProbe).
     private var memoryPoll: Timer?
 
+    /// Where this person's swipes land relative to the keys, learned from
+    /// every committed swipe and taken out before decoding. Kept in the
+    /// extension's own defaults: it works without Full Access.
+    private var touchOffset = TouchOffset.load(from: .standard)
+
+    /// Decode deeper than the bar shows, then let the previous words
+    /// re-sort the shortlist: the swipe equivalent of the typed-word context
+    /// ranking, and worth nine points of top-1 on recorded strokes.
+    private func rankedCandidates(for stroke: GestureStroke, decoder: GestureDecoder) -> [GestureCandidate] {
+        let candidates = decoder.decode(touchOffset.correcting(stroke), limit: GestureContext.depth)
+        return GestureContext.rerank(candidates, context: input.precedingWords,
+                                     model: ContextModel.bundled, decoder: decoder)
+    }
+
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
         debugLines.append(line)
@@ -232,23 +246,46 @@ final class KeyboardViewController: UIInputViewController {
                 return false
             }
             let started = CACurrentMediaTime()
-            // Four, so three alternatives remain after the best one is
-            // committed — the bar has three columns to fill.
-            let candidates = decoder.decode(stroke, limit: 4)
+            let offsetUsed = self.touchOffset
+            let corrected = offsetUsed.correcting(stroke)
+            let raw = decoder.decode(corrected, limit: GestureContext.depth)
+            var candidates = GestureContext.rerank(raw, context: self.input.precedingWords,
+                                                   model: ContextModel.bundled, decoder: decoder)
+            // Post-correction: this swipe is evidence about the one before it.
+            // If the pair reads better with another of that swipe's
+            // candidates, rewrite it before writing this one.
+            var revisedPrevious: String?
+            if !raw.isEmpty, let previous = self.input.revisableGesture {
+                let outcome = GestureContext.revise(
+                    previous: previous.candidates, committed: previous.word,
+                    context: previous.context, current: raw,
+                    model: ContextModel.bundled, decoder: decoder
+                )
+                if outcome.previousWord != previous.word {
+                    self.input.reviseGesture(to: outcome.previousWord)
+                    revisedPrevious = outcome.previousWord
+                    self.appendDebug("REVISED \(previous.word) → \(outcome.previousWord)")
+                }
+                candidates = outcome.current
+            }
             MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
                 return false
             }
-            self.appendDebug(String(format: "SWIPE %.1fms → ", elapsed)
+            self.appendDebug(String(format: "SWIPE %.1fms dy%+.2f → ", elapsed, offsetUsed.dy)
                              + candidates.map(\.word).joined(separator: " "))
             self.input.applyGesture(candidates)
+            self.touchOffset.learn(from: corrected, word: candidates[0].word)
+            self.touchOffset.save(to: .standard)
             // After the commit, so `committed` is what the text now says.
             self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
             self.swipeRecorder.gestureCommitted(
                 stroke: stroke, candidates: candidates,
-                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord
+                committed: self.input.currentWord.isEmpty ? candidates[0].word : self.input.currentWord,
+                revisedPrevious: revisedPrevious,
+                touchOffset: offsetUsed
             )
             return true
         }
@@ -266,7 +303,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         keyboardView.onGesturePreview = { [weak self] stroke in
             guard let self, let decoder = self.gestureDecoder else { return }
-            self.input.previewGesture(decoder.decode(stroke, limit: 3))
+            self.input.previewGesture(self.rankedCandidates(for: stroke, decoder: decoder))
             // Bar only — see previewGesture: a full refresh would re-render
             // every key mid-stroke.
             self.keyboardView.showSuggestions(self.input.suggestions)

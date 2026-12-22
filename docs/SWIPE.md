@@ -53,8 +53,10 @@ swiping on a phone and forming an impression. The pipeline:
    ```sh
    cd Packages/MonKeyboardKit
    swift run -c release swipe-bench ../../tools/corpus/swipes --misses --words
-   swift run -c release swipe-bench ../../tools/corpus/swipes --grid
-   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6
+   swift run -c release swipe-bench ../../tools/corpus/swipes --grid     # L, F, E
+   swift run -c release swipe-bench ../../tools/corpus/swipes --grid2    # coverage, turns, bulge
+   swift run -c release swipe-bench ../../tools/corpus/swipes --weights 1,2.99,0.25,1.6,1,0,0.25
+   swift run -c release swipe-bench synth /tmp/synth.jsonl --count 3000  # synthetic strokes
    ```
 
    Always `-c release`: debug is ~50x slower and the grid multiplies it. The
@@ -64,6 +66,45 @@ swiping on a phone and forming an impression. The pipeline:
    in `GestureDecoderTests` still pass. Recordings are personal data — keep
    them in the gitignored `tools/corpus/`; commit only a small curated fixture
    if one is ever needed.
+
+### First real replay (2026-09-27): 384 owner strokes, 20 sentences
+
+The owner recorded all twenty sentences on 0.1.0 (111). Replayed top-1 on
+in-vocabulary samples (all 384 were in vocabulary):
+
+| decoder                                                    | top-1 | top-3 |
+|------------------------------------------------------------|-------|-------|
+| shipped 0.1.0 (F 0.40, E 1.6)                              | 65.1% | 81.8% |
+| synthetic retune, 0.1.1 (110) (F 0.15, coverage, bulge)    | 61.5% | 79.9% |
+| refit on real strokes (L 4, F 0.5, E 0.8, C 1, T 0.5, B .25)| 70.8% | 85.7% |
+| + trigram context rerank, λ 0.5, depth 8                   | 79.7% | 89.1% |
+
+Held out by session (fit on ten, score the other ten, both directions):
+66→74 and 64→69 for the refit alone, so the weights generalise.
+
+What the strokes taught us, against the day-before assumptions:
+
+* **Real fingers are much sloppier than the synthetic noise model**, so the
+  frequency prior matters *more*, not less. The synthetic optimum (F 0.15)
+  cost 3.6 points on real data. Never ship a synthetic fit.
+* **Endpoints are off by 0.4–0.5 key widths on average**, p95 ≈ 1.2, only
+  2% beyond the 1.9 prefilter radius. The prefilter is not the problem; the
+  endpoint *weight* was, halved to 0.8.
+* **No single channel to blame.** `--explain` on the 134 misses: frequency
+  sinks 52, location 41, endpoints 41.
+* **DTW alignment** for the location channel: no gain at 3x the cost. Kept
+  behind `Weights.dtw`, off.
+* **Context is the lever.** Swapping the unigram prior for the trigram's
+  conditional probability on the shortlist (the same swap the typed-word
+  ranking makes) fixed 38 misses and broke 3. `GestureContext.rerank`, wired
+  into commit and preview. Caveat: the bench takes the previous words from
+  the prompt; on the phone they are whatever was really typed, so expect a
+  little less live.
+* **What is left** (≈20%): identical-path twins (уулс/улс, зуны/зууны,
+  зун/зуун) where even context often cannot help, short words with big
+  endpoint misses (ус, цай, аав, уух), and long strokes whose middle wanders
+  far from every template. The last class is where template matching ends
+  and a learned decoder starts; the recordings are its training data.
 
 ### The ахад → ахмад report (2026-09-24), and what the data must decide
 
@@ -83,27 +124,51 @@ Reproduced synthetically before any recording existed. Facts:
   (half a row) already puts ахмад above ахад; at 40 pt ахмад wins outright.
   That is almost certainly the owner's stroke.
 
-Candidate fixes, in the order to test against recordings (each is a
-`GestureDecoder.Weights` tweak or one more score term; the bench decides):
+### Synthetic first pass (2026-09-24) — what changed and why it is provisional
 
-1. **Frequency prior too strong for this vocabulary.** Case-inflected forms
-   are systematically 10–100x rarer than their stems and differ only at the
-   tail; a lower `frequency` weight, a clipped log-frequency, or a rank-based
-   prior would help every хүүг/хүн, ахад/ахмад, эхэд/эхэнд pair. The grid
-   search answers this directly.
-2. **Letter coverage.** Penalise a candidate for letters the finger never
-   came near (min distance from the stroke to each of the word's key centres).
-   Targets "it gave me a letter I never swiped over"; would not by itself fix
-   ахад vs ард.
-3. **Turn features.** A same-row reversal is a sharp direction change in the
-   stroke; ард has none. Counting or matching turning points (cusps > ~120°)
-   separates ахад from ард/аад where the channels cannot.
-4. **Loop-tolerant reversal templates.** Model the human loop: bulge the
-   template perpendicular to the row at a reversal by a fraction of a key so
-   the loop scores as the reversal it is, not as a visit to the row below.
-   Needs recordings to size the bulge.
-5. **Context LM rerank** (Phase 2). "миний ахад" vs "миний ахмад" is exactly a
-   trigram call, and it is already on device.
+Before any recording existed, `swipe-bench synth` generated strokes with a
+human-ish noise model (per-key landing scatter with a downward bias, point
+jitter, a loop at same-row reversals, mostly downward) over four sets:
+3,000 frequency-sampled words, 1,255 prompt words, a sloppier 3,000
+(jitter ×2, landing ×2, bigger loops), and 1,200 of the known hard pairs.
+Grid results, top-1 on in-vocabulary samples:
+
+| weights                                   | base  | prompts | sloppy | hard  |
+|-------------------------------------------|-------|---------|--------|-------|
+| shipped until 109: F 0.40                 | 86.0% | 88.9%   | 71.8%  | 41%   |
+| F 0.15                                    | 93.0% | 93.6%   | 79.7%  | 62%   |
+| F 0.15 + coverage 1.0 + loop bulge 0.25   | 94.0% | 94.6%   | 79.7%  | 68.5% |
+
+So the **frequency prior was the problem**: 0.40 → 0.15 is worth 7 points
+everywhere and holds on the sloppy set (F 0.10–0.30 are all within a point
+there). Coverage and the loop bulge add about a point each. The turn term
+separates эхэд from ард-like flat paths but trades эхэнд for it; left at 0.
+Defaults set that day: F 0.15, coverage 1.0, loop bulge 0.25, turns 0 —
+**superseded by the real-data refit above**; kept here as the record of a
+synthetic fit that did not transfer.
+
+Caveats, in order of seriousness. (1) The loop bulge was tuned on strokes
+whose loops I invented; that result is circular until real strokes replay.
+(2) The noise model may be optimistic; on real fingers the best F may sit
+higher — the sloppy set says the penalty for guessing 0.15 is small either
+way. (3) What is left in the hard set is now the irreducible class:
+байнаа/байна, уулс/улс, зун/зуун, уусан/усан are identical paths and only
+context can pick the rarer one; тэнд/тэд and өндөг/өгдөг have the extra
+letter *on* the path (dwell time might help, geometry cannot). ахад went
+50/50 → 13/50 missed.
+
+Candidate fixes still open, in the order to test against recordings:
+
+1. **Re-fit F, coverage, bulge on real strokes** (`--grid`, `--grid2`), split
+   by session. Expect F to move; accept whatever the held-out half says.
+2. **Turn features** (`turns` weight, implemented, default 0): retest on real
+   data — the synthetic trade-off may not exist with real loops.
+3. **Dwell time.** Recordings carry timing; the finger slows on intended
+   letters. A dwell-weighted location channel is the only geometric lever
+   left for the letter-on-the-path class (тэнд/тэд).
+4. **Context LM rerank** (Phase 2). "миний ахад" vs "миний ахмад" is exactly a
+   trigram call, and it is already on device; also the only fix for the
+   identical-path twins.
 
 Background reading and the evidence behind every number here: see the research
 notes in this file's *Sources* section. The two load-bearing measurements we
@@ -231,6 +296,69 @@ Don't hard-commit on space; keep the previous gesture-word revisable until the
 following word is decoded. Care needed around the proxy shadow state
 (corrections are `deleteBackward` × n + `insertText`) and the existing
 backspace-undo path.
+
+**Built (2026-10-04).** `GestureContext.revise`: when a swipe directly
+follows another swipe (nothing typed, tapped or deleted in between, same
+sentence), each of the previous swipe's top 4 candidates is paired with the
+new swipe reranked behind it, and pairs compete on summed scores. The
+previous word is rewritten only if the best pair beats the kept one by 0.5.
+`InputController.revisableGesture` / `reviseGesture(to:)` do the text edit
+(case and leading space kept, still deletes whole); a revision is recorded on
+the next sample as `revisedPrevious`.
+
+Live baseline first: 0.1.1 (129), same decoder as 117, recorded **78.3%**
+as-recorded top-1 on 396 fresh strokes (116 was 69.2% before the context
+fix). The bench's `--post` replays sessions in order with the simulation's
+own text as context (off ≈ live: 78.0%):
+
+| Strokes | Off | On (breadth 4, margin 0.5) | Revisions | Fixed | Broken |
+|---|---|---|---|---|---|
+| 759 (111+116, tuned on) | 77.1% | 80.6% | 32 | 25 | 2 |
+| 396 (129, held out) | 78.0% | 81.8% | 19 | 14 | 1 |
+
+`--post-grid` sweeps breadth × margin: margin 0 adds about a point more but
+breaks several correct words; 1.0+ gives most of the gain back. Typical
+fixes: зүүн→зүг, ортой→орой, тогтоох→тоглох, цэцэн→цэцэг, байтал→байвал.
+Not yet: revising after an explicit space or a typed next word.
+
+### Eyes-free strokes and the learned touch offset (2026-10-04)
+
+20 sessions on 0.1.1 (130) swiped mostly without looking (tagged in the
+corpus's `conditions.tsv`): 62.1% as first written, 64.6% after
+post-correction (`--post` reproduces 64.6% exactly). The strokes drift
+**down**: start/end points sit 0.39 key heights below the intended keys
+(0.14 when watching), median endpoint miss 0.61 vs 0.40 keys, little
+sideways change. A fixed upward shift of 0.35 heights lifts eyes-free to
+78.3% but costs watched swiping 1.5 points, so the shift is learned instead.
+
+`TouchOffset`: after each committed swipe, `dy` moves 10% of the way towards
+how far that stroke's first and last points sat below the written word's
+first and last keys (outliers a key or more off are ignored; ±0.5 bound);
+every stroke is shifted by it before decoding. **Vertical only**: learning
+sideways too ran away (shifting sideways makes the decoder pick words that
+confirm the shift; dx climbed to +0.3–0.5 against a measured +0.1, and
+watched accuracy dropped). Stored in the extension's own defaults (no Full
+Access needed); samples record raw points plus the offset used. `--adapt`
+replays with it, sessions in recording order:
+
+| Strokes (post-correction on) | Without offset | With offset |
+|---|---|---|
+| 111 (384) | 82.3% | 82.3% |
+| 116 (415) | 79.8% | 80.2% |
+| 129 watched (396) | 81.8% | 82.6% |
+| 130 eyes-free (396) | 64.6% | 77.5% |
+| All 80 sessions in order (1,454) | 76.7% | 80.5% |
+
+**Live on 0.1.1 (131), 2026-10-06**, 20 sessions / 399 strokes, eyes-free
+(assumed; tagged in `conditions.tsv`): **75.4%** after revisions (71.7% as
+first written; 24 revisions, 17 fixed, 2 broken), against 64.6% eyes-free on
+130. Replaying with the recorded offsets gives 74.9%, so bench and phone
+agree. This round's raw drift was only 0.19 key heights (130: 0.39), and the
+learned offset sat at about 0.2 — a fixed 0.2 scores the same 75.4%, 0.3 or
+0.4 worse — so the learner tracked the habit rather than undershooting. What
+remains is scatter, not bias: 18% of stroke ends still land more than a key
+from the intended key, and 55 of the 98 misses never reach the decoder's 8
+candidates.
 
 ## Phase 4 — Decision gate: neural or not
 

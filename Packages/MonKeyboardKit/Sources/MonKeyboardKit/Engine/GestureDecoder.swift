@@ -136,17 +136,50 @@ public struct GestureDecoder: Sendable {
         /// carries. Kristensson's linear formulation makes exactly this
         /// per-point emphasis explicit (dissertation Eq. 4.21-4.22).
         public var endpoint: Double
+        /// Letter coverage: charge a candidate for each of its letters whose
+        /// key the finger never came within half a key of, in key widths of
+        /// shortfall. "It gave me a letter I never swiped over." Zero = off.
+        public var coverage: Double
+        /// Turn matching: charge |sharp turns in the stroke − sharp turns in
+        /// the template|. A same-row reversal (ахад) is a U-turn the flat
+        /// alternative (ард) does not have, and the averaged channels barely
+        /// see it. Zero = off.
+        public var turns: Double
+        /// Loop-tolerant reversals: bulge the template at a same-row reversal
+        /// by this many key heights, downward, because a finger loops rather
+        /// than retraces. Zero = the ideal zero-area reversal.
+        public var loopBulge: Double
+        /// Alignment for the location channel: 0 = SHARK2's index-aligned
+        /// sum over the resampled points; 1 = dynamic time warping, which
+        /// lets a stroke that lingers or hurries along part of the path still
+        /// match the template point for point. Real strokes do both.
+        public var dtw: Double
 
-        public init(shape: Double = 1.0, location: Double = 2.99,
-                    frequency: Double = 0.40, endpoint: Double = 1.6) {
+        public init(shape: Double = 1.0, location: Double = 4.0,
+                    frequency: Double = 0.5, endpoint: Double = 0.8,
+                    coverage: Double = 1.0, turns: Double = 0.5, loopBulge: Double = 0.25,
+                    dtw: Double = 0) {
             self.shape = shape
             self.location = location
             self.frequency = frequency
             self.endpoint = endpoint
+            self.coverage = coverage
+            self.turns = turns
+            self.loopBulge = loopBulge
+            self.dtw = dtw
         }
 
-        /// FUTO's Optuna-tuned SHARK2 baseline for shape/location/frequency,
-        /// plus the endpoint term tuned on owner reports.
+        /// Fitted on the owner's 384 recorded strokes (2026-09-27, 20
+        /// sentences, replayed with `swipe-bench --grid/--grid2`) and checked
+        /// by fitting on half the sessions and scoring the other half in
+        /// both directions: shipped 65.1% top-1 → 70.8% with these, and each
+        /// half improved held-out (66→74, 64→69). Notes: the synthetic pass
+        /// the day before had pushed frequency DOWN to 0.15 and that lost
+        /// 3.6 points on real strokes — real fingers are far sloppier than
+        /// the noise model, so the prior matters more, not less. Endpoints
+        /// cost 0.8 not 1.6 because real starts and ends sit 0.4–0.5 key
+        /// widths off on average (p95 ≈ 1.2). Turn matching earned 0.5 on
+        /// real data. DTW alignment was a wash at 3x the cost; off.
         public static let `default` = Weights()
     }
 
@@ -209,8 +242,13 @@ public struct GestureDecoder: Sendable {
         letters[Int(sequenceStarts[index])..<Int(sequenceStarts[index + 1])]
     }
 
+    /// ln(corpus frequency) as the score uses it; nil if not in the vocabulary.
+    public func logFrequency(of word: String) -> Double? {
+        words.firstIndex(of: word.lowercased()).map { logFrequency[$0] }
+    }
+
     /// Consecutive duplicates removed: a repeated letter cannot bend the path.
-    static func collapse(_ word: String) -> [Character] {
+    public static func collapse(_ word: String) -> [Character] {
         var out: [Character] = []
         for character in word.lowercased() where out.last != character {
             out.append(character)
@@ -233,6 +271,7 @@ public struct GestureDecoder: Sendable {
         // gate below reject every candidate. Equidistant samples are far enough
         // apart that the chords between them cut across the noise.
         let strokeLength = Self.pathLength(sampled)
+        let strokeTurns = weights.turns > 0 ? Self.sharpTurns(sampled) : 0
 
         // Letter ids indexed into a flat array: every candidate looks up every
         // one of its letters, and hashing Characters there was the decode's
@@ -244,11 +283,11 @@ public struct GestureDecoder: Sendable {
 
         var results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            radius: endpointRadius, limit: limit)
+                            strokeTurns: strokeTurns, radius: endpointRadius, limit: limit)
         if results.isEmpty {
             results = score(stroke: stroke, centers: centers, sampled: sampled,
                             normalized: normalized, strokeLength: strokeLength,
-                            radius: fallbackEndpointRadius, limit: limit)
+                            strokeTurns: strokeTurns, radius: fallbackEndpointRadius, limit: limit)
         }
         return results
     }
@@ -258,6 +297,7 @@ public struct GestureDecoder: Sendable {
                        sampled: [CGPoint],
                        normalized: [CGPoint],
                        strokeLength: CGFloat,
+                       strokeTurns: Int,
                        radius: CGFloat,
                        limit: Int) -> [GestureCandidate] {
         let tolerance = radius * stroke.keyWidth
@@ -273,7 +313,7 @@ public struct GestureDecoder: Sendable {
                 for index in indices {
                     guard let candidate = evaluate(
                         index: Int(index), stroke: stroke, centers: centers, sampled: sampled,
-                        normalized: normalized, strokeLength: strokeLength
+                        normalized: normalized, strokeLength: strokeLength, strokeTurns: strokeTurns
                     ) else { continue }
                     best.append(candidate)
                 }
@@ -287,7 +327,8 @@ public struct GestureDecoder: Sendable {
                           centers: [CGPoint?],
                           sampled: [CGPoint],
                           normalized: [CGPoint],
-                          strokeLength: CGFloat) -> GestureCandidate? {
+                          strokeLength: CGFloat,
+                          strokeTurns: Int) -> GestureCandidate? {
         // Length gate FIRST, computed without building anything: a three-letter
         // path cannot explain a long sweep. This is the only cheap rejection
         // available, and it has to come before the allocations below — scoring
@@ -298,15 +339,22 @@ public struct GestureDecoder: Sendable {
             let ratio = templateLength / strokeLength
             guard ratio > 0.4, ratio < 2.5 else { return nil }
         }
-        guard let template = trace(index, centers: centers) else { return nil }
+        guard var template = trace(index, centers: centers) else { return nil }
+        if weights.loopBulge > 0 {
+            template = Self.bulgeReversals(template, by: weights.loopBulge * stroke.keyHeight)
+        }
         let resampled = Self.resample(template, count: Self.sampleCount)
         guard resampled.count == Self.sampleCount else { return nil }
 
         var location: CGFloat = 0
-        for i in 0..<Self.sampleCount {
-            location += sampled[i].distance(to: resampled[i])
+        if weights.dtw > 0 {
+            location = Self.warpedDistance(sampled, resampled) / (CGFloat(Self.sampleCount) * stroke.keyWidth)
+        } else {
+            for i in 0..<Self.sampleCount {
+                location += sampled[i].distance(to: resampled[i])
+            }
+            location /= CGFloat(Self.sampleCount) * stroke.keyWidth
         }
-        location /= CGFloat(Self.sampleCount) * stroke.keyWidth
 
         let templateShape = Self.normalizeShape(resampled)
         var shape: CGFloat = 0
@@ -328,10 +376,32 @@ public struct GestureDecoder: Sendable {
                 / stroke.keyWidth
         }
 
+        var coverage: CGFloat = 0
+        if weights.coverage > 0 {
+            // Nearest approach of the stroke to each of the word's keys, less
+            // half a key: passing anywhere over the key is free.
+            let free = stroke.keyWidth / 2
+            for point in template {
+                var nearest = CGFloat.greatestFiniteMagnitude
+                for sample in sampled {
+                    let d = point.distance(to: sample)
+                    if d < nearest { nearest = d }
+                }
+                coverage += max(0, nearest - free) / stroke.keyWidth
+            }
+        }
+
+        var turnMismatch = 0
+        if weights.turns > 0 {
+            turnMismatch = abs(strokeTurns - Self.sharpTurns(resampled))
+        }
+
         let score = weights.frequency * logFrequency[index]
             - weights.location * Double(location)
             - weights.shape * Double(shape)
             - weights.endpoint * Double(endpoints)
+            - weights.coverage * Double(coverage)
+            - weights.turns * Double(turnMismatch)
         return GestureCandidate(word: words[index], score: score)
     }
 
@@ -437,6 +507,78 @@ public struct GestureDecoder: Sendable {
     }
 
     // MARK: - Geometry
+
+    /// Sharp direction changes along a resampled polyline. Direction is taken
+    /// over a window of `window` samples either side so a loop several
+    /// samples wide still reads as one turn, and jitter between neighbours
+    /// does not. A turn is counted where the heading changes by more than
+    /// 120°, and consecutive counted samples collapse into one turn.
+    static func sharpTurns(_ points: [CGPoint], window: Int = 3) -> Int {
+        guard points.count > 2 * window + 1 else { return 0 }
+        var turns = 0
+        var inTurn = false
+        for i in window..<(points.count - window) {
+            let before = points[i] - points[i - window]
+            let after = points[i + window] - points[i]
+            let lb = before.magnitude, la = after.magnitude
+            guard lb > 0, la > 0 else { continue }
+            let cosine = (before.x * after.x + before.y * after.y) / (lb * la)
+            let sharp = cosine < -0.5 // > 120°
+            if sharp, !inTurn { turns += 1 }
+            inTurn = sharp
+        }
+        return turns
+    }
+
+    /// Where a template retraces along a row (a→х→а), a finger loops instead.
+    /// Insert a vertex `bulge` below the reversal point so the ideal trace
+    /// has the loop's extent; the reversal vertex itself stays, so the path
+    /// still passes over the key.
+    static func bulgeReversals(_ points: [CGPoint], by bulge: CGFloat) -> [CGPoint] {
+        guard points.count >= 3, bulge > 0 else { return points }
+        var out: [CGPoint] = [points[0]]
+        for i in 1..<(points.count - 1) {
+            let a = points[i - 1], b = points[i], c = points[i + 1]
+            let sameRow = abs(a.y - b.y) < 1 && abs(b.y - c.y) < 1
+            let turnsBack = (b.x - a.x) * (c.x - b.x) < 0
+            if sameRow, turnsBack {
+                // Half-way out, the loop's bottom, half-way back.
+                let dx = (b.x - a.x) * 0.5
+                out.append(CGPoint(x: b.x - dx * 0.4, y: b.y + bulge * 0.7))
+                out.append(CGPoint(x: b.x, y: b.y + bulge))
+                out.append(CGPoint(x: b.x - dx * 0.4, y: b.y + bulge * 0.7))
+            } else {
+                out.append(b)
+            }
+        }
+        out.append(points[points.count - 1])
+        return out
+    }
+
+    /// Dynamic time warping distance between two equal-length polylines with
+    /// a Sakoe-Chiba band of `band` samples, so alignment may slip but not
+    /// run away. Returns the summed matched distance (comparable to the
+    /// index-aligned sum when the paths line up).
+    static func warpedDistance(_ a: [CGPoint], _ b: [CGPoint], band: Int = 6) -> CGFloat {
+        let n = a.count, m = b.count
+        guard n > 0, m > 0 else { return 0 }
+        let inf = CGFloat.greatestFiniteMagnitude
+        var previous = [CGFloat](repeating: inf, count: m + 1)
+        var current = [CGFloat](repeating: inf, count: m + 1)
+        previous[0] = 0
+        for i in 1...n {
+            current[0] = inf
+            let low = max(1, i - band), high = min(m, i + band)
+            if low > 1 { for j in 1..<low { current[j] = inf } }
+            for j in low...high {
+                let cost = a[i - 1].distance(to: b[j - 1])
+                current[j] = cost + min(previous[j], previous[j - 1], current[j - 1])
+            }
+            if high < m { for j in (high + 1)...m { current[j] = inf } }
+            swap(&previous, &current)
+        }
+        return previous[m]
+    }
 
     static func pathLength(_ points: [CGPoint]) -> CGFloat {
         guard points.count > 1 else { return 0 }
