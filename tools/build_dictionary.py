@@ -27,6 +27,7 @@ from collections import Counter
 from pathlib import Path
 
 from encode_lexicon import write_mkd1
+from refresh_words import write_swipe_words
 
 MONGOLIAN = re.compile(r"^[а-яёөү]+(?:-[а-яёөү]+)?$")
 TOKEN = re.compile(r"[а-яёөүА-ЯЁӨҮ]+(?:-[а-яёөүА-ЯЁӨҮ]+)?")
@@ -35,8 +36,6 @@ MIN_FREQ = 3
 MIN_LEN = 2
 MAX_LEN = 24
 MAX_WORDS = 500_000
-# Vocabulary size for gesture (swipe) decoding — see the note at the write site.
-SWIPE_WORDS = 40_000
 
 # Pairs users habitually mistype; corpus text contains these typos too, and a
 # typo present in the dictionary can never be autocorrected.
@@ -342,19 +341,9 @@ def main(paths):
         for w, c in sorted(top.items(), key=lambda kv: -kv[1]):
             f.write(f"{w}\t{c}\n")
 
-    # Swipe vocabulary: the most frequent slice only, shipped separately
-    # because gesture decoding must NOT see the agglutinative tail. Measured on
-    # this layout (docs/SWIPE.md): going 40K → 100K costs 18% of gesture
-    # clarity and more than doubles the candidates scored per stroke, while the
-    # tail forms swipe badly anyway. Coverage for the tail comes from offering
-    # inflected siblings of the matched stem, not from swiping them directly.
-    ranked = sorted(top.items(), key=lambda kv: -kv[1])[:SWIPE_WORDS]
     # Large data ships once, from the app bundle (see SharedData.swift).
     swipe_path = out_dir.parent / "Packages/MonKeyboardKit/SharedData/swipe-words.tsv"
-    with open(swipe_path, "w", encoding="utf-8") as f:
-        for w, c in ranked:
-            f.write(f"{w}\t{c}\n")
-    print(f"wrote swipe-words.tsv: {len(ranked):,} words "
+    print(f"wrote swipe-words.tsv: {write_swipe_words(swipe_path, top):,} words "
           f"({swipe_path.stat().st_size / 1e6:.1f} MB)")
 
     # Encode MKD1 with its precomputed correction-bucket index.
