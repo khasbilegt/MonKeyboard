@@ -86,7 +86,10 @@ public final class InputController {
     public private(set) var shiftState: ShiftState = .lowercase
     public private(set) var layer: Layer = .letters
     /// The word currently being composed (up to the cursor).
-    public private(set) var currentWord: String = ""
+    public private(set) var currentWord: String = "" {
+        // Any other word is a new decision (see `revertedWord`).
+        didSet { if currentWord != revertedWord { revertedWord = nil } }
+    }
 
     public var settings: InputSettings
     public var engine: any SuggestionEngine {
@@ -117,7 +120,9 @@ public final class InputController {
     /// A word was finished, with the word finished right before it in the
     /// same sentence (nil at a sentence start). Feeds on-device learning
     /// (PersonalModel); fires wherever `onWordCommitted` does, and also for a
-    /// word ended by punctuation.
+    /// word ended by punctuation. A swiped or autocorrected word is reported
+    /// only once it stands — at the next key, swipe or caret move — so one the
+    /// user takes back is never learned.
     public var onWordFinished: ((_ word: String, _ previous: String?) -> Void)?
     /// Observation only — a swiped word was removed whole by backspace.
     public var onGestureDeleted: ((String) -> Void)?
@@ -132,9 +137,16 @@ public final class InputController {
     private var composedLetters = 0
 
     private let proxy: TextProxy
-    /// Set when the last space applied an autocorrection; backspace right
-    /// after reverts it (system behavior).
-    private var lastAutocorrect: (typed: String, corrected: String)?
+    /// Set when the last key applied an autocorrection or shortcut, with what
+    /// that key wrote after it (a space or a mark); backspace right after
+    /// reverts it (system behavior).
+    private var lastAutocorrect: (typed: String, corrected: String, trailing: String)?
+    /// A word whose correction the user just reverted. It stands as typed: the
+    /// next space must not apply the same correction again.
+    private var revertedWord: String?
+    /// A finished word that one backspace or bar tap can still take back,
+    /// waiting to be reported (see `onWordFinished`).
+    private var heldWord: (word: String, previous: String?)?
 
     // MARK: Latin (transliterated) composition
 
@@ -144,9 +156,16 @@ public final class InputController {
     /// itself is `currentWord`; this is only what was rendered for it, so a
     /// commit knows how much to replace.
     private var latinDisplayed: String?
+    /// Where that composition sits: the text before it when it began, and what
+    /// was shown before the latest change (a host may report one key late).
+    private var latinAnchor = ""
+    private var latinPreviouslyDisplayed = ""
     private var isLatinMode: Bool { settings.inputMode == .latin }
     private var composingLatin: Bool { latinDisplayed != nil }
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
+    /// Marks that end a word the way a space does, and so apply its pending
+    /// correction. Not digits, hyphens or slashes: those sit inside tokens.
+    private static let correctingMarks: Set<Character> = [".", ",", "!", "?", ":", ";", "…"]
     private static let wordBreakers: Set<Character> = [
         " ", "\n", ".", ",", "!", "?", ":", ";", "(", ")", "\"", "…",
     ]
@@ -171,11 +190,19 @@ public final class InputController {
         // would wipe the composition on each keystroke. The composition is
         // the truth until it commits.
         if composingLatin {
-            onStateChange?()
-            return
+            if latinCompositionIsInPlace {
+                onStateChange?()
+                return
+            }
+            // The caret left it, or the host took the text: it is ordinary
+            // text now, wherever it is, and must not be replayed here.
+            latinDisplayed = nil
+            if settings.latinMarkedText { proxy.unmarkText() }
         }
+        releaseHeldWord()
+        gesturePreview = nil
         let before = proxy.textBeforeCursor ?? ""
-        currentWord = Self.trailingWord(of: before)
+        currentWord = hasSelection ? "" : Self.trailingWord(of: before)
         composedLetters = 0
         // The cursor moved or the selection changed under us, so nothing we were
         // holding about the last word survives: an owed space, a written one, and
@@ -183,7 +210,6 @@ public final class InputController {
         // the caret has left. Keeping them let a selection + backspace fire the
         // gesture's multi-character delete and eat text either side.
         endGestureAlternatives()
-        finishedWord = nil
         pendingSpace = false
         autoSpaceTrailing = false
         lastKeyWasSpace = false
@@ -201,6 +227,15 @@ public final class InputController {
     /// word (the common case — e.g. autocorrect on space reuses the last
     /// keystroke's result), computes in place otherwise.
     public var suggestions: [Suggestion] {
+        if let gesturePreview { return styledForShift(gesturePreview) }
+        guard currentWord == revertedWord else { return computedSuggestions }
+        // Nothing will be applied, so nothing may look about to be.
+        return computedSuggestions.map {
+            Suggestion(text: $0.text, isLiteral: $0.isLiteral, isQuoted: $0.isQuoted)
+        }
+    }
+
+    private var computedSuggestions: [Suggestion] {
         if let cached = cachedSuggestions, cached.word == currentWord {
             return styledForShift(cached.list)
         }
@@ -230,10 +265,33 @@ public final class InputController {
     /// composition, it does not.
     public var precedingWords: [String] {
         let text = proxy.textBeforeCursor ?? ""
-        let replacesComposition = !currentWord.isEmpty
-            && committedGesture == nil
-            && finishedWord != currentWord
-        return Self.precedingWords(of: replacesComposition ? text : text + " ")
+        return Self.precedingWords(of: isTypingWord ? text : text + " ")
+    }
+
+    /// Whether the word before the caret is one being typed right now, start
+    /// to end — the only thing a swipe may replace. A word merely under the
+    /// caret (reopened by backspacing its space, or by a tap) is finished
+    /// text, touched up or not, and a swipe after it adds the next word.
+    private var isTypingWord: Bool {
+        composedLetters > 0 && composedLetters >= currentWord.count
+    }
+
+    /// Whether text is selected. The first edit replaces it whole, so nothing
+    /// may count characters back from the caret while it is there.
+    private var hasSelection: Bool { proxy.selectedText?.isEmpty == false }
+
+    /// Before an insertion that will replace a selection: whatever was being
+    /// composed is not at the caret. Returns whether there was a selection.
+    @discardableResult
+    private func yieldToSelection() -> Bool {
+        guard !composingLatin, hasSelection else { return false }
+        endGestureAlternatives()
+        lastAutocorrect = nil
+        currentWord = ""
+        composedLetters = 0
+        pendingSpace = false
+        autoSpaceTrailing = false
+        return true
     }
 
     /// Store an asynchronously computed list; ignored if composition moved on.
@@ -273,11 +331,13 @@ public final class InputController {
         // handleBackspace, where it deletes the swiped word whole. Literal input
         // is exempt too, because resolveAutoSpace needs the state first.
         if action != .space { lastKeyWasSpace = false }
+        gesturePreview = nil // a key by the other thumb ends the stroke's say
         switch action {
-        case .input, .space, .return, .backspace:
-            finishedWord = nil // the text changes; backspace re-marks it below
-        case .shift, .switchLayer, .nextKeyboard, .emoji:
-            break // the next swipe may still need to know
+        case .input, .space, .return:
+            releaseHeldWord()
+            yieldToSelection()
+        case .backspace, .shift, .switchLayer, .nextKeyboard, .emoji:
+            break // backspace may yet take the held word back
         }
         switch action {
         case .return:
@@ -326,7 +386,14 @@ public final class InputController {
                     finished(word, .typed)
                 }
             } else if composedLetters > 0, !currentWord.isEmpty {
-                finished(currentWord, .typed)
+                if let replacement = pendingReplacement {
+                    replaceCurrentWord(with: replacement, trailing: "", reportCommit: true)
+                    // The line may already be sent: nothing to revert into.
+                    lastAutocorrect = nil
+                    releaseHeldWord()
+                } else {
+                    finished(currentWord, .typed)
+                }
             }
             composedLetters = 0
             proxy.insertText("\n")
@@ -346,13 +413,17 @@ public final class InputController {
     /// composed like punctuation does, but takes an owed space the way a new
     /// word would ("сайн 😊", not "сайн😊"), and leaves shift alone.
     public func insertEmoji(_ emoji: String) {
+        releaseHeldWord()
+        gesturePreview = nil
+        yieldToSelection()
         lastAutocorrect = nil
         lastKeyWasSpace = false
-        finishedWord = nil
         if composingLatin {
             if let word = commitLatinComposition(trailing: "") {
-                onWordCommitted?(word, .typed)
+                finished(word, .typed)
             }
+        } else if composedLetters > 0, !currentWord.isEmpty {
+            finished(currentWord, .typed, reportCommit: false)
         }
         endGestureAlternatives()
         if pendingSpace {
@@ -397,6 +468,8 @@ public final class InputController {
     /// exactly like tapping a candidate on the system keyboard. Tapping the
     /// literal additionally learns the typed word.
     public func applySuggestion(_ suggestion: Suggestion) {
+        gesturePreview = nil
+        let replacesSelection = yieldToSelection()
         // Correcting a swipe: the word is already committed with its space, so
         // remove it wholesale rather than deleting the (empty) composition.
         if showingGestureAlternatives, committedGesture != nil {
@@ -407,6 +480,9 @@ public final class InputController {
             // suggestion tap add a second word instead of replacing this one.
             proxy.insertText(separator + suggestion.text + " ")
             endGestureAlternatives()
+            // What they meant, in place of what the swipe was read as.
+            heldWord = (suggestion.text, heldWord?.previous)
+            releaseHeldWord()
             currentWord = ""
             composedLetters = 0
             pendingSpace = false
@@ -415,6 +491,7 @@ public final class InputController {
             onStateChange?()
             return
         }
+        releaseHeldWord()
         lastAutocorrect = nil
         if suggestion.isLiteral, suggestion.text.count >= 2,
            !engine.contains(suggestion.text) {
@@ -425,7 +502,11 @@ public final class InputController {
             commitLatinComposition(with: suggestion.text, trailing: " ")
         } else {
             for _ in 0..<currentWord.count { proxy.deleteBackward() }
-            proxy.insertText(suggestion.text + " ")
+            // A next-word prediction tapped right after a mark ("сайн,") needs
+            // the space no key has written.
+            let separator = currentWord.isEmpty && !replacesSelection
+                && Self.needsLeadingSpace(before: proxy.textBeforeCursor ?? "") ? " " : ""
+            proxy.insertText(separator + suggestion.text + " ")
         }
         // A fresh word replaced whatever was here, so an older gesture is no
         // longer the thing backspace should remove.
@@ -448,29 +529,28 @@ public final class InputController {
     /// at the start of a sentence is capitalised like a typed word.
     public func applyGesture(_ candidates: [GestureCandidate]) {
         guard let best = candidates.first else { return }
+        gesturePreview = nil
+        releaseHeldWord()
+        let replacesSelection = yieldToSelection()
         // What this swipe was ranked against, kept so the next swipe can
         // reconsider it (see `revisableGesture`).
         let rankedAgainst = precedingWords
-        let cased = shiftState.isUppercased ? best.word.capitalized : best.word
-        // A word the LAST gesture committed is finished text, not a composition
-        // to overwrite. `currentWord` deliberately stays on it so typing can
-        // extend it — but that made every new swipe delete the previous word
-        // before writing its own. Only a *typed* composition gets replaced.
-        // Same for the word a whole-word delete leaves the caret on: it was
-        // finished before the deleted swipe was written, so a swipe here adds
-        // the next word rather than overwriting that one.
-        if committedGesture != nil || (finishedWord != nil && finishedWord == currentWord) {
-            endGestureAlternatives()
-            currentWord = ""
+        let cased = casedForShift(best.word)
+        // Only a word being typed is a composition to overwrite. A word the
+        // last gesture committed, or one the caret merely rests on, is
+        // finished text even though `currentWord` stays on it so that typing
+        // can extend it: a swipe there adds the next word.
+        if isTypingWord {
+            for _ in 0..<currentWord.count { proxy.deleteBackward() }
         }
-        finishedWord = nil
+        endGestureAlternatives()
         composedLetters = 0
-        for _ in 0..<currentWord.count { proxy.deleteBackward() }
         // Space goes IN FRONT, not behind — the system keyboard's convention.
         // A trailing space would have to be deleted again before a comma or a
         // full stop, and it makes backspace ambiguous (is it removing the space
         // or the word?). Leading it means the text always ends on the word.
-        let separator = Self.needsLeadingSpace(before: proxy.textBeforeCursor ?? "") ? " " : ""
+        let separator = !replacesSelection
+            && Self.needsLeadingSpace(before: proxy.textBeforeCursor ?? "") ? " " : ""
         let inserted = separator + cased
         proxy.insertText(inserted)
         // Composition stays on the word, so typing on extends it and the
@@ -490,7 +570,7 @@ public final class InputController {
         // Three alternatives: the bar has three columns, and the decoder may
         // hand over a deeper list so the context rerank has room to work.
         cachedSuggestions = (cased, candidates.dropFirst().prefix(3).map {
-            Suggestion(text: shiftState.isUppercased ? $0.word.capitalized : $0.word)
+            Suggestion(text: casedForShift($0.word))
         })
         showingGestureAlternatives = true
         // The space is owed, not written: what comes next decides whether it
@@ -498,8 +578,17 @@ public final class InputController {
         pendingSpace = true
         autoSpaceTrailing = false
         if shiftState == .shifted { shiftState = .lowercase }
-        finished(cased, .gesture)
+        finished(cased, .gesture, held: true)
         onStateChange?()
+    }
+
+    /// A swiped word as the shift key would have typed it.
+    private func casedForShift(_ word: String) -> String {
+        switch shiftState {
+        case .lowercase: word
+        case .shifted: word.prefix(1).uppercased() + word.dropFirst()
+        case .capsLock: word.uppercased()
+        }
     }
 
     /// Whether a word inserted here needs a space in front: yes unless we are
@@ -521,11 +610,10 @@ public final class InputController {
         slots.append(rest.first ?? Suggestion(text: "")) // spacer keeps it centred
         slots.append(Suggestion(text: best.word, isAutocorrect: true))
         if rest.count > 1 { slots.append(rest[1]) }
-        // Keyed by the live composition, not "": a swipe can start after some
-        // letters were typed, and a mismatched key makes the getter fall
-        // straight through to the engine and the preview never shows.
-        cachedSuggestions = (currentWord, slots)
-        showingGestureAlternatives = true
+        // Kept apart from the real suggestions: a preview is only ever looked
+        // at. Stored among them it could be applied by a space from the other
+        // thumb, and dropping it lost the last swipe's alternatives.
+        gesturePreview = slots
         // Deliberately no onStateChange: that re-renders the whole key grid,
         // and this fires ~25 times a second with the finger still moving. The
         // caller pushes `suggestions` straight to the bar instead.
@@ -533,10 +621,13 @@ public final class InputController {
 
     /// Drop a live preview when its gesture is abandoned.
     public func clearGesturePreview() {
-        guard showingGestureAlternatives, committedGesture == nil else { return }
-        endGestureAlternatives()
+        guard gesturePreview != nil else { return }
+        gesturePreview = nil
         onStateChange?()
     }
+
+    /// The live preview's bar slots, while a swipe is under way.
+    private var gesturePreview: [Suggestion]?
 
     private func endGestureAlternatives() {
         showingGestureAlternatives = false
@@ -571,8 +662,10 @@ public final class InputController {
     public func reviseGesture(to word: String) {
         guard let old = committedGesture, revisableGesture != nil,
               word.lowercased() != old.lowercased() else { return }
-        let capitalised = old.first?.isUppercase == true
-        let cased = capitalised ? word.capitalized : word.lowercased()
+        let allCaps = old.count > 1 && old == old.uppercased()
+        let cased = allCaps ? word.uppercased()
+            : old.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst()
+            : word.lowercased()
         let separator = String(repeating: " ", count: max(committedGestureLength - old.count, 0))
         for _ in 0..<committedGestureLength { proxy.deleteBackward() }
         proxy.insertText(separator + cased)
@@ -582,7 +675,27 @@ public final class InputController {
         if let ranking = committedGestureRanking {
             committedGestureRanking = (word.lowercased(), ranking.candidates, ranking.context)
         }
+        heldWord?.word = cased
         onGestureRevised?(old, cased)
+    }
+
+    /// The user removed `word` from the suggestions: it must not return by way
+    /// of the last swipe's shortlist either.
+    public func forgetGestureCandidate(_ word: String) {
+        guard let ranking = committedGestureRanking else { return }
+        committedGestureRanking = (
+            ranking.word,
+            ranking.candidates.filter { $0.word.lowercased() != word.lowercased() },
+            ranking.context
+        )
+    }
+
+    /// The keyboard is going away: nothing held can be taken back any more,
+    /// and the system keeps whatever Latin was being composed as typed.
+    public func settle() {
+        releaseHeldWord()
+        gesturePreview = nil
+        latinDisplayed = nil
     }
 
     /// The word the last gesture committed, so tapping an alternative replaces
@@ -593,11 +706,6 @@ public final class InputController {
     private var committedGestureLength = 0
     /// The committed swipe's word, candidates and context, for post-correction.
     private var committedGestureRanking: (word: String, candidates: [GestureCandidate], context: [String])?
-    /// The word left under the caret by backspacing a swiped word whole.
-    /// `currentWord` goes back onto it so typing can still extend it, but it is
-    /// finished text: a swipe that follows must not treat it as a composition.
-    private var finishedWord: String?
-
     /// A space is OWED but not yet written. Set when a gesture commits a word:
     /// the text ends on the word, and what comes next decides. A letter or digit
     /// gets the space; a comma, full stop or quote attaches directly. This is
@@ -679,6 +787,13 @@ public final class InputController {
         // before it.
         if !MongolianLayout.alphabet.contains(text.lowercased()),
            composedLetters > 0, !currentWord.isEmpty {
+            // Punctuation applies the pending correction just as space does.
+            if text.count == 1, let mark = text.first, Self.correctingMarks.contains(mark),
+               let replacement = pendingReplacement {
+                replaceCurrentWord(with: replacement, trailing: text, reportCommit: false)
+                if shiftState == .shifted { shiftState = .lowercase }
+                return
+            }
             finished(currentWord, .typed, reportCommit: false)
         }
         let output = shiftState.isUppercased ? text.uppercased() : text
@@ -705,37 +820,18 @@ public final class InputController {
             let typed = currentWord
             let expansion = shortcuts[typed.lowercased()]
             guard let word = commitLatinComposition(with: expansion, trailing: " ") else { return }
-            if word != typed { lastAutocorrect = (typed: typed, corrected: word) }
+            if word != typed { lastAutocorrect = (typed: typed, corrected: word, trailing: " ") }
             lastKeyWasSpace = true
             lastSpaceAt = now()
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
             if composed { finished(word, .typed) }
             return
         }
-        // Shortcuts expand first and win over autocorrect (system behavior).
-        if !currentWord.isEmpty,
-           let expansion = shortcuts[currentWord.lowercased()] {
-            let typed = currentWord
-            for _ in 0..<typed.count { proxy.deleteBackward() }
-            proxy.insertText(expansion + " ")
-            lastAutocorrect = (typed: typed, corrected: expansion)
+        if let replacement = pendingReplacement {
+            replaceCurrentWord(with: replacement, trailing: " ", reportCommit: true)
             lastKeyWasSpace = true
-            currentWord = ""
+            lastSpaceAt = now()
             applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-            return
-        }
-        if settings.autocorrect,
-           !currentWord.isEmpty,
-           let correction = suggestions.first(where: { $0.isAutocorrect }),
-           correction.text != currentWord {
-            let typed = currentWord
-            for _ in 0..<typed.count { proxy.deleteBackward() }
-            proxy.insertText(correction.text + " ")
-            lastAutocorrect = (typed: typed, corrected: correction.text)
-            lastKeyWasSpace = true
-            currentWord = ""
-            applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
-            if composed { finished(correction.text, .typed) }
             return
         }
         if composed { finished(currentWord, .typed) }
@@ -760,6 +856,52 @@ public final class InputController {
         applyAutoShiftIfNeeded(context: proxy.textBeforeCursor ?? "")
     }
 
+    private struct Replacement {
+        let text: String
+        /// A text shortcut's expansion, which is no word of its own.
+        let isShortcut: Bool
+    }
+
+    /// What ending the current word now would put in its place. Shortcuts
+    /// expand first and win over autocorrect (system behavior).
+    private var pendingReplacement: Replacement? {
+        guard !currentWord.isEmpty, currentWord != revertedWord else { return nil }
+        if let expansion = shortcuts[currentWord.lowercased()] {
+            return Replacement(text: expansion, isShortcut: true)
+        }
+        guard settings.autocorrect,
+              let correction = suggestions.first(where: \.isAutocorrect),
+              correction.text != currentWord else { return nil }
+        return Replacement(text: correction.text, isShortcut: false)
+    }
+
+    /// Swap the word before the caret for its replacement, then write the key
+    /// that ended it. Reported before that key, so that a full stop doesn't
+    /// hide the word before this one.
+    private func replaceCurrentWord(with replacement: Replacement, trailing: String, reportCommit: Bool) {
+        let typed = currentWord
+        let composed = composedLetters > 0
+        for _ in 0..<typed.count { proxy.deleteBackward() }
+        proxy.insertText(replacement.text)
+        if composed, !replacement.isShortcut {
+            finished(replacement.text, .typed, reportCommit: reportCommit, held: true)
+        }
+        if !trailing.isEmpty { proxy.insertText(trailing) }
+        lastAutocorrect = (typed: typed, corrected: replacement.text, trailing: trailing)
+        currentWord = ""
+        composedLetters = 0
+    }
+
+    /// Whether the last correction is still right before the caret. The host
+    /// may have moved the caret or cleared the field since, and reverting
+    /// there would delete someone else's text.
+    private func isAtCaret(_ revert: (typed: String, corrected: String, trailing: String)) -> Bool {
+        let written = revert.corrected + revert.trailing
+        // Some fields report only the current line.
+        let line = written.split(separator: "\n", omittingEmptySubsequences: false).last.map(String.init)
+        return (proxy.textBeforeCursor ?? "").hasSuffix(line ?? written)
+    }
+
     private func handleBackspace() {
         // Deleting invalidates any space owed or auto-written.
         defer { pendingSpace = false; autoSpaceTrailing = false }
@@ -768,7 +910,8 @@ public final class InputController {
         // below would keep deleting past it and eat the surrounding words, which
         // is exactly what happened when a double-tapped word was backspaced
         // while a swiped word was still queued for whole-word deletion.
-        if let selected = proxy.selectedText, !selected.isEmpty {
+        if hasSelection {
+            releaseHeldWord()
             endGestureAlternatives()
             lastAutocorrect = nil
             proxy.deleteBackward()
@@ -781,19 +924,20 @@ public final class InputController {
         // rather than nibbling a letter off the end.
         if let deleted = committedGesture {
             let length = committedGestureLength
+            heldWord = nil
             endGestureAlternatives()
             for _ in 0..<length { proxy.deleteBackward() }
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
-            finishedWord = currentWord.isEmpty ? nil : currentWord
             composedLetters = 0
             onGestureDeleted?(deleted)
             return
         }
         // Backspace immediately after an autocorrect reverts to the typed
         // word (removes "corrected " and restores the original).
-        if let revert = lastAutocorrect {
+        if let revert = lastAutocorrect, isAtCaret(revert) {
             lastAutocorrect = nil
-            for _ in 0..<(revert.corrected.count + 1) { proxy.deleteBackward() }
+            heldWord = nil
+            for _ in 0..<(revert.corrected.count + revert.trailing.count) { proxy.deleteBackward() }
             currentWord = revert.typed
             composedLetters = revert.typed.count
             if isLatinMode {
@@ -801,9 +945,12 @@ public final class InputController {
                 renderLatinComposition(showing: revert.typed)
             } else {
                 proxy.insertText(revert.typed)
+                revertedWord = revert.typed
             }
             return
         }
+        lastAutocorrect = nil
+        releaseHeldWord()
         if composingLatin {
             if !currentWord.isEmpty { currentWord.removeLast() }
             composedLetters = max(0, composedLetters - 1)
@@ -845,7 +992,9 @@ public final class InputController {
         } else {
             // Punctuation and digits finish the word (its Cyrillic reading
             // commits) and follow it directly.
-            commitLatinComposition(trailing: "")
+            if let word = commitLatinComposition(trailing: "") {
+                finished(word, .typed, reportCommit: false)
+            }
             proxy.insertText(output)
             currentWord = ""
             composedLetters = 0
@@ -868,6 +1017,8 @@ public final class InputController {
            let pill = cached.list.first(where: \.isAutocorrect) {
             display = pill.text
         }
+        if latinDisplayed == nil { latinAnchor = proxy.textBeforeCursor ?? "" }
+        latinPreviouslyDisplayed = latinDisplayed ?? ""
         if settings.latinMarkedText {
             proxy.setMarkedText(display)
         } else {
@@ -875,6 +1026,21 @@ public final class InputController {
             proxy.insertText(display)
         }
         latinDisplayed = display
+    }
+
+    /// Whether the text before the caret still reads as it did when the
+    /// composition was last drawn. A host may or may not count marked text as
+    /// part of the document, and may answer for the key before; anything else
+    /// means the caret or the text has moved.
+    private var latinCompositionIsInPlace: Bool {
+        guard let displayed = latinDisplayed, let text = proxy.textBeforeCursor else { return true }
+        // Enough to tell places apart; hosts cut long contexts at the front.
+        let anchor = latinAnchor.suffix(24)
+        var tails = [displayed, latinPreviouslyDisplayed]
+        if settings.latinMarkedText { tails.append("") }
+        return tails.contains { tail in
+            anchor.count < 24 ? text == anchor + tail : text.hasSuffix(anchor + tail)
+        }
     }
 
     /// Take the composition off screen without committing anything.
@@ -950,11 +1116,20 @@ public final class InputController {
 
     /// A composed word is finished: tell the observers. `reportCommit: false`
     /// keeps a punctuation-ended word out of `onWordCommitted`, whose swipe
-    /// recorder semantics predate it.
-    private func finished(_ word: String, _ source: WordCommitSource, reportCommit: Bool = true) {
+    /// recorder semantics predate it. `held` reports `onWordFinished` only
+    /// once the word can no longer be taken back.
+    private func finished(_ word: String, _ source: WordCommitSource,
+                          reportCommit: Bool = true, held: Bool = false) {
         if reportCommit { onWordCommitted?(word, source) }
-        guard let onWordFinished else { return }
-        onWordFinished(word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))
+        guard onWordFinished != nil else { return }
+        heldWord = (word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))
+        if !held { releaseHeldWord() }
+    }
+
+    private func releaseHeldWord() {
+        guard let held = heldWord else { return }
+        heldWord = nil
+        onWordFinished?(held.word, held.previous)
     }
 
     /// The word before `word` in the same sentence, read from the document.

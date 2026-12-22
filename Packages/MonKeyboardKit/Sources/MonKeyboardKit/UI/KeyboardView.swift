@@ -824,7 +824,33 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return best
     }
 
+    /// The next press settles the one before, as on the system keyboard. Two
+    /// thumbs overlap on every fast word, and typing on the lift alone wrote
+    /// their letters in the order the fingers left: "н" then space came out
+    /// as " н", and a letter still held when 123 went down was lost.
+    ///
+    /// Only plain letters and spaces. A swipe, a held alternate, the cursor
+    /// drag and a layer being held all still mean something to that finger.
+    private func settleHeldKeys() {
+        let held = activeTouches.filter { _, state in
+            guard !state.inSwipeMode, !state.inCursorMode, !state.alternateEngaged,
+                  !state.raisedLayer else { return false }
+            switch state.view?.key.action {
+            case .input, .space: return true
+            default: return false
+            }
+        }
+        for (touch, state) in held.sorted(by: { $0.value.startedAt < $1.value.startedAt }) {
+            guard let view = state.view else { continue }
+            activeTouches[touch] = nil // its lift has nothing left to do
+            state.timer?.invalidate()
+            view.setPressed(false)
+            onKey?(view.key)
+        }
+    }
+
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        settleHeldKeys()
         for touch in touches {
             let point = touch.location(in: self)
             // Suggestion taps are consumed by the bar's buttons; everything

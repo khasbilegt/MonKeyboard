@@ -235,6 +235,7 @@ final class KeyboardViewController: UIInputViewController {
             store.excludeWord(word)
             self.personal?.forget(word)
             self.pendingUsage.removeAll { $0.word == word || $0.previous == word }
+            self.input.forgetGestureCandidate(word)
             self.reloadSharedData() // engine now filters the word out
             self.appendDebug("EXCLUDED \(word)")
             self.refresh()
@@ -242,6 +243,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.onGesture = { [weak self] stroke in
             guard let self else { return false }
             guard let decoder = self.gestureDecoder else {
+                self.input.clearGesturePreview()
                 self.appendDebug("SWIPE: no decoder")
                 return false
             }
@@ -271,6 +273,7 @@ final class KeyboardViewController: UIInputViewController {
             MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
             guard !candidates.isEmpty else {
+                self.input.clearGesturePreview()
                 self.appendDebug(String(format: "SWIPE: no match (%.1fms)", elapsed))
                 return false
             }
@@ -358,6 +361,7 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll = nil
         memoryPoll?.invalidate()
         memoryPoll = nil
+        input.settle()
         if let store = UserStore.shared() { flushUsage(to: store) }
         MemoryProbe.mark("disappear")
     }

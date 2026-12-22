@@ -784,8 +784,14 @@ public struct GestureDecoder: Sendable {
         var entries = excluding.isEmpty
             ? base
             : base.filter { !excluding.contains($0.word) }
-        for word in extraWords where !excluding.contains(word) {
-            entries.append((word, userWordFrequency))
+        // A word can be both theirs and the dictionary's. Listed twice it would
+        // show up as its own alternative; it keeps the better frequency.
+        var added = Set(extraWords).subtracting(excluding)
+        if !added.isEmpty {
+            for i in entries.indices where added.remove(entries[i].word) != nil {
+                entries[i].frequency = max(entries[i].frequency, userWordFrequency)
+            }
+            entries += added.sorted().map { ($0, userWordFrequency) }
         }
         return GestureDecoder(entries: entries, weights: weights)
     }

@@ -420,11 +420,11 @@ import Testing
         #expect(controller.precedingWords == ["сайн"], "the half-typed word is what the swipe overwrites")
     }
 
-    @Test func wordUnderTheCaretIsTreatedAsTheCompositionASwipeReplaces() {
+    @Test func aWordMerelyUnderTheCaretIsContext() {
         let (controller, _) = make("сайн байна")
-        // Re-derived from the document: applyGesture overwrites it (same as
-        // a typed composition), so it is not context for that swipe.
-        #expect(controller.precedingWords == ["сайн"])
+        // Re-derived from the document, not being typed: the swipe adds the
+        // next word after it.
+        #expect(controller.precedingWords == ["сайн", "байна"])
         controller.handle(.space)
         #expect(controller.precedingWords == ["сайн", "байна"], "finished by a space, it is context")
     }
