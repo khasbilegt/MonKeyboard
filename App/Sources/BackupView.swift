@@ -35,7 +35,10 @@ struct BackupView: View {
     var body: some View {
         List {
             Section {
-                Toggle(isOn: $backups.isEnabled) {
+                // Off while iCloud is out of reach, or it would look as if
+                // backups were being made. The choice itself is kept.
+                Toggle(isOn: .init(get: { backups.isEnabled && backups.availability != .unavailable },
+                                   set: { backups.isEnabled = $0 })) {
                     Label("iCloud-д нөөцлөх", systemImage: "icloud")
                 }
                 .disabled(backups.availability != .ready)

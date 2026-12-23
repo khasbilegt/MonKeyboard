@@ -50,6 +50,7 @@ final class BackupUITests: XCTestCase {
     @MainActor
     func testUnavailableICloudLeadsToSettings() throws {
         let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-backup.enabled", "YES"]
         app.launch()
         app.tabBars.buttons["Тохиргоо"].tap()
         let row = app.buttons["Нөөцлөлт"].firstMatch
@@ -58,6 +59,7 @@ final class BackupUITests: XCTestCase {
         let open = app.buttons["Тохиргоо нээх"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 10), "no way to Settings")
         XCTAssertFalse(app.switches["iCloud-д нөөцлөх"].firstMatch.isEnabled)
+        XCTAssertEqual(app.switches["iCloud-д нөөцлөх"].firstMatch.value as? String, "0", "looks switched on")
         attach(app, name: "33-icloud-unavailable")
         open.tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
