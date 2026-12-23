@@ -47,8 +47,9 @@ struct BackupView: View {
                 }
             } footer: {
                 if backups.availability == .unavailable {
-                    Text("iCloud Drive унтраалттай байна. iPhone-ы Тохиргоо → таны нэр → "
-                         + "iCloud → iCloud Drive-г асаана уу.")
+                    Text("iCloud нөөцлөлт одоогоор ажиллахгүй байна. iPhone-ы Тохиргоо → "
+                         + "таны нэр → iCloud → iCloud Drive асаалттай эсэхийг шалгаарай. "
+                         + "Доорх «Файлд хадгалах» iCloud-гүй ч ажиллана.")
                 } else {
                     Text("Нэмсэн, хассан үг, товчлол, бичсэнээс сурсан зүйлс, чирэлтийн "
                          + "бичлэг, тохиргоо тань зөвхөн таны iCloud-д хадгалагдана. "

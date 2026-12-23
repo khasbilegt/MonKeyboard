@@ -61,21 +61,23 @@ container with the last app that uses it. It happened to the owner on
 
 - Tell the owner every time: install **over** the current app, never delete it
   first. If iOS refuses, stop and work out why.
-- Have a copy first: Тохиргоо → Нөөцлөлт shows a backup from today, or (with a
-  development-signed build on the phone, on cable or the same Wi-Fi) copy the
-  container with `devicectl device copy from --domain-type
-  appGroupDataContainer --domain-identifier group.com.oneline.mongolian`.
+- Have a copy first: Тохиргоо → Нөөцлөлт, a backup from today in iCloud or in
+  a file. `devicectl` is no substitute: it reaches only `Library`, `Documents`
+  and `tmp`, so it copies the recordings and settings but not `monkeyboard.db`,
+  which holds the words and shortcuts ("Access restricted", 2026-12-23).
+  Without a copy, get the owner's OK before installing.
 
 ### iCloud capability (one-time, by hand)
 
-The app's entitlements ask for the iCloud container
+Not done yet, so the entitlement is out of the app (d169508 has it; restore
+`App/MonKeyboard.entitlements` from there afterwards). It asks for the container
 `iCloud.com.oneline.mongolian` (iCloud Documents). Signing headlessly stopped
 with "Authentication failed" and "doesn't include the iCloud capability"
 (2026-12-23), though the same API key reads App Store Connect fine; most likely
 a key may not create containers. Until an account holder does this at
-<https://developer.apple.com/account/resources>, **no device or TestFlight
-build signs** (to ship without iCloud, revert the commit that added the
-entitlement; file backups still work). Not yet proven: that signing works
+<https://developer.apple.com/account/resources>, **no build with the
+entitlement signs**; without it the app says iCloud is unavailable and file
+backups still work. Not yet proven: that signing works
 afterwards, and that a directly installed and a TestFlight build see the same
 container.
 
