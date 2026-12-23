@@ -11,6 +11,10 @@ public struct Suggestion: Equatable, Sendable {
     /// isn't in any dictionary — iOS's "keep what I typed" signal. A known word
     /// shows unquoted, since it needs no such reassurance.
     public let isQuoted: Bool
+    /// Two words the user ran together, offered apart (сайнбайна → сайн байна).
+    /// Not a dictionary entry of its own: neither removed nor learned as one.
+    /// A shortcut's expansion can hold spaces too, and is not this.
+    public let restoresMissedSpace: Bool
 
     /// Whether holding this suggestion may offer to remove the word from the
     /// dictionary. The test is "is this a dictionary word", not "is this a
@@ -19,18 +23,20 @@ public struct Suggestion: Equatable, Sendable {
     /// that is how a dictionary typo gets noticed in the first place. Typing
     /// бөйна shows it unquoted in the literal slot, which is the tell that it
     /// should not be in the dictionary at all.
-    public var isRemovable: Bool { !text.isEmpty && !isQuoted }
+    public var isRemovable: Bool { !text.isEmpty && !isQuoted && !restoresMissedSpace }
 
     public init(
         text: String,
         isAutocorrect: Bool = false,
         isLiteral: Bool = false,
-        isQuoted: Bool = false
+        isQuoted: Bool = false,
+        restoresMissedSpace: Bool = false
     ) {
         self.text = text
         self.isAutocorrect = isAutocorrect
         self.isLiteral = isLiteral
         self.isQuoted = isQuoted
+        self.restoresMissedSpace = restoresMissedSpace
     }
 }
 

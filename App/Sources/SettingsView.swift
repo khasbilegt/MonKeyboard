@@ -263,6 +263,8 @@ struct SettingsView: View {
 struct DeveloperView: View {
     @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
     private var debugOverlay = false
+    @State private var spaceTaps = SpaceTapLog()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -282,8 +284,58 @@ struct DeveloperView: View {
             } footer: {
                 Text("Гар дээр товчлуурын мэдрэгчийн үйл явдлыг шууд харуулна. Түр зуурын хөгжүүлэлтийн хэрэгсэл.")
             }
+            Section {
+                LabeledContent("Нийт даралт", value: spaceTaps.taps, format: .number)
+                LabeledContent("Доод ирмэгт", value: spaceTaps.shareAtEdge, format: .percent.precision(.fractionLength(1)))
+                LabeledContent("Нөхсөн зай", value: spaceTaps.restored, format: .number)
+                LabeledContent("Буцаасан", value: spaceTaps.takenBack, format: .number)
+                if spaceTaps.taps > 0 { SpaceTapBands(log: spaceTaps) }
+                Button("Тооллогыг арилгах", role: .destructive) {
+                    SpaceTapLog.clear(in: AppGroup.sharedDefaults)
+                    spaceTaps = SpaceTapLog()
+                }
+                .disabled(spaceTaps == SpaceTapLog())
+            } header: {
+                Text("Зайн товч")
+            } footer: {
+                Text("Зайн товчны хаана нь дарж байгааг гарын доод ирмэгээс хэмжинэ. "
+                     + "Ирмэгээс доош дарсныг iOS гарт дамжуулдаггүй тул энд тоологдохгүй. "
+                     + "Зөвхөн тоо хадгална, бичсэн зүйл хадгалахгүй. Бүрэн хандалт шаардана.")
+            }
         }
         .navigationTitle("Хөгжүүлэгч")
+        .onAppear { spaceTaps = .load(from: AppGroup.sharedDefaults) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { spaceTaps = .load(from: AppGroup.sharedDefaults) }
+        }
+    }
+}
+
+/// Taps on the space bar by height, drawn the way the bar stands: the top band
+/// first, the one along the keyboard's bottom edge last.
+private struct SpaceTapBands: View {
+    let log: SpaceTapLog
+
+    var body: some View {
+        let most = max(log.bands.max() ?? 0, 1)
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(log.bands.indices.reversed(), id: \.self) { band in
+                HStack(spacing: 8) {
+                    Text("\(band * Int(SpaceTapLog.bandHeight))")
+                        .frame(width: 24, alignment: .trailing)
+                        .foregroundStyle(.secondary)
+                    Capsule()
+                        .fill(band == 0 ? Color.orange : Color.accentColor)
+                        .frame(maxWidth: .infinity)
+                        .scaleEffect(x: CGFloat(log.bands[band]) / CGFloat(most), anchor: .leading)
+                        .frame(height: 8)
+                    Text(log.bands[band], format: .number)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .accessibilityHidden(true)
     }
 }
 

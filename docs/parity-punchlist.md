@@ -99,3 +99,30 @@ What a third-party keyboard cannot match:
 - The strip above the bar's top edge belongs to iOS and cannot be painted.
 - `% ^ < >` are other cuts of the glyph on the system keyboard, about 1 pt
   different in width.
+
+## Where the rows sit, per phone (iOS 27.2 simulator, 2026-12-23)
+
+On phones without a home button iOS ends a third-party keyboard's window
+75 pt above the bottom of the screen. Nothing below that line can be drawn or
+touched by us (`hasDictationKey`, clipping and the globe key do not change
+it), while the system's space bar takes touches about 13 pt further down.
+Keycap tops of the system Mongolian keyboard, and what ours do about it
+(`KeyboardMetrics.portraitKeys`):
+
+| Phone (width) | System rows | Key + gap | Ours |
+|---|---|---|---|
+| 13 mini (375) | 527.7 … 695.7 | 45 + 11 | same keys, drawn 4 high |
+| 11 Pro (375) | 536 … 698 | 43 + 11 | same keys, drawn 4 high |
+| 14 / 15 Pro / 17 (390–402) | 568 / 576 / 598 … 730 / 738 / 760 | 43 + 11 | same keys, drawn 4 high |
+| 11 / Air / Plus / Pro Max (414–440) | 601 / 617 / 637 / 661 … 769 / 785 / 805 / 829 | 45 + 11 | same keys, same place (7 pt under the last row) |
+| SE (375 × 667) | 54 pt pitch, no dead strip | 43 + 11 | unchanged |
+
+- Where ours are drawn 4 pt high, taps are read 4 pt lower
+  (`rowTouchShift`), so a tap lands in the row it would on the system
+  keyboard. Swipes read the drawn keys and learn their own offset.
+- A space tapped below the line is lost without a trace. The engine puts it
+  back when the word before it reads better as two (`missedSpaceCost`,
+  measured by `swipe-bench split`); backspace undoes it like any correction.
+- A joined pair in the dictionary cannot be put right, as a known word is
+  never corrected: `swipe-bench runons` finds them.
+- Settings → Хөгжүүлэгч → Зайн товч counts where space taps land.

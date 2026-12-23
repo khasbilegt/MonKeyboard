@@ -80,7 +80,9 @@ public struct TransliterationEngine: SuggestionEngine {
         self.cyrillic = CorrectionEngine(
             lexicon: lexicon, userLexicon: userLexicon, abbreviations: abbreviations,
             contextModel: contextModel, excludedWords: excludedWords,
-            personal: personal, habitual: habitual
+            personal: personal, habitual: habitual,
+            // Its candidates replace one composed Latin word.
+            restoresMissedSpaces: false
         )
     }
 
