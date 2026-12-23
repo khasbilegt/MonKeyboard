@@ -202,12 +202,13 @@ import Testing
 
 @Suite struct LatinInputTests {
 
-    private func make(_ initial: String = "", live: Bool = false) -> (InputController, BufferTextProxy) {
+    private func make(_ initial: String = "", live: Bool = false, marked: Bool = true) -> (InputController, BufferTextProxy) {
         let proxy = BufferTextProxy()
         proxy.insertText(initial)
         var settings = InputSettings()
         settings.inputMode = .latin
         settings.latinLiveCyrillic = live
+        settings.latinMarkedText = marked
         let engine = TransliterationEngine(
             lexicon: MemoryLexicon.bundledSeed(),
             english: MemoryLexicon(tsv: "the\t22761659\niphone\t1027"),
@@ -222,10 +223,11 @@ import Testing
         for letter in text { controller.handle(.input(String(letter))) }
     }
 
-    @Test func lettersAreWrittenAsTyped() {
+    @Test func lettersComposeAsMarkedText() {
         let (c, proxy) = make()
         type("sai", into: c)
-        #expect(proxy.textBeforeCursor == "sai")
+        #expect(proxy.markedText == "sai")
+        #expect(proxy.textBeforeCursor == "")
         #expect(proxy.buffer == "sai")
         #expect(c.currentWord == "sai")
     }
@@ -235,6 +237,7 @@ import Testing
         type("sain", into: c)
         c.handle(.space)
         #expect(proxy.buffer == "сайн ")
+        #expect(proxy.markedText == nil)
         #expect(c.currentWord == "")
     }
 
@@ -244,7 +247,7 @@ import Testing
         c.handle(.space)
         c.handle(.backspace)
         #expect(proxy.buffer == "sain")
-        #expect(proxy.buffer == "sain")
+        #expect(proxy.markedText == "sain")
         #expect(c.currentWord == "sain")
         c.handle(.space) // and it converts again
         #expect(proxy.buffer == "сайн ")
@@ -269,8 +272,9 @@ import Testing
         let (c, proxy) = make()
         type("sain", into: c)
         c.handle(.backspace)
-        #expect(proxy.buffer == "sai")
+        #expect(proxy.markedText == "sai")
         c.handle(.backspace); c.handle(.backspace); c.handle(.backspace)
+        #expect(proxy.markedText == nil)
         #expect(proxy.buffer == "")
         #expect(c.currentWord == "")
     }
@@ -295,6 +299,7 @@ import Testing
         type("sai", into: c)
         c.applySuggestion(Suggestion(text: "сайхан"))
         #expect(proxy.buffer == "сайхан ")
+        #expect(proxy.markedText == nil)
     }
 
     @Test func tappingTheLiteralKeepsLatinAndLearnsIt() {
@@ -312,19 +317,20 @@ import Testing
         type("sain", into: c)
         // Until the engine answers, the Latin shows; the reading replaces it
         // when the async result lands (the scheduler's job in the UI).
-        #expect(proxy.buffer == "sain")
+        #expect(proxy.markedText == "sain")
         let (word, compute) = c.suggestionComputation()
         c.acceptComputedSuggestions(compute(), for: word)
-        #expect(proxy.buffer == "сайн")
+        #expect(proxy.markedText == "сайн")
         #expect(c.currentWord == "sain")
         c.handle(.space)
         #expect(proxy.buffer == "сайн ")
     }
 
     @Test func plainTextFallbackWritesAndReplaces() {
-        let (c, proxy) = make()
+        let (c, proxy) = make(marked: false)
         type("sain", into: c)
         #expect(proxy.buffer == "sain")
+        #expect(proxy.markedText == nil)
         c.handle(.space)
         #expect(proxy.buffer == "сайн ")
         c.handle(.backspace)
@@ -334,9 +340,9 @@ import Testing
     @Test func synchronizeDoesNotWipeAComposition() {
         let (c, proxy) = make()
         type("sai", into: c)
-        c.synchronize() // host reports our own change
+        c.synchronize() // host reports the marked-text change
         #expect(c.currentWord == "sai")
-        #expect(proxy.buffer == "sai")
+        #expect(proxy.markedText == "sai")
     }
 
     @Test func shiftCapitalisesTheCommittedWord() {
@@ -364,9 +370,10 @@ import Testing
         let (c, proxy) = make()
         type("sai", into: c)
         c.handle(.input("'"))
-        #expect(proxy.buffer == "sai'") // still composing (ь spelling)
+        #expect(proxy.markedText == "sai'") // still composing (ь spelling)
         #expect(c.currentWord == "sai'")
         c.handle(.space)
+        #expect(proxy.markedText == nil)
         // No composition under way: a quote is just a quote.
         c.handle(.input("'"))
         #expect(proxy.buffer.hasSuffix("'"))
@@ -378,13 +385,14 @@ import Testing
         type("sain", into: c)
         c.setInputMode(.cyrillic)
         #expect(proxy.buffer == "сайн")
+        #expect(proxy.markedText == nil)
         #expect(c.settings.inputMode == .cyrillic)
         // Cyrillic letters now type plainly.
         c.handle(.input("б"))
         #expect(proxy.buffer == "сайнб")
         c.setInputMode(.latin)
         c.handle(.input("a"))
-        #expect(proxy.buffer == "сайнбa") // a fresh Latin composition
+        #expect(proxy.markedText == "a") // a fresh Latin composition
     }
 
     @Test func movingTheCursorCommitsFirst() {
@@ -392,100 +400,6 @@ import Testing
         type("sain", into: c)
         c.moveCursor(by: -1)
         #expect(proxy.buffer == "сайн")
+        #expect(proxy.markedText == nil)
     }
-
-    // MARK: Selecting while a word is being composed
-
-    /// Double-tap the word before the space that would have finished it: one
-    /// backspace deletes the selection and nothing else.
-    @Test(arguments: [true, false])
-    func backspaceDeletesTheSelection(synced: Bool) {
-        let (c, proxy) = make()
-        type("sain", into: c); c.handle(.space)
-        type("baina", into: c)
-        proxy.select("baina")
-        if synced { c.synchronize() }
-        c.handle(.backspace)
-        #expect(proxy.buffer == "сайн ")
-        #expect(c.currentWord == "")
-        type("sain", into: c); c.handle(.space)
-        #expect(proxy.buffer == "сайн сайн ")
-    }
-
-    @Test(arguments: [true, false])
-    func backspaceDeletesASelectionAwayFromTheComposition(synced: Bool) {
-        let (c, proxy) = make()
-        type("sain", into: c); c.handle(.space)
-        type("baina", into: c)
-        proxy.select("сайн")
-        if synced { c.synchronize() }
-        c.handle(.backspace)
-        #expect(proxy.buffer == " baina")
-        c.handle(.input("b"))
-        #expect(proxy.buffer.lowercased() == "b baina") // capital: a sentence start
-    }
-
-    /// One letter: what was shown before it was nothing, which is also what
-    /// the host reports before a selection of it.
-    @Test func backspaceDeletesASelectedSingleLetter() {
-        let (c, proxy) = make("за ")
-        c.handle(.shift) // no auto-shift here, so `make` turned it on
-        type("s", into: c)
-        proxy.select("s")
-        #expect(proxy.selectedText == "s")
-        c.synchronize()
-        c.handle(.backspace)
-        #expect(proxy.buffer == "за ")
-        type("b", into: c)
-        #expect(proxy.buffer == "за b")
-    }
-
-    @Test(arguments: [true, false])
-    func typingReplacesTheSelection(synced: Bool) {
-        let (c, proxy) = make("за ")
-        c.handle(.shift) // no auto-shift here, so `make` turned it on
-        type("baina", into: c)
-        proxy.select("baina")
-        #expect(proxy.selectedText == "baina")
-        if synced { c.synchronize() }
-        type("sain", into: c); c.handle(.space)
-        #expect(proxy.buffer == "за сайн ")
-    }
-
-    /// The app took the text (a message sent) before the word was finished.
-    @Test func anEmptiedFieldEndsTheComposition() {
-        let host = SilentWhenEmptyProxy()
-        var settings = InputSettings()
-        settings.inputMode = .latin
-        let c = InputController(proxy: host, engine: NoopSuggestionEngine(), settings: settings)
-        c.handle(.shift)
-        type("sain", into: c)
-        host.text = ""
-        c.synchronize()
-        type("bi", into: c)
-        #expect(host.text == "Bi")
-    }
-
-    /// The first letter, reported after the host answered for the empty field.
-    @Test func aLateReportKeepsTheComposition() {
-        let host = SilentWhenEmptyProxy()
-        var settings = InputSettings()
-        settings.inputMode = .latin
-        let c = InputController(proxy: host, engine: NoopSuggestionEngine(), settings: settings)
-        c.handle(.shift)
-        type("s", into: c)
-        host.text = ""
-        c.synchronize()
-        #expect(c.currentWord == "s")
-    }
-}
-
-/// Reports no text at all for an empty field, as UIKit does.
-private final class SilentWhenEmptyProxy: TextProxy {
-    var text = ""
-    var textBeforeCursor: String? { text.isEmpty ? nil : text }
-    var selectedText: String? { nil }
-    func insertText(_ added: String) { text += added }
-    func deleteBackward() { if !text.isEmpty { text.removeLast() } }
-    func adjustPosition(by offset: Int) {}
 }

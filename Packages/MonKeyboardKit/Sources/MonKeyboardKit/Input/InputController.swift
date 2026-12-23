@@ -24,6 +24,10 @@ public struct InputSettings: Equatable, Sendable {
     /// Latin mode: show the best Cyrillic reading in the composing word
     /// instead of the Latin letters as typed. The two feels under test.
     public var latinLiveCyrillic: Bool = false
+    /// Latin mode: compose in the host's marked (provisional) text. Off
+    /// falls back to writing the letters and replacing them on commit, for
+    /// fields that ignore marked text.
+    public var latinMarkedText: Bool = true
     /// Learn from what the user types (PersonalModel): their frequent words
     /// rank higher, their own next words come first, and an unknown word
     /// they keep typing stops being corrected. On-device only.
@@ -42,12 +46,13 @@ public struct InputSettings: Equatable, Sendable {
         public static let swipeRecordCorrections = "settings.swipeRecordCorrections"
         public static let inputMode = "settings.inputMode"
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
+        public static let latinMarkedText = "settings.latinMarkedText"
         public static let learnFromTyping = "settings.learnFromTyping"
 
         /// Everything above: what a backup carries.
         static let all = [autocorrect, autoCapitalize, doubleSpacePeriod, keySounds, keyHaptics,
                           debugOverlay, swipeTyping, swipeRecordCorrections, inputMode,
-                          latinLiveCyrillic, learnFromTyping]
+                          latinLiveCyrillic, latinMarkedText, learnFromTyping]
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -66,6 +71,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.swipeTyping, &settings.swipeTyping)
         flag(Keys.swipeRecordCorrections, &settings.swipeRecordCorrections)
         flag(Keys.latinLiveCyrillic, &settings.latinLiveCyrillic)
+        flag(Keys.latinMarkedText, &settings.latinMarkedText)
         flag(Keys.learnFromTyping, &settings.learnFromTyping)
         if let raw = defaults.string(forKey: Keys.inputMode),
            let mode = InputMode(rawValue: raw) {
@@ -156,21 +162,16 @@ public final class InputController {
 
     // MARK: Latin (transliterated) composition
 
-    /// What the field currently shows for the Latin letters being composed.
-    /// Nil when no Latin composition is on screen. The composition itself is
-    /// `currentWord`; this is only what was written for it, so a commit knows
-    /// how much to replace. Ordinary text, never the host's marked text: while
-    /// that exists iOS tells the keyboard nothing about a selection, wherever
-    /// it is, and backspace could not delete it.
+    /// What the field currently shows for the Latin letters being composed —
+    /// provisional (marked) text, or plainly written letters when marked text
+    /// is off. Nil when no Latin composition is on screen. The composition
+    /// itself is `currentWord`; this is only what was rendered for it, so a
+    /// commit knows how much to replace.
     private var latinDisplayed: String?
     /// Where that composition sits: the text before it when it began, and what
     /// was shown before the latest change (a host may report one key late).
     private var latinAnchor = ""
     private var latinPreviouslyDisplayed = ""
-    /// Whether the host showed any text before the caret once the composition
-    /// was drawn. If it did, no text there later means the field was emptied
-    /// (a message sent), not that this host never tells.
-    private var latinHostReportsText = false
     private var isLatinMode: Bool { settings.inputMode == .latin }
     private var composingLatin: Bool { latinDisplayed != nil }
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
@@ -195,17 +196,20 @@ public final class InputController {
     /// Re-derive state from the document context (call on launch and whenever
     /// the host app moves the cursor).
     public func synchronize() {
-        // While a Latin word is being composed the host may report our own
-        // changes back, and re-deriving here would wipe the composition. It
-        // is the truth until it commits or the caret leaves it.
+        // While a Latin word is being composed in marked text the host
+        // reports every provisional change as a text change — and the
+        // document context excludes the marked text, so re-deriving here
+        // would wipe the composition on each keystroke. The composition is
+        // the truth until it commits.
         if composingLatin {
-            if latinCompositionIsInPlace, !hasSelection {
+            if latinCompositionIsInPlace {
                 onStateChange?()
                 return
             }
             // The caret left it, or the host took the text: it is ordinary
             // text now, wherever it is, and must not be replayed here.
             latinDisplayed = nil
+            if settings.latinMarkedText { proxy.unmarkText() }
         }
         releaseHeldWord()
         gesturePreview = nil
@@ -297,8 +301,7 @@ public final class InputController {
     /// composed is not at the caret. Returns whether there was a selection.
     @discardableResult
     private func yieldToSelection() -> Bool {
-        guard hasSelection else { return false }
-        latinDisplayed = nil
+        guard !composingLatin, hasSelection else { return false }
         endGestureAlternatives()
         lastAutocorrect = nil
         currentWord = ""
@@ -775,6 +778,7 @@ public final class InputController {
         releaseHeldWord()
         gestureCorrection = nil
         gesturePreview = nil
+        if composingLatin, settings.latinMarkedText { proxy.unmarkText() }
         latinDisplayed = nil
     }
 
@@ -994,7 +998,6 @@ public final class InputController {
             releaseHeldWord()
             endGestureAlternatives()
             lastAutocorrect = nil
-            latinDisplayed = nil // the word being composed is not at the caret
             proxy.deleteBackward()
             currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
             composedLetters = 0
@@ -1086,7 +1089,8 @@ public final class InputController {
     }
 
     /// Show the composition: the Latin as typed, or (live-Cyrillic setting)
-    /// the reading space would commit.
+    /// the reading space would commit. Marked text when the setting allows,
+    /// else written letters replaced wholesale.
     private func renderLatinComposition(showing forced: String? = nil) {
         var display = forced ?? currentWord
         // Only an already-computed reading: the engine runs off the main
@@ -1099,25 +1103,25 @@ public final class InputController {
         }
         if latinDisplayed == nil { latinAnchor = proxy.textBeforeCursor ?? "" }
         latinPreviouslyDisplayed = latinDisplayed ?? ""
-        // Only what differs, so an ordinary key is one insertion or one
-        // deletion in the host, as in any other mode.
-        let shown = latinDisplayed ?? ""
-        let kept = shown.commonPrefix(with: display, options: .literal).count
-        for _ in 0..<(shown.count - kept) { proxy.deleteBackward() }
-        if kept < display.count { proxy.insertText(String(display.dropFirst(kept))) }
+        if settings.latinMarkedText {
+            proxy.setMarkedText(display)
+        } else {
+            for _ in 0..<(latinDisplayed?.count ?? 0) { proxy.deleteBackward() }
+            proxy.insertText(display)
+        }
         latinDisplayed = display
-        latinHostReportsText = proxy.textBeforeCursor?.isEmpty == false
     }
 
     /// Whether the text before the caret still reads as it did when the
-    /// composition was last drawn. A host may answer for the key before;
-    /// anything else means the caret or the text has moved.
+    /// composition was last drawn. A host may or may not count marked text as
+    /// part of the document, and may answer for the key before; anything else
+    /// means the caret or the text has moved.
     private var latinCompositionIsInPlace: Bool {
-        guard let displayed = latinDisplayed,
-              let text = proxy.textBeforeCursor ?? (latinHostReportsText ? "" : nil) else { return true }
+        guard let displayed = latinDisplayed, let text = proxy.textBeforeCursor else { return true }
         // Enough to tell places apart; hosts cut long contexts at the front.
         let anchor = latinAnchor.suffix(24)
-        let tails = [displayed, latinPreviouslyDisplayed]
+        var tails = [displayed, latinPreviouslyDisplayed]
+        if settings.latinMarkedText { tails.append("") }
         return tails.contains { tail in
             anchor.count < 24 ? text == anchor + tail : text.hasSuffix(anchor + tail)
         }
@@ -1126,7 +1130,12 @@ public final class InputController {
     /// Take the composition off screen without committing anything.
     private func clearLatinComposition() {
         guard let displayed = latinDisplayed else { return }
-        for _ in 0..<displayed.count { proxy.deleteBackward() }
+        if settings.latinMarkedText {
+            proxy.setMarkedText("")
+            proxy.unmarkText()
+        } else {
+            for _ in 0..<displayed.count { proxy.deleteBackward() }
+        }
         latinDisplayed = nil
     }
 
@@ -1140,8 +1149,12 @@ public final class InputController {
         let word = chosen
             ?? suggestions.first(where: \.isAutocorrect)?.text
             ?? currentWord
-        for _ in 0..<displayed.count { proxy.deleteBackward() }
-        proxy.insertText(word + trailing)
+        if settings.latinMarkedText {
+            proxy.insertText(word + trailing) // final text replaces the marked text
+        } else {
+            for _ in 0..<displayed.count { proxy.deleteBackward() }
+            proxy.insertText(word + trailing)
+        }
         latinDisplayed = nil
         currentWord = ""
         composedLetters = 0
