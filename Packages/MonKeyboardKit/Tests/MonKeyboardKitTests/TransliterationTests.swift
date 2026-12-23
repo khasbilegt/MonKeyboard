@@ -402,4 +402,107 @@ import Testing
         #expect(proxy.buffer == "сайн")
         #expect(proxy.markedText == nil)
     }
+
+    // MARK: Selecting while a word is being composed
+
+    /// iOS reports no selection while marked text exists, so the default must
+    /// not compose in it.
+    @Test func lettersAreWrittenPlainlyByDefault() {
+        #expect(!InputSettings().latinMarkedText)
+    }
+
+    /// Double-tap the word before the space that would have finished it: one
+    /// backspace deletes the selection and nothing else.
+    @Test(arguments: [true, false])
+    func backspaceDeletesTheSelection(synced: Bool) {
+        let (c, proxy) = make(marked: false)
+        type("sain", into: c); c.handle(.space)
+        type("baina", into: c)
+        proxy.select("baina")
+        if synced { c.synchronize() }
+        c.handle(.backspace)
+        #expect(proxy.buffer == "сайн ")
+        #expect(c.currentWord == "")
+        type("sain", into: c); c.handle(.space)
+        #expect(proxy.buffer == "сайн сайн ")
+    }
+
+    @Test(arguments: [true, false])
+    func backspaceDeletesASelectionAwayFromTheComposition(synced: Bool) {
+        let (c, proxy) = make(marked: false)
+        type("sain", into: c); c.handle(.space)
+        type("baina", into: c)
+        proxy.select("сайн")
+        if synced { c.synchronize() }
+        c.handle(.backspace)
+        #expect(proxy.buffer == " baina")
+        c.handle(.input("b"))
+        #expect(proxy.buffer.lowercased() == "b baina") // capital: a sentence start
+    }
+
+    /// One letter: what was shown before it was nothing, which is also what
+    /// the host reports before a selection of it.
+    @Test func backspaceDeletesASelectedSingleLetter() {
+        let (c, proxy) = make("за ", marked: false)
+        c.handle(.shift) // no auto-shift here, so `make` turned it on
+        type("s", into: c)
+        proxy.select("s")
+        #expect(proxy.selectedText == "s")
+        c.synchronize()
+        c.handle(.backspace)
+        #expect(proxy.buffer == "за ")
+        type("b", into: c)
+        #expect(proxy.buffer == "за b")
+    }
+
+    @Test(arguments: [true, false])
+    func typingReplacesTheSelection(synced: Bool) {
+        let (c, proxy) = make("за ", marked: false)
+        c.handle(.shift) // no auto-shift here, so `make` turned it on
+        type("baina", into: c)
+        proxy.select("baina")
+        #expect(proxy.selectedText == "baina")
+        if synced { c.synchronize() }
+        type("sain", into: c); c.handle(.space)
+        #expect(proxy.buffer == "за сайн ")
+    }
+
+    /// The app took the text (a message sent) before the word was finished.
+    @Test func anEmptiedFieldEndsTheComposition() {
+        let host = SilentWhenEmptyProxy()
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let c = InputController(proxy: host, engine: NoopSuggestionEngine(), settings: settings)
+        c.handle(.shift)
+        type("sain", into: c)
+        host.text = ""
+        c.synchronize()
+        type("bi", into: c)
+        #expect(host.text == "Bi")
+    }
+
+    /// The first letter, reported after the host answered for the empty field.
+    @Test func aLateReportKeepsTheComposition() {
+        let host = SilentWhenEmptyProxy()
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let c = InputController(proxy: host, engine: NoopSuggestionEngine(), settings: settings)
+        c.handle(.shift)
+        type("s", into: c)
+        host.text = ""
+        c.synchronize()
+        #expect(c.currentWord == "s")
+    }
+}
+
+/// Reports no text at all for an empty field, as UIKit does.
+private final class SilentWhenEmptyProxy: TextProxy {
+    var text = ""
+    var textBeforeCursor: String? { text.isEmpty ? nil : text }
+    var selectedText: String? { nil }
+    func insertText(_ added: String) { text += added }
+    func deleteBackward() { if !text.isEmpty { text.removeLast() } }
+    func adjustPosition(by offset: Int) {}
+    func setMarkedText(_ text: String) {}
+    func unmarkText() {}
 }
