@@ -45,6 +45,25 @@ final class BackupUITests: XCTestCase {
         XCTAssertTrue(word.waitForExistence(timeout: 5), "the word did not come back")
     }
 
+    /// No iCloud (as in any simulator build): the switch is off limits, and a
+    /// button leads to Settings.
+    @MainActor
+    func testUnavailableICloudLeadsToSettings() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let row = app.buttons["Нөөцлөлт"].firstMatch
+        for _ in 0..<5 where !(row.exists && row.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        row.tap()
+        let open = app.buttons["Тохиргоо нээх"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10), "no way to Settings")
+        XCTAssertFalse(app.switches["iCloud-д нөөцлөх"].firstMatch.isEnabled)
+        attach(app, name: "33-icloud-unavailable")
+        open.tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 10), "Settings did not open")
+    }
+
     /// Full Access switched on while the app runs: the home screen changes as
     /// soon as the keyboard opens, and back if it opens without.
     @MainActor

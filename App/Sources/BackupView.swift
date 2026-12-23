@@ -27,6 +27,7 @@ struct BackupDocument: FileDocument {
 /// same thing as a file.
 struct BackupView: View {
     @ObservedObject private var backups = BackupModel.shared
+    @Environment(\.openURL) private var openURL
     @State private var document: BackupDocument?
     @State private var exporting = false
     @State private var importing = false
@@ -38,6 +39,16 @@ struct BackupView: View {
                     Label("iCloud-д нөөцлөх", systemImage: "icloud")
                 }
                 .disabled(backups.availability != .ready)
+                if backups.availability == .unavailable {
+                    // The app's own page: Apple has no public link to the
+                    // iCloud one, and rejects apps that use the private one.
+                    // Coming back refreshes the state (RootView).
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        Label("Тохиргоо нээх", systemImage: "gear")
+                    }
+                }
                 if backups.isEnabled, backups.availability == .ready {
                     LabeledContent("Сүүлд") { lastBackup }
                     Button { backups.backUp() } label: {
@@ -47,8 +58,9 @@ struct BackupView: View {
                 }
             } footer: {
                 if backups.availability == .unavailable {
-                    Text("iCloud нөөцлөлт одоогоор ажиллахгүй байна. iPhone-ы Тохиргоо → "
-                         + "таны нэр → iCloud → iCloud Drive асаалттай эсэхийг шалгаарай. "
+                    Text("iCloud нөөцлөлт одоогоор ажиллахгүй байна. Тохиргоог нээгээд "
+                         + "эхний хуудас руу нь буцаж, таны нэр → iCloud → iCloud Drive "
+                         + "асаалттай эсэхийг шалгаарай. "
                          + "Доорх «Файлд хадгалах» iCloud-гүй ч ажиллана.")
                 } else {
                     Text("Нэмсэн, хассан үг, товчлол, бичсэнээс сурсан зүйлс, чирэлтийн "
