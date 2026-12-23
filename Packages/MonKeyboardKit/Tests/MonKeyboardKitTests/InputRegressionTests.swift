@@ -263,14 +263,11 @@ import Testing
     }
 
     /// The host moved the caret, or took the text away, mid-composition.
-    @Test(arguments: [true, false])
-    func aLatinCompositionLeftBehindIsNotReplayed(marked: Bool) {
+    @Test func aLatinCompositionLeftBehindIsNotReplayed() {
         var settings = InputSettings()
         settings.inputMode = .latin
-        settings.latinMarkedText = marked
         let (c, proxy) = make("hello world ", engine: NoopSuggestionEngine(), settings: settings)
         type("sai", into: c)
-        proxy.unmarkText() // what UIKit does when the caret leaves marked text
         proxy.adjustPosition(by: -9)
         c.synchronize()
         type("n ", into: c)

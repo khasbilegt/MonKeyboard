@@ -22,8 +22,6 @@ struct SettingsView: View {
     private var inputMode = InputMode.cyrillic.rawValue
     @AppStorage(InputSettings.Keys.latinLiveCyrillic, store: AppGroup.sharedDefaults)
     private var latinLiveCyrillic = false
-    @AppStorage(InputSettings.Keys.latinMarkedText, store: AppGroup.sharedDefaults)
-    private var latinMarkedText = false
     @AppStorage(InputSettings.Keys.learnFromTyping, store: AppGroup.sharedDefaults)
     private var learnFromTyping = true
     @State private var learnedWordCount = 0
@@ -52,9 +50,6 @@ struct SettingsView: View {
                     Toggle(isOn: $latinLiveCyrillic) {
                         Label("Шууд кирилл харуулах", systemImage: "character.cursor.ibeam")
                     }
-                    Toggle(isOn: $latinMarkedText) {
-                        Label("Бичиж буй үгийг тэмдэглэх", systemImage: "underline")
-                    }
                 }
             } header: {
                 Text("Оролтын хувилбар")
@@ -62,10 +57,7 @@ struct SettingsView: View {
                 if isLatin {
                     Text("Латин үсгээр бичсэн үг зай дарахад кирилл болж хувирна; "
                          + "англи үг латинаараа үлдэнэ. Шууд кирилл: бичиж байх үед "
-                         + "латин үсгийн оронд таамагласан кирилл үгийг харуулна. "
-                         + "Тэмдэглэх: бичиж буй үг доогуур зураастай түр үг байдлаар "
-                         + "харагдана. Асаалттай үед iOS сонгосон текстийг гарт мэдэгддэггүй "
-                         + "тул үг бичиж дуусаагүй байхад сонгосон текст устгагдахгүй.")
+                         + "латин үсгийн оронд таамагласан кирилл үгийг харуулна.")
                 } else {
                     Text("Кирилл үсгийн гар. Латин: кирилл гар мэддэггүй хүмүүст "
                          + "зориулж латин үсгээр бичихэд кирилл болгон хувиргана. "

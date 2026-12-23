@@ -13,30 +13,18 @@ public protocol TextProxy: AnyObject {
     func deleteBackward()
     /// Move the insertion point by ±offset characters (space-bar cursor mode).
     func adjustPosition(by offset: Int)
-    /// Show `text` as provisional (marked) text at the caret, replacing any
-    /// marked text already there. A later `insertText` replaces it with final
-    /// text; `unmarkText` keeps it as typed. Transliteration composes in it.
-    func setMarkedText(_ text: String)
-    /// Turn the marked text into ordinary text.
-    func unmarkText()
 }
 
 /// In-memory proxy with a movable cursor, for unit tests and the Keyboard Lab.
 public final class BufferTextProxy: TextProxy {
     private var characters: [Character] = []
     private var cursor = 0
-    /// Provisional text shown at the caret, kept apart from the committed
-    /// characters the way a host field keeps marked text apart from its
-    /// document: `textBeforeCursor` does not include it.
-    public private(set) var markedText: String?
 
     public init() {}
 
-    /// What the user sees: the committed text with any marked text at the caret.
+    /// What the user sees.
     public var buffer: String {
-        var text = characters
-        if let markedText { text.insert(contentsOf: markedText, at: cursor) }
-        return String(text)
+        String(characters)
     }
 
     /// As UIKit reports it: with a selection, the text before the selection.
@@ -64,28 +52,12 @@ public final class BufferTextProxy: TextProxy {
     }
 
     public func insertText(_ text: String) {
-        markedText = nil // final text replaces the provisional text
-        if selectedText != nil { deleteBackward() } // or the selection
+        if selectedText != nil { deleteBackward() } // the text replaces it
         characters.insert(contentsOf: text, at: cursor)
         cursor += text.count
     }
 
-    public func setMarkedText(_ text: String) {
-        markedText = text
-    }
-
-    public func unmarkText() {
-        guard let text = markedText else { return }
-        markedText = nil
-        insertText(text)
-    }
-
     public func deleteBackward() {
-        if markedText != nil {
-            // UIKit deletes inside the marked text first.
-            if markedText?.isEmpty == false { markedText?.removeLast() }
-            return
-        }
         // A selection is removed whole by a single call, as UIKit does.
         if let selection, !selection.isEmpty, selection.upperBound <= characters.count {
             characters.removeSubrange(selection)
