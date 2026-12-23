@@ -67,24 +67,18 @@ container with the last app that uses it. It happened to the owner on
   which holds the words and shortcuts ("Access restricted", 2026-12-23).
   Without a copy, get the owner's OK before installing.
 
-### iCloud capability (one-time, by hand)
+### iCloud capability
 
-Not done yet, so the entitlement is out of the app (d169508 has it; restore
-`App/MonKeyboard.entitlements` from there afterwards). It asks for the container
-`iCloud.com.oneline.mongolian` (iCloud Documents). Signing headlessly stopped
-with "Authentication failed" and "doesn't include the iCloud capability"
-(2026-12-23), though the same API key reads App Store Connect fine; most likely
-a key may not create containers. Until an account holder does this at
-<https://developer.apple.com/account/resources>, **no build with the
-entitlement signs**; without it the app says iCloud is unavailable and file
-backups still work. Not yet proven: that signing works
-afterwards, and that a directly installed and a TestFlight build see the same
-container.
+Done 2026-12-23: the container `iCloud.com.oneline.mongolian` (iCloud
+Documents) is registered and ticked on the app ID, and builds sign with it. It
+had to be done by an account holder at
+<https://developer.apple.com/account/resources>; before that, signing with the
+API key stopped with "Authentication failed" and "doesn't include the iCloud
+capability".
 
-1. Identifiers → + → iCloud Containers → `iCloud.com.oneline.mongolian`.
-   (A container cannot be deleted later.)
-2. Identifiers → App IDs → `com.oneline.mongolian` → iCloud → "Include CloudKit
-   support" → Edit → tick the container → Save.
+The entitlements pin the container environment to Production, so that a
+directly installed build does not end up in a Development area TestFlight can't
+see. Not yet proven on a phone: that the two see the same backups.
 
 ## TestFlight archive + upload
 
