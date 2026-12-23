@@ -29,6 +29,7 @@ struct RootView: View {
             case .active:
                 // Coming back from Settings is when the keyboard has just been enabled.
                 model.refreshKeyboardStatus()
+                BackupModel.shared.openDelivered()
                 Task { await BackupModel.shared.backUpIfNeeded() }
             case .background:
                 BackupModel.shared.scheduleBackgroundBackup()

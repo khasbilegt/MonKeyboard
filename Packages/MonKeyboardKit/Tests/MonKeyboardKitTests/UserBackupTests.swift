@@ -134,8 +134,14 @@ import Testing
     }
 
     @Test func otherFilesAreRefused() throws {
-        #expect(throws: UserBackup.ReadError.notABackup) { try UserBackup(fileData: Data("сайн уу".utf8)) }
-        #expect(throws: UserBackup.ReadError.notABackup) { try UserBackup(fileData: Data()) }
+        for data in try [Data("сайн уу".utf8), Data(), used().capture().fileData().dropLast(40)] {
+            do {
+                _ = try UserBackup(fileData: data)
+                Issue.record("read \(data.count) bytes that are not a backup")
+            } catch UserBackup.ReadError.notABackup(let bytes, _) {
+                #expect(bytes == data.count)
+            }
+        }
         var later = try used().capture()
         later.version = UserBackup.currentVersion + 1
         #expect(throws: UserBackup.ReadError.newerVersion) { try UserBackup(fileData: later.fileData()) }

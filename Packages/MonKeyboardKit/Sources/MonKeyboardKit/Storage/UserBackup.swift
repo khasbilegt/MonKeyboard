@@ -85,9 +85,13 @@ public struct UserBackup: Codable, Equatable, Sendable {
     public static let fileExtension = "mkbackup"
 
     public enum ReadError: Error, Equatable {
-        case notABackup
+        /// With what tells a cut-off copy from a wrong file: its size, and how
+        /// far reading got.
+        case notABackup(bytes: Int, failedAt: Step)
         /// Written by a later build in a way this one cannot read.
         case newerVersion
+
+        public enum Step: String, Sendable { case inflating, header, contents }
     }
 
     /// JSON, deflated: recordings are text and shrink to a fraction.
@@ -99,14 +103,18 @@ public struct UserBackup: Codable, Equatable, Sendable {
 
     public init(fileData: Data) throws {
         guard let json = try? (fileData as NSData).decompressed(using: .zlib) as Data else {
-            throw ReadError.notABackup
+            throw ReadError.notABackup(bytes: fileData.count, failedAt: .inflating)
         }
         struct Header: Decodable { var version: Int }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        guard let header = try? decoder.decode(Header.self, from: json) else { throw ReadError.notABackup }
+        guard let header = try? decoder.decode(Header.self, from: json) else {
+            throw ReadError.notABackup(bytes: fileData.count, failedAt: .header)
+        }
         guard header.version <= Self.currentVersion else { throw ReadError.newerVersion }
-        guard let backup = try? decoder.decode(UserBackup.self, from: json) else { throw ReadError.notABackup }
+        guard let backup = try? decoder.decode(UserBackup.self, from: json) else {
+            throw ReadError.notABackup(bytes: fileData.count, failedAt: .contents)
+        }
         self = backup
     }
 }

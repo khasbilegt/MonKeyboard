@@ -17,6 +17,12 @@ which the keyboard keeps in its own defaults, out of the app's reach.
 - **Restoring merges** and can be repeated: the later edit or the higher count
   stands, recordings merge by sample ID. Settings are replaced.
 - **As a file**: Файлд хадгалах / Файлаас сэргээх, the same format.
+- **From a computer**: copy a `.mkbackup` into the app's Documents (`devicectl
+  device copy to --domain-type appDataContainer --domain-identifier
+  com.oneline.mongolian --source FILE --destination Documents/NAME.mkbackup`;
+  development-signed builds only). The app asks to restore it when next opened,
+  then deletes the copy. The other way, an exported file stays in the app's
+  `tmp` for a while and can be copied off: the way to get the words to a Mac.
 
 Simulator builds are unsigned and have no iCloud. UI tests pass
 `-uiTestBackupFolder <name>` to use a plain folder; iCloud itself is only

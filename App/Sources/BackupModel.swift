@@ -236,6 +236,19 @@ final class BackupModel: ObservableObject {
         }
     }
 
+    /// A backup copied into the app's Documents from a computer (devicectl):
+    /// put up for confirmation like any other, and not twice.
+    func openDelivered() {
+        guard pending == nil, activity == nil,
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let files = try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil),
+              let file = files.first(where: { $0.pathExtension == UserBackup.fileExtension }) else { return }
+        read("Файл уншиж байна…", fromICloud: false) {
+            defer { try? FileManager.default.removeItem(at: file) }
+            return try BackupFolder.read(file)
+        }
+    }
+
     private func read(_ activity: String, fromICloud: Bool,
                       _ load: @escaping @Sendable () async throws -> UserBackup) {
         guard self.activity == nil else { return }
@@ -247,8 +260,9 @@ final class BackupModel: ObservableObject {
                                   fromICloud: fromICloud)
             } catch UserBackup.ReadError.newerVersion {
                 notice = Notice(text: "Энэ нөөцийг шинэ хувилбар хийсэн байна. Эхлээд MonKeyboard-оо шинэчилнэ үү.")
-            } catch UserBackup.ReadError.notABackup {
-                notice = Notice(text: "Энэ файл MonKeyboard-ын нөөц биш эсвэл гэмтсэн байна.")
+            } catch UserBackup.ReadError.notABackup(let bytes, let step) {
+                let size = bytes.formatted(.byteCount(style: .file))
+                notice = Notice(text: "Энэ файл MonKeyboard-ын нөөц биш эсвэл гэмтсэн байна (\(size), \(step.rawValue)).")
             } catch {
                 notice = Notice(text: "Нөөцийг уншиж чадсангүй. Интернэт холболтоо шалгаад дахин оролдоно уу.")
             }
