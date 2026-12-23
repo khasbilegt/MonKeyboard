@@ -44,6 +44,42 @@ import Testing
                 "\(typo): got \(engine.suggestions(forCurrentWord: typo).map(\.text))")
     }
 
+    /// Misspellings the corpus brought in as words. While they were known the
+    /// keyboard suggested them and never corrected them (owner report,
+    /// 2026-12-22).
+    @Test(arguments: [
+        ("баына", "байна"), ("гарья", "гаръя"), ("бодьё", "бодъё"),
+        ("явья", "явъя"), ("сургуль", "сургууль"), ("монхол", "монгол"),
+        ("хйиж", "хийж"),
+        ("шаарлагатай", "шаардлагатай"), ("үйчилгээний", "үйлчилгээний"),
+    ])
+    func corpusMisspellingsAreCorrected(typo: String, expected: String) {
+        #expect(!lexicon.contains(typo))
+        let engine = CorrectionEngine(lexicon: lexicon)
+        let auto = engine.suggestions(forCurrentWord: typo).first { $0.isAutocorrect }
+        #expect(auto?.text == expected,
+                "\(typo): got \(engine.suggestions(forCurrentWord: typo).map(\.text))")
+    }
+
+    /// The owner's removed list of 2026-12-22, and a dropped first letter: gone
+    /// from the dictionary, though too far from the right word to correct.
+    @Test func reportedMisspellingsAreNotWords() {
+        for word in ["улсбн", "байсаг", "байшаа", "баых", "хамбилэг", "нв", "мэп", "юс", "гь",
+                     "йлчилгээний", "йлдвэр"] {
+            #expect(!lexicon.contains(word), Comment(rawValue: word))
+        }
+    }
+
+    /// Real words one slip from a far more common one: the typo clean-up must
+    /// leave them alone (tools/lists/keep-words.txt).
+    @Test func rareRealWordsSurviveTheTypoCleanup() {
+        for word in ["тахиа", "гүрэх", "саагч", "дахих", "гээж", "гуульд", "үгүүлэн",
+                     "өнхөрөх", "хүлэхэд", "гинжлэх", "төсвүүдийн", "өтлөлтийг",
+                     "төгсбилэг", "ганбилэг"] {
+            #expect(lexicon.contains(word), Comment(rawValue: word))
+        }
+    }
+
     @Test func knownWordsStillNeverAutocorrect() {
         let engine = CorrectionEngine(lexicon: lexicon)
         for word in ["сайн", "байна", "монгол", "гэж", "юм"] {

@@ -61,7 +61,21 @@ final class SwipeRecorder {
             : nil
     }
 
-    /// The bar swapped the swiped word for `replacement`.
+    /// A swipe that read as no word at all. In a session the label is known;
+    /// otherwise the word entered next is what it should have been, on the
+    /// same terms as one retyped after a deletion.
+    func gestureUnread(stroke: GestureStroke, touchOffset: TouchOffset) {
+        lastGesture = nil
+        if let prompt = SwipeRecordingStore.activePrompt(in: AppGroup.sharedDefaults) {
+            write(label: prompt.target, source: .prompt, sessionID: prompt.sessionID,
+                  stroke: stroke, candidates: [], committed: "", touchOffset: touchOffset)
+        } else if recordsCorrections {
+            pendingRetype = Remembered(stroke: stroke, candidates: [], committed: "", at: CACurrentMediaTime())
+        }
+    }
+
+    /// The bar, or the button beside it, swapped the swiped word for
+    /// `replacement`.
     func gestureReplaced(with replacement: String) {
         guard let gesture = lastGesture else { return }
         lastGesture = nil

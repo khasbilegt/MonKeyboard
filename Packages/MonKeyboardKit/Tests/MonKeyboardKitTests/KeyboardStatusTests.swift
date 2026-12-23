@@ -36,4 +36,25 @@ import Testing
         KeyboardStatus.recordAppearance(hasFullAccess: false, in: shared)
         #expect(!KeyboardStatus.current(systemDefaults: defaults(), sharedDefaults: shared).hasFullAccess)
     }
+
+    /// Full Access taken back: the old record must not vouch for it.
+    @Test func forgettingFullAccessUndoesTheRecord() {
+        let shared = defaults()
+        KeyboardStatus.recordAppearance(hasFullAccess: true, in: shared)
+        KeyboardStatus.forgetFullAccess(in: shared)
+        #expect(!KeyboardStatus.current(systemDefaults: defaults(), sharedDefaults: shared).hasFullAccess)
+    }
+
+    /// The app hears about the keyboard opening while it is on screen.
+    @Test @MainActor func aRunningAppHearsTheKeyboardOpen() async throws {
+        var heard: [Bool] = []
+        let reports = KeyboardReports { heard.append($0) }
+        KeyboardStatus.recordAppearance(hasFullAccess: true, in: nil)
+        KeyboardStatus.recordAppearance(hasFullAccess: false, in: nil, groupIsReachable: false)
+        for _ in 0..<100 where !(heard.contains(true) && heard.contains(false)) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(heard.contains(true) && heard.contains(false))
+        withExtendedLifetime(reports) {}
+    }
 }

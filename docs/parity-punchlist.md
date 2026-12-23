@@ -64,3 +64,38 @@ the batch commit (M4h); verify on device.
    (use for Lab light background). Cursor mode blanks glyphs in light too
    (IMG_2410). Fix keyColor(): light = white for everything, pressed →
    0.80-gray; drop the special-gray in light mode.
+
+# Round 5: iOS 27 Liquid Glass, measured
+
+Compared with the system Mongolian keyboard on the iOS 27 simulator, dark and
+light measured separately, and checked against the owner's iPhone screenshots.
+Rows 1-4, every key, all three layers. Points on a 393 pt wide iPhone;
+heights are from the keycap's centre, up is negative.
+
+| | System | Where it lives |
+|---|---|---|
+| Small letters | 24.5 pt, x-height -6.0 to 6.7 | `KeycapGlyph` |
+| Capitals, digits, signs | 22 pt; signs use SF's raised (case-sensitive) forms | `KeycapGlyph` |
+| `/ \ \| : ; . , # % * = _ ~ < > ₽ •` | own size and height each | `KeycapGlyph.marks` |
+| Shift, delete, return | regular weight, 19-19.5 pt | `KeyView.render` |
+| 123 / АБВ in the bottom row; 123 / #+= beside the punctuation | 18 pt; 15 / 13.5 pt | `KeyView.render` |
+| Dark: letter pressed, special pressed or shift on | white at 0.327, 0.44 over the panel | `KeyView.keyColor` |
+| Light: letter pressed, special pressed | grey 227; 197,197,201 | `KeyView.keyColor` |
+| Emoji key | grinning face, solid in dark, outlined in light | `EmojiKeyIcon` |
+| Bubble | key + 24.2 wide, 65.7 high, 3 above the key, radius 14.5, character x1.52 | `KeyCalloutView` |
+| Held-key strip | 67.3 high, options key + 4.1 apart, 10 padding, radius 20 (lit option 10) | `KeyCalloutView` |
+| Held-key options | ш ь - / & " . ? ! ' % =, in the system's order; ₮ has a strip only here | `MongolianLayout.alternates` |
+
+A hold now starts on the key's own character, as on the system keyboard:
+щ, ъ and $ need a slide to the side.
+
+What a third-party keyboard cannot match:
+
+- It cannot draw above its own window, so bubbles and strips on the top row
+  are squeezed into the suggestion bar. The system's rise above the keyboard.
+- Callouts are drawn, not real glass: a gradient with the colours glass takes
+  over the keys.
+- The suggestion bar adds height that the system Mongolian keyboard has not.
+- The strip above the bar's top edge belongs to iOS and cannot be painted.
+- `% ^ < >` are other cuts of the glyph on the system keyboard, about 1 pt
+  different in width.

@@ -15,3 +15,4 @@ tools/counts.tsv
 # tools/review-words.tsv IS checked in — it's the artifact we annotate.
 tools/suspicious-words.tsv
 tools/suspicious-words-checked.tsv
+__pycache__/

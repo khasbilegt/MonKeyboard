@@ -38,7 +38,7 @@ import UIKit
     private func calloutFrame(of key: KeyView, in container: UIView) -> CGRect {
         key.setPressed(true)
         defer { key.setPressed(false) }
-        let callout = key.subviews.first { String(describing: type(of: $0)) == "CalloutView" && !$0.isHidden }!
+        let callout = key.subviews.first { $0 is KeyCalloutView && !$0.isHidden }!
         return callout.convert(callout.bounds, to: container)
     }
 

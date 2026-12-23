@@ -14,10 +14,18 @@ public struct Key: Equatable, Sendable {
     }
 
     public let action: Action
-    /// Long-press alternates (e.g. е → ё on some layouts). Empty for most keys.
+    /// The strip a held key opens, in display order and with the key's own
+    /// character among them. Empty for most keys.
     public let alternates: [String]
     /// Relative width in layout units; a standard letter key is 1.0.
     public let width: CGFloat
+
+    /// Where the key's own character is in `alternates`: the option a hold
+    /// starts on.
+    public var ownAlternateIndex: Int {
+        guard case .input(let text) = action else { return 0 }
+        return alternates.firstIndex(of: text) ?? 0
+    }
 
     public init(_ action: Action, alternates: [String] = [], width: CGFloat = 1.0) {
         self.action = action

@@ -736,3 +736,140 @@ import Testing
         #expect(committed == ["сайн"])
     }
 }
+
+/// The button beside the bar: "that swipe was wrong, it should have been…".
+@Suite struct GestureCorrectionTests {
+
+    private final class Log { var corrected: [[String]] = []; var learned: [String] = [] }
+
+    private func make(_ initial: String = "сайн ") -> (InputController, BufferTextProxy, Log) {
+        let proxy = BufferTextProxy()
+        if !initial.isEmpty { proxy.insertText(initial) }
+        let controller = InputController(
+            proxy: proxy,
+            engine: CorrectionEngine(lexicon: MemoryLexicon.bundledSeed())
+        )
+        let log = Log()
+        controller.onGestureCorrected = { log.corrected.append([$0, $1]) }
+        controller.onLearnWord = { log.learned.append($0) }
+        return (controller, proxy, log)
+    }
+
+    private func candidates(_ words: String...) -> [GestureCandidate] {
+        words.enumerated().map { GestureCandidate(word: $1, score: -Double($0)) }
+    }
+
+    private func type(_ text: String, into controller: InputController) {
+        for letter in text { controller.handle(.input(String(letter))) }
+    }
+
+    @Test func correctingTakesTheWordOutAndMapsTheNextOne() {
+        let (controller, proxy, log) = make("сайн")
+        controller.applyGesture(candidates("төгс", "төгөс"))
+        #expect(proxy.buffer == "сайн төгс")
+        #expect(controller.canCorrectGesture)
+        controller.beginCorrectingGesture()
+        #expect(proxy.buffer == "сайн")
+        #expect(controller.correctingGesture == "төгс")
+        #expect(controller.suggestions.isEmpty)
+
+        type("төгсбилэг", into: controller)
+        #expect(proxy.buffer == "сайн төгсбилэг", "the space the swipe had comes back")
+        #expect(!controller.suggestions.contains { $0.isAutocorrect })
+        controller.handle(.space)
+        #expect(proxy.buffer == "сайн төгсбилэг ")
+        #expect(log.corrected == [["төгс", "төгсбилэг"]])
+        #expect(log.learned == ["төгсбилэг"], "a word it did not know becomes the user's")
+        #expect(controller.correctingGesture == nil)
+    }
+
+    /// What is typed in place of a wrong swipe is meant, even where the
+    /// keyboard would normally fix it.
+    @Test func nothingIsAutocorrectedWhileCorrecting() {
+        let (controller, proxy, log) = make()
+        controller.applyGesture(candidates("ахмад"))
+        controller.beginCorrectingGesture()
+        type("сайхн", into: controller)
+        controller.handle(.space)
+        #expect(proxy.buffer == "сайн сайхн ")
+        #expect(log.corrected == [["ахмад", "сайхн"]])
+    }
+
+    @Test func aBarTapOrPunctuationAlsoEndsTheCorrection() {
+        for finish in ["tap", "."] {
+            let (controller, _, log) = make()
+            controller.applyGesture(candidates("ахмад"))
+            controller.beginCorrectingGesture()
+            type("байна", into: controller)
+            if finish == "tap" {
+                controller.applySuggestion(Suggestion(text: "байгаа"))
+            } else {
+                controller.handle(.input("."))
+            }
+            #expect(log.corrected == [["ахмад", finish == "tap" ? "байгаа" : "байна"]], "\(finish)")
+            #expect(log.learned.isEmpty)
+        }
+    }
+
+    @Test func aCorrectedSentenceStartStaysCapitalised() {
+        let (controller, proxy, log) = make("")
+        controller.applyGesture(candidates("ахмад"))
+        #expect(proxy.buffer == "Ахмад")
+        controller.beginCorrectingGesture()
+        #expect(controller.shiftState == .shifted)
+        type("байна", into: controller)
+        controller.handle(.space)
+        #expect(proxy.buffer.lowercased() == "байна ")
+        #expect(log.corrected.count == 1)
+    }
+
+    @Test func cancellingBringsTheWordBack() {
+        let (controller, proxy, log) = make("сайн")
+        controller.applyGesture(candidates("ахмад"))
+        controller.beginCorrectingGesture()
+        controller.cancelCorrectingGesture()
+        #expect(proxy.buffer == "сайн ахмад")
+        #expect(controller.correctingGesture == nil)
+        controller.handle(.input("б"))
+        #expect(proxy.buffer == "сайн ахмад б")
+        #expect(log.corrected.isEmpty)
+    }
+
+    /// A second swipe is a new guess. It is not taken for the answer, and can
+    /// be corrected in turn.
+    @Test func swipingAgainEndsTheCorrection() {
+        let (controller, proxy, log) = make("сайн")
+        controller.applyGesture(candidates("ахмад"))
+        controller.beginCorrectingGesture()
+        controller.applyGesture(candidates("байна"))
+        #expect(proxy.buffer == "сайн байна")
+        #expect(controller.correctingGesture == nil)
+        #expect(controller.canCorrectGesture)
+        #expect(log.corrected.isEmpty)
+    }
+
+    @Test func onlyAFreshSwipeCanBeCorrected() {
+        let (controller, proxy, _) = make()
+        #expect(!controller.canCorrectGesture)
+        controller.applyGesture(candidates("ахмад"))
+        #expect(controller.canCorrectGesture)
+        controller.handle(.space)
+        #expect(!controller.canCorrectGesture)
+        controller.beginCorrectingGesture()
+        #expect(proxy.buffer == "сайн ахмад ")
+    }
+
+    @Test func movingTheCaretEndsTheCorrection() {
+        let (controller, _, log) = make("сайн")
+        controller.applyGesture(candidates("ахмад"))
+        controller.beginCorrectingGesture()
+        controller.synchronize()
+        #expect(controller.correctingGesture == "ахмад", "the host echoing our own edit is no move")
+        controller.moveCursor(by: -2)
+        controller.synchronize()
+        #expect(controller.correctingGesture == nil)
+        type("б", into: controller)
+        controller.handle(.space)
+        #expect(log.corrected.isEmpty)
+    }
+}

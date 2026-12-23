@@ -48,6 +48,11 @@ public struct InputSettings: Equatable, Sendable {
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
         public static let latinMarkedText = "settings.latinMarkedText"
         public static let learnFromTyping = "settings.learnFromTyping"
+
+        /// Everything above: what a backup carries.
+        static let all = [autocorrect, autoCapitalize, doubleSpacePeriod, keySounds, keyHaptics,
+                          debugOverlay, swipeTyping, swipeRecordCorrections, inputMode,
+                          latinLiveCyrillic, latinMarkedText, learnFromTyping]
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -136,6 +141,9 @@ public final class InputController {
     /// Observation only — the next swipe rewrote the previous swiped word
     /// (post-correction). Arguments: the old and new word, as cased on screen.
     public var onGestureRevised: ((String, String) -> Void)?
+    /// The user told the keyboard what a swipe really was: the word it wrote,
+    /// and the one they entered in its place (see `beginCorrectingGesture`).
+    public var onGestureCorrected: ((_ swiped: String, _ meant: String) -> Void)?
     /// Letters inserted into the current composition by this controller, so
     /// `onWordCommitted` can tell a composed word from one under the caret.
     private var composedLetters = 0
@@ -206,6 +214,7 @@ public final class InputController {
         releaseHeldWord()
         gesturePreview = nil
         let before = proxy.textBeforeCursor ?? ""
+        if let correcting = gestureCorrection, !correcting.isInPlace(before) { gestureCorrection = nil }
         currentWord = hasSelection ? "" : Self.trailingWord(of: before)
         composedLetters = 0
         // The cursor moved or the selection changed under us, so nothing we were
@@ -232,7 +241,11 @@ public final class InputController {
     /// keystroke's result), computes in place otherwise.
     public var suggestions: [Suggestion] {
         if let gesturePreview { return styledForShift(gesturePreview) }
-        guard currentWord == revertedWord else { return computedSuggestions }
+        // Next words would be guesses about a word that is about to be typed.
+        if gestureCorrection != nil, currentWord.isEmpty { return [] }
+        // While a swipe is being corrected, what the user enters is what they
+        // mean: nothing may replace it.
+        guard currentWord == revertedWord || gestureCorrection != nil else { return computedSuggestions }
         // Nothing will be applied, so nothing may look about to be.
         return computedSuggestions.map {
             Suggestion(text: $0.text, isLiteral: $0.isLiteral, isQuoted: $0.isQuoted)
@@ -500,7 +513,8 @@ public final class InputController {
         }
         releaseHeldWord()
         lastAutocorrect = nil
-        if suggestion.isLiteral, suggestion.text.count >= 2,
+        // A correction learns its word itself, in `finished`.
+        if suggestion.isLiteral, suggestion.text.count >= 2, gestureCorrection == nil,
            !engine.contains(suggestion.text) {
             // In Latin mode this keeps a Latin word Latin from now on.
             onLearnWord?(suggestion.text)
@@ -686,6 +700,67 @@ public final class InputController {
         onGestureRevised?(old, cased)
     }
 
+    // MARK: - Correcting a swipe
+
+    /// A swiped word taken back out, waiting for the word it should have been.
+    private struct GestureCorrection {
+        /// What the swipe wrote, as cased.
+        let word: String
+        /// Exactly what was removed, leading space included.
+        let removed: String
+        /// The text it was removed from.
+        let before: String
+
+        /// Hosts cut long contexts at the front, so compare what both have.
+        func isInPlace(_ text: String) -> Bool {
+            text.hasPrefix(before) || (before.count > 24 && text.contains(before.suffix(24)))
+        }
+    }
+    private var gestureCorrection: GestureCorrection?
+
+    /// Whether the last thing written is a swiped word that can still be
+    /// corrected.
+    public var canCorrectGesture: Bool { committedGesture != nil && showingGestureAlternatives }
+    /// The swiped word being corrected, until the right one is entered.
+    public var correctingGesture: String? { gestureCorrection?.word }
+
+    /// The swipe was read wrong and the right word is not in the bar: take the
+    /// word out and wait. The next word entered, typed or picked from the
+    /// bar, is what the swipe meant (`onGestureCorrected`).
+    public func beginCorrectingGesture() {
+        guard canCorrectGesture, let word = committedGesture else { return }
+        let length = committedGestureLength
+        let hadSpace = length > word.count
+        gesturePreview = nil
+        heldWord = nil
+        lastAutocorrect = nil
+        endGestureAlternatives()
+        for _ in 0..<length { proxy.deleteBackward() }
+        currentWord = ""
+        composedLetters = 0
+        autoSpaceTrailing = false
+        pendingSpace = hadSpace // the next word needs the space this one had
+        if shiftState == .lowercase, word.first?.isUppercase == true { shiftState = .shifted }
+        gestureCorrection = GestureCorrection(
+            word: word, removed: (hadSpace ? " " : "") + word, before: proxy.textBeforeCursor ?? ""
+        )
+        onStateChange?()
+    }
+
+    /// Never mind. The swiped word comes back if nothing was typed in its
+    /// place.
+    public func cancelCorrectingGesture() {
+        guard let correction = gestureCorrection else { return }
+        gestureCorrection = nil
+        if composedLetters == 0, currentWord.isEmpty, proxy.textBeforeCursor ?? "" == correction.before {
+            proxy.insertText(correction.removed)
+            currentWord = correction.word
+            pendingSpace = true
+            if shiftState == .shifted { shiftState = .lowercase }
+        }
+        onStateChange?()
+    }
+
     /// The user removed `word` from the suggestions: it must not return by way
     /// of the last swipe's shortlist either.
     public func forgetGestureCandidate(_ word: String) {
@@ -701,6 +776,7 @@ public final class InputController {
     /// and the system keeps whatever Latin was being composed as typed.
     public func settle() {
         releaseHeldWord()
+        gestureCorrection = nil
         gesturePreview = nil
         if composingLatin, settings.latinMarkedText { proxy.unmarkText() }
         latinDisplayed = nil
@@ -873,7 +949,7 @@ public final class InputController {
     /// What ending the current word now would put in its place. Shortcuts
     /// expand first and win over autocorrect (system behavior).
     private var pendingReplacement: Replacement? {
-        guard !currentWord.isEmpty, currentWord != revertedWord else { return nil }
+        guard !currentWord.isEmpty, currentWord != revertedWord, gestureCorrection == nil else { return nil }
         if let expansion = shortcuts[currentWord.lowercased()] {
             return Replacement(text: expansion, isShortcut: true)
         }
@@ -1128,6 +1204,14 @@ public final class InputController {
     /// once the word can no longer be taken back.
     private func finished(_ word: String, _ source: WordCommitSource,
                           reportCommit: Bool = true, held: Bool = false) {
+        if let correction = gestureCorrection {
+            gestureCorrection = nil
+            // A new swipe is a new guess, not an answer.
+            if source != .gesture, word.lowercased() != correction.word.lowercased() {
+                if word.count >= 2, !engine.contains(word) { onLearnWord?(word) }
+                onGestureCorrected?(correction.word, word)
+            }
+        }
         if reportCommit { onWordCommitted?(word, source) }
         guard onWordFinished != nil, mayLearn() else { return }
         heldWord = (word, Self.previousWord(before: word, in: proxy.textBeforeCursor ?? ""))

@@ -18,6 +18,13 @@ struct PostCorrectionResult {
     var total = 0
     var revisions: [(label: String, before: String, after: String)] = []
     var finalOffset = TouchOffset()
+    /// Strokes that left another word than the one meant, in order.
+    var misses: [(stroke: Int, label: String, word: String)] = []
+    /// With `teach`: strokes whose written word a lesson changed, and to what
+    /// effect.
+    var lessonsFixed = 0, lessonsBroke = 0
+    /// Label among the three words the bar and text show.
+    var shown = 0
 }
 
 func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: ContextModel,
@@ -25,6 +32,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
                             breadth: Int, margin: Double,
                             weight: Double = GestureContext.defaultWeight,
                             adaptRate: Double? = nil,
+                            teach: Bool = false,
                             depth: Int = GestureContext.depth,
                             scoring: (String) -> Bool = { _ in true }) -> PostCorrectionResult {
     var result = PostCorrectionResult()
@@ -38,6 +46,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
         return (file, session)
     }.sorted { $0.1.startedAt < $1.1.startedAt }
     var offset = TouchOffset()
+    var memory = SwipeMemory()
     for (file, session) in sessions {
         var tagged: [(String, Int)] = []
         var sentence = 0
@@ -85,7 +94,22 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
                 }
                 ranked = outcome.current
             }
+            let untaught = ranked.first?.word
+            if teach { ranked = memory.adjusting(ranked, for: stroke) }
             guard let best = ranked.first else { revisable = false; continue }
+            if ranked.prefix(4).contains(where: { $0.word == sample.label }) { result.shown += 1 }
+            if teach {
+                // The owner corrects every wrong word, as they would with the
+                // bar or the button beside it.
+                if best.word != untaught {
+                    if best.word == sample.label { result.lessonsFixed += 1 }
+                    if untaught == sample.label { result.lessonsBroke += 1 }
+                }
+                if best.word != sample.label {
+                    memory.unlearn(stroke, as: best.word)
+                    memory.learn(stroke, as: sample.label)
+                }
+            }
             if let rate = adaptRate { offset.learn(from: stroke, word: best.word, rate: rate) }
             entries.append(Entry(word: best.word, label: sample.label, sentence: here,
                                  ranked: ranked, context: context))
@@ -93,6 +117,8 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
             revisable = true
         }
         guard scoring(session.prompt) else { continue }
+        result.misses += entries.enumerated().filter { $0.element.word != $0.element.label }
+            .map { (result.total + $0.offset, $0.element.label, $0.element.word) }
         result.total += entries.count
         result.correct += entries.filter { $0.word == $0.label }.count
     }
@@ -141,6 +167,19 @@ func runPostCorrection(files: [URL], decoder: GestureDecoder, options: Options) 
                                              adaptRate: rate, depth: options.contextDepth)
         print(line(String(format: "  on + touch offset (%.2f): ", rate), adapted)
               + String(format: "   final offset dx %+.2f dy %+.2f", adapted.finalOffset.dx, adapted.finalOffset.dy))
+        if options.teach {
+            let taught = simulatePostCorrection(files: files, decoder: decoder, model: model,
+                                                sources: options.sources, revise: true,
+                                                breadth: options.postBreadth, margin: options.postMargin,
+                                                adaptRate: rate, teach: true, depth: options.contextDepth)
+            print(line("  + every miss corrected:  ", taught)
+                  + "   lessons fixed \(taught.lessonsFixed), broke \(taught.lessonsBroke)"
+                  + "   written or offered \(taught.shown) (without \(adapted.shown))")
+        }
+        if options.misses != nil {
+            // One line per stroke, numbered, so two runs can be diffed.
+            for miss in adapted.misses { print("    #\(miss.stroke) \(miss.label) → \(miss.word)") }
+        }
         return
     }
     for revision in r.revisions.prefix(60) {

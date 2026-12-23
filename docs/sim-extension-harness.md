@@ -28,9 +28,10 @@ the MonKeyboard-Test simulator:
 
 Simulator rendering caveats (device-only ground truth):
 
-- The sim renders the keyboard material as flat (23,23,23) dark and does
-  NOT draw the ~17pt container lip above the extension's view that devices
-  show — never color-match from sim screenshots; measure the owner's
-  device screenshots instead.
+- iOS 26 simulators draw the keyboard material as flat (23,23,23) dark and
+  leave out the ~17pt container lip above the extension's view. The iOS 27
+  simulator draws the Liquid Glass keyboard; its key and panel colours and
+  its glyph sizes agreed with the owner's iPhone screenshots, so measure
+  there and confirm against a device screenshot.
 - Confirmed by probe: subviews placed above the extension view's top edge
   are clipped — the lip region cannot be painted by the extension.

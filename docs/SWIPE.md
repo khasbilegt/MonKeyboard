@@ -1,8 +1,8 @@
 # Swipe (gesture) typing — implementation plan
 
-Status (2026-09-24): **Phase 1 shipped** (`GestureDecoder`, capture, commit
-semantics, opt-in toggle), **measurement pipeline shipped** (this section).
-Phase 2+ unstarted. Research done 2026-07-25.
+Status (2026-12-23): **Phases 1–3 shipped**, measured on recorded strokes, and
+the keyboard learns from corrected swipes (*Lessons*, below). Phase 4 (neural)
+unstarted. Research done 2026-07-25.
 
 ## Measuring the decoder (do this before tuning anything)
 
@@ -22,7 +22,7 @@ swiping on a phone and forming an impression. The pipeline:
    whose samples keep one label for days.** Getting a word wrong
    is fine — keep going, the label is already right; deleting and re-swiping
    just yields a second sample for the same word. Twenty example sentences (Жишээ өгүүлбэр, user-editable in the app) live in
-   `App/Sources/SwipePrompts.swift`, every word inside the 40K swipe vocabulary.
+   `App/Sources/SwipePrompts.swift`, every word inside the swipe vocabulary.
 
    Also opt-in: *Засварыг бичиж авах* stores a swipe passively when the user
    corrects it. Two label sources, kept apart because they are not equally
@@ -85,6 +85,60 @@ swiping on a phone and forming an impression. The pipeline:
    in `GestureDecoderTests` still pass. Recordings are personal data — keep
    them in the gitignored `tools/corpus/`; commit only a small curated fixture
    if one is ever needed.
+
+### Lessons (2026-12-23): what a corrected swipe teaches
+
+`SwipeMemory` keeps the drawn path of every swipe the user corrected, with the
+word they meant: picked from the bar, or entered after pressing the button
+beside the bar (`InputController.beginCorrectingGesture`), which takes the
+wrong word out and maps the next word entered. A later swipe within 0.8 key
+pitches (mean over 24 points) brings the word back: among the first three after
+one correction, usually first after two. A lesson that turns out wrong is
+weakened the same way. Stored on the phone (`swipe_lessons`), up to 500 in use;
+Settings › Суралцах › *Сурсан зүйлсийг арилгах* deletes them.
+
+Replayed over the 1,990 strokes, correcting every miss (`--adapt --teach`):
+
+|                                     | top-1 | written or offered |
+|-------------------------------------|-------|--------------------|
+| without lessons                     | 83.9% | 1,818              |
+| **with lessons** (reach 0.8, 2/4/6) | 87.9% | 1,879              |
+| same gains, reach 1.0               | 88.2% | —                  |
+
+Reach 0.8 fixed 91 strokes and broke 2; reach 1.0 broke 9. The same twenty
+sentences were recorded five times over, so words come back far more often than
+in real typing: this shows that lessons help and do little harm, not how much
+they will help.
+
+### The vocabulary (2026-12-23)
+
+110K words instead of 40K: every dictionary word seen at least 100 times
+(`tools/refresh_words.py`). Names were the complaint: төгсбилэг, seen 419 times,
+fell below the old cut, and being in the dictionary it was never promoted as
+the user's own word either, so nothing they did could make it swipeable. Words
+the user types often now also count as more frequent than the corpus has them
+(`habitualFrequency`).
+
+| list | top-1 on 1,990 strokes | decode (Mac) |
+|------|------------------------|--------------|
+| 40K  | 84.1%                  | 2.3 ms       |
+| 110K | 83.9%                  | 5.4 ms       |
+
+### Swipes that did nothing
+
+Causes found by reading the touch path, not measured, since a swipe that never
+starts left no recording:
+
+* A swipe begun slowly on ш or ь was taken for a long press after 0.4 s and
+  locked. Moving a third of a key now cancels the hold.
+* A finger still on shift blocked the swipe. It no longer does.
+* A swipe the system cut short (edge gestures near ф and й) was thrown away.
+  From 2.5 key widths on it is now read as a word.
+* The first swipe waited for the word list. It is now mapped from the file and
+  read ahead when the keyboard appears.
+
+A swipe that reads as no word is now recorded too (empty `committed`), in the
+playground and, with *Засварыг бичиж авах* on, labelled by the word typed next.
 
 ### Third fit (2026-12-22): 1,990 owner strokes, three new terms
 
@@ -234,7 +288,8 @@ made ourselves are in `tools/gesture_clarity.py` (currently untracked).
 
 * **Feasibility: green.** Our layout's gesture clarity at a 40K lexicon is
   2.343 mm, versus 2.390 mm for English QWERTY in the CHI 2015 paper — parity.
-  At 100K it degrades 18% to 1.914 mm, which is why the vocabulary is capped.
+  At 100K it degrades 18% to 1.914 mm. On recorded strokes that costs almost
+  nothing (*The vocabulary*, below), so the list now holds 110K.
 * **Long vowels are not the blocker we feared.** Repeated-letter collisions
   (бол/боол, байна/байнаа) are 4.83 of our 6.89% identical-gesture rate and
   carry 13.8% of typing frequency mass, but 94% of that mass belongs to the
@@ -255,8 +310,9 @@ made ourselves are in `tools/gesture_clarity.py` (currently untracked).
   so on Cyrillic (FUTO 2026: 85.90% vs 59.31% top-1 on held-out JCUKEN). It
   also fits: 635K params, 2.5 MB fp16, 2.78 ms end-to-end. So SHARK2 is the
   baseline, not the target.
-* **щ and ъ have no base-layer key** (long-press only on ш/ь), so words
-  containing them are unswipeable: 102 of the top 40K. Needs a tap fallback.
+* **щ and ъ have no base-layer key** (long-press only on ш/ь), so words with
+  them are swiped over ш and ь (`GestureDecoder.collapse`); a hyphen is passed
+  over without a stop.
 
 ## Phase 0 — Measure before building
 

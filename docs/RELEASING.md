@@ -52,6 +52,34 @@ plutil -p "$APP/Info.plist" | grep CFBundleVersion   # MUST match git rev-list -
 xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3 "$APP"
 ```
 
+### The user's data: before every install
+
+**Uninstalling the app deletes everything the user made** (words, removed
+words, shortcuts, learned words, swipe recordings): iOS removes the App Group
+container with the last app that uses it. It happened to the owner on
+2026-12-23, moving from TestFlight 200 to a directly installed 203.
+
+- Tell the owner every time: install **over** the current app, never delete it
+  first. If iOS refuses, stop and work out why.
+- Have a copy first: Тохиргоо → Нөөцлөлт, a backup from today in iCloud or in
+  a file. `devicectl` is no substitute: it reaches only `Library`, `Documents`
+  and `tmp`, so it copies the recordings and settings but not `monkeyboard.db`,
+  which holds the words and shortcuts ("Access restricted", 2026-12-23).
+  Without a copy, get the owner's OK before installing.
+
+### iCloud capability
+
+Done 2026-12-23: the container `iCloud.com.oneline.mongolian` (iCloud
+Documents) is registered and ticked on the app ID, and builds sign with it. It
+had to be done by an account holder at
+<https://developer.apple.com/account/resources>; before that, signing with the
+API key stopped with "Authentication failed" and "doesn't include the iCloud
+capability".
+
+The entitlements pin the container environment to Production, so that a
+directly installed build does not end up in a Development area TestFlight can't
+see. Not yet proven on a phone: that the two see the same backups.
+
 ## TestFlight archive + upload
 
 **Proven working 2026-07-23** — build 0.1.0 (41) accepted by App Store

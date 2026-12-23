@@ -12,6 +12,21 @@ import Testing
         return try #require(UserStore(directory: dir))
     }
 
+    @Test func wordListExportHoldsAddedAndRemovedWords() throws {
+        let store = try makeStore()
+        store.addWord("Төгсбилэг")
+        store.excludeWord("болхоор")
+        let rows = store.wordListTSV().split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
+        #expect(rows.count == 3)
+        #expect(rows[0] == ["list", "word", "date"])
+        #expect(rows[1].prefix(2) == ["added", "төгсбилэг"])
+        #expect(rows[2].prefix(2) == ["removed", "болхоор"])
+        #expect(rows[1][2].wholeMatch(of: /20\d\d-\d\d-\d\d/) != nil)
+        let file = try store.writeWordList()
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(try String(contentsOf: file, encoding: .utf8) == store.wordListTSV())
+    }
+
     @Test func excludedWordCRUD() throws {
         let store = try makeStore()
         #expect(store.excludedWords().isEmpty)

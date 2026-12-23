@@ -6,7 +6,7 @@ import MonKeyboardKit
 /// keyboard never needs the list, only the current target word).
 @MainActor
 final class SwipePromptStore: ObservableObject {
-    static let key = "swipePlayground.prompts"
+    nonisolated static let key = "swipePlayground.prompts"
 
     @Published private(set) var prompts: [String]
     private let defaults: UserDefaults

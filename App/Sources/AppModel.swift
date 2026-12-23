@@ -28,9 +28,34 @@ final class AppModel: ObservableObject {
     @Published var selectedTab: AppTab = .home
     @Published var dictionarySection: DictionarySection = .words
     @Published var keyboardStatus = KeyboardStatus.current()
+    private var keyboardReports: KeyboardReports?
 
     func refreshKeyboardStatus() {
         keyboardStatus = KeyboardStatus.current()
+    }
+
+    /// The user has gone to Settings from here. Only the keyboard can tell
+    /// what they chose (see KeyboardStatus), so the home screen opens it, once,
+    /// on their return. Stored: iOS may close the app when a switch is flipped.
+    @Published var checksFullAccess = UserDefaults.standard.bool(forKey: "status.checksFullAccess") {
+        didSet { UserDefaults.standard.set(checksFullAccess, forKey: "status.checksFullAccess") }
+    }
+
+    func openKeyboardSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        checksFullAccess = true
+        UIApplication.shared.open(url)
+    }
+
+    /// The keyboard opened, here or in another app, while this one runs.
+    private func keyboardOpened(hasFullAccess: Bool) {
+        if !hasFullAccess { KeyboardStatus.forgetFullAccess(in: AppGroup.sharedDefaults) }
+        refreshKeyboardStatus()
+        // The keyboard's record is written by another process and can trail
+        // its announcement; the announcement itself is proof enough.
+        if hasFullAccess {
+            keyboardStatus = KeyboardStatus(isEnabled: true, hasFullAccess: true)
+        }
     }
 
     func show(_ section: DictionarySection) {
@@ -52,7 +77,11 @@ final class AppModel: ObservableObject {
             store?.addWord("монкейборд")
             store?.setShortcut(trigger: "бб", expansion: "Баярлалаа")
         }
+        if ProcessInfo.processInfo.arguments.contains("-uiTestForgetLearned") {
+            store?.clearLearned()
+        }
         refresh()
+        keyboardReports = KeyboardReports { [weak self] in self?.keyboardOpened(hasFullAccess: $0) }
     }
 
     func refresh() {

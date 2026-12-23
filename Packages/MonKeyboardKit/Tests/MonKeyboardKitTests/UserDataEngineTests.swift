@@ -60,22 +60,21 @@ import Testing
         #expect(plain.contains("байх"))
     }
 
-    /// REGRESSION (owner, 0.1.1 127): removing баына did nothing. It is a
-    /// dictionary typo that case grammar ALSO accepts (ба + -ына), and that
-    /// path ignored the removal, so the word still showed unquoted and was
-    /// never corrected. The real dictionary, because the seed lexicon lacks
-    /// the stem that makes it grammatical.
+    /// REGRESSION (owner, 0.1.1 127): removing баына did nothing. Case grammar
+    /// also accepted it, and that path ignored the removal, so the word still
+    /// showed unquoted and was never corrected. баына has since left the
+    /// dictionary, so номын stands in for a word grammar vouches for.
     @Test func removedWordStaysRemovedEvenWhenCaseGrammarAcceptsIt() {
         let lexicon = Dictionaries.bundled()
-        #expect(CaseGrammar.validates("баына", lexicon: lexicon),
-                "premise: grammar vouches for the typo")
-        let excluding = CorrectionEngine(lexicon: lexicon, excludedWords: ["баына"])
-        let suggestions = excluding.suggestions(forCurrentWord: "баына", context: [])
+        #expect(CaseGrammar.validates("номын", lexicon: lexicon),
+                "premise: grammar vouches for the word")
+        let excluding = CorrectionEngine(lexicon: lexicon, excludedWords: ["номын"])
+        let suggestions = excluding.suggestions(forCurrentWord: "номын", context: [])
         #expect(suggestions[0].isQuoted, "a removed word must read as unknown")
         #expect(!suggestions[0].isRemovable, "nothing left to remove")
-        #expect(suggestions.first { $0.isAutocorrect }?.text == "байна",
+        #expect(suggestions.contains { $0.isAutocorrect },
                 "got \(suggestions.map(\.text))")
-        #expect(!suggestions.dropFirst().map(\.text).contains("баына"))
+        #expect(!suggestions.dropFirst().map(\.text).contains("номын"))
     }
 
     /// The same, end to end: once removed, typing the word and a space

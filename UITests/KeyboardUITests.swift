@@ -40,11 +40,21 @@ final class KeyboardUITests: XCTestCase {
         let tugrik = key(in: app, "₮")
         XCTAssertTrue(tugrik.waitForExistence(timeout: 3), "number layer missing ₮")
         attach(app, name: "3-number-layer")
+        // Held and let go, a key types its own character; sliding along the
+        // strip picks another.
         tugrik.press(forDuration: 0.7)
-        XCTAssertEqual(output.label, "Сайн уу$", "long-press ₮ should type $")
+        XCTAssertEqual(output.label, "Сайн уу₮", "holding ₮ should start on ₮")
+        key(in: app, "delete").tap()
+        holdAndSlide(tugrik, options: 1)
+        XCTAssertEqual(output.label, "Сайн уу$", "one step right of ₮ should be $")
         key(in: app, "delete").tap()
         key(in: app, "АБВ").tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters layer did not return")
+        holdAndSlide(key(in: app, "ш"), options: 1)
+        holdAndSlide(key(in: app, "ь"), options: -1)
+        XCTAssertEqual(output.label, "Сайн уущъ")
+        key(in: app, "delete").tap()
+        key(in: app, "delete").tap()
 
         // Double-space → period, and auto-shift capitalizes the next letter.
         // A real double tap: two separate taps arrive slower than the 0.25 s
@@ -135,6 +145,55 @@ final class KeyboardUITests: XCTestCase {
             "shortcut did not expand"
         )
         attach(app, name: "14-shortcut-expanded")
+    }
+
+    /// Swipe, press the button beside the suggestions, type what was meant:
+    /// the next swipe like it offers that word, and once picked, writes it.
+    @MainActor
+    func testCorrectingASwipeTeachesTheKeyboard() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-uiTestForgetLearned"]
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 10))
+        func swipe() {
+            let from = key(in: app, "ө").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let to = key(in: app, "л").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: to)
+        }
+        let words = { output.label.lowercased().split(separator: " ").map(String.init) }
+
+        swipe()
+        let button = app.buttons["correctSwipe"]
+        XCTAssertTrue(button.waitForExistence(timeout: 3), "no button after a swipe")
+        let first = try XCTUnwrap(words().first)
+        attach(app, name: "20-swipe-can-be-corrected")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Зөв үгээ бичээрэй"].waitForExistence(timeout: 2))
+        XCTAssertFalse(output.label.lowercased().contains(first), "the wrong word stayed")
+        attach(app, name: "21-correcting-a-swipe")
+        for letter in "өвөл" { key(in: app, String(letter)).tap() }
+        key(in: app, "зай").tap()
+        XCTAssertEqual(words(), ["өвөл"])
+        attach(app, name: "22-swipe-learned")
+
+        swipe()
+        if words().last != "өвөл" {
+            let offered = app.buttons["өвөл"].firstMatch
+            XCTAssertTrue(offered.waitForExistence(timeout: 3), "taught word not offered")
+            attach(app, name: "23-taught-word-offered")
+            offered.tap()
+        }
+        XCTAssertEqual(words(), ["өвөл", "өвөл"])
+        swipe()
+        XCTAssertEqual(words(), ["өвөл", "өвөл", "өвөл"])
+
+        // Pressed by mistake: the same button puts the word back.
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        button.tap()
+        button.tap()
+        XCTAssertEqual(words(), ["өвөл", "өвөл", "өвөл"])
     }
 
     /// Hold 123, slide onto a digit, lift there: the digit is typed as a one-off
@@ -590,6 +649,15 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "ы").tap()
         XCTAssertEqual(output.label.lowercased(), "бсайн ууы", "caret did not reach the end")
         attach(app, name: "17-cursor-edge-seek")
+    }
+
+    /// Hold a key until its strip opens, then slide this many options along it.
+    private func holdAndSlide(_ key: XCUIElement, options: Int) {
+        let middle = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let step = key.frame.width - 2
+        middle.press(forDuration: 0.7,
+                     thenDragTo: middle.withOffset(CGVector(dx: CGFloat(options) * step, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
     /// KeyViews are UIControls; match by label regardless of element type.

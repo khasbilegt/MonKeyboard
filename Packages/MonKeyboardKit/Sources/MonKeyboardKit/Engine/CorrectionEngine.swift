@@ -273,6 +273,16 @@ public struct CorrectionEngine: SuggestionEngine {
             for twin in harmonyTwins {
                 add(twin.word, cost: 0.3, frequency: twin.frequency)
             }
+            // ъ has no key of its own (it sits under a long press on ь), so
+            // гарья is how people type гаръя: the same keys, not a slip. Below
+            // cost 0 because the hard-sign verb forms are rare words that
+            // would lose to any common neighbor on frequency.
+            let hardSign = ["я", "ё", "е"].reduce(typed) {
+                $0.replacingOccurrences(of: "ь" + $1, with: "ъ" + $1)
+            }
+            if hardSign != typed, let frequency = lexicon.frequency(of: hardSign) {
+                add(hardSign, cost: -2, frequency: frequency)
+            }
         }
 
         // Corrections (skip for 1-2 letter words — too ambiguous, like iOS).

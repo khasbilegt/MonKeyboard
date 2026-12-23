@@ -38,7 +38,7 @@ struct WelcomeView: View {
                     feature("face.smiling", .yellow, "Эможи",
                             "Эможиг монголоор хайж, өөрийн түлхүүр үгээ нэмнэ.")
                     feature("lock.shield", .gray, "Нууцлалтай",
-                            "Бичсэн зүйл тань төхөөрөмжөөс гарахгүй.")
+                            "Бичсэн зүйлийг тань бид хардаггүй, хаашаа ч илгээдэггүй.")
                 }
                 .padding(.horizontal, 36)
                 .padding(.top, 36)

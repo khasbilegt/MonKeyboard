@@ -22,6 +22,8 @@ import MonKeyboardKit
 //   --post-breadth N / --post-margin M
 //   --depth N                    candidates handed to the context rerank
 //   --adapt [rate]               also replay with a learned touch offset (sessions in recording order)
+//   --teach                      with --adapt: also correct every miss and learn from it (SwipeMemory)
+//   --vocabulary FILE            decode against another word list (word, tab, count)
 //
 // Always build with -c release: the decoder is ~50x slower in debug and the
 // grid multiplies that.
@@ -51,6 +53,11 @@ struct Options {
     var postMargin = GestureContext.revisionMargin
     /// Learn a touch offset while replaying (rate; nil = off). Implies --post.
     var adapt: Double?
+    /// With `adapt`: correct every miss and let `SwipeMemory` learn from it.
+    var teach = false
+    /// Decode against this word list (word, tab, count) instead of the
+    /// shipped one, to judge a different vocabulary before shipping it.
+    var vocabulary: String?
 }
 
 func parse(_ arguments: [String]) -> Options {
@@ -96,6 +103,8 @@ func parse(_ arguments: [String]) -> Options {
             options.post = true
             options.adapt = TouchOffset.learningRate
             if let rate = remaining.first.flatMap({ Double($0) }) { options.adapt = rate; remaining.removeFirst() }
+        case "--teach": options.teach = true
+        case "--vocabulary": options.vocabulary = iterator.next()
         case "--post-grid": options.post = true; options.postGrid = true
         case "--post-breadth": options.postBreadth = Int(iterator.next() ?? "") ?? options.postBreadth
         case "--post-margin": options.postMargin = Double(iterator.next() ?? "") ?? options.postMargin
@@ -165,7 +174,15 @@ samples = samples.filter { options.sources.contains($0.source) }
 print("files: \(files.count)   samples: \(before)   after source filter (\(options.sources.map(\.rawValue).sorted().joined(separator: ","))): \(samples.count)")
 guard !samples.isEmpty else { exit(0) }
 
-guard let entries = GestureDecoder.bundledEntries() else {
+func vocabulary(at path: String) -> [(word: String, frequency: Int)]? {
+    (try? String(contentsOfFile: path, encoding: .utf8))?.split(separator: "\n").compactMap { line in
+        let parts = line.split(separator: "\t")
+        guard parts.count >= 2, let frequency = Int(parts[1]) else { return nil }
+        return (String(parts[0]), frequency)
+    }
+}
+
+guard let entries = options.vocabulary.map(vocabulary(at:)) ?? GestureDecoder.bundledEntries() else {
     FileHandle.standardError.write("swipe-words.tsv not found in SharedData\n".data(using: .utf8)!)
     exit(1)
 }
