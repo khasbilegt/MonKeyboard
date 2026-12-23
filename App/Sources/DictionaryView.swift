@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// The Толь бичиг tab: the words the keyboard should know (names, brands,
 /// slang — suggested, never autocorrected away), text shortcuts, and the
-/// words banished from suggestions, so an accidental removal can be undone.
+/// words banished from suggestions. Each list can be added to and shared.
 struct DictionaryView: View {
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
@@ -31,28 +31,40 @@ struct DictionaryView: View {
         .navigationTitle("Толь бичиг")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Хайх")
         .toolbar {
-            if model.dictionarySection != .shortcuts, let store = model.store,
-               !(model.words.isEmpty && model.excludedWords.isEmpty) {
+            // The same two buttons on every list, so they never move.
+            if let store = model.store {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: WordListFile(store: store),
-                              preview: SharePreview("Нэмсэн ба хассан үгс")) {
+                    ShareLink(item: DictionaryFile(store: store, list: shared.list),
+                              preview: SharePreview(shared.title)) {
                         Label("Хуваалцах", systemImage: "square.and.arrow.up")
                     }
+                    .disabled(shared.isEmpty)
                 }
             }
-            if model.dictionarySection != .removed {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Нэмэх", systemImage: "plus") { adding = model.dictionarySection }
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Нэмэх", systemImage: "plus") { adding = model.dictionarySection }
             }
         }
         .sheet(item: $adding) { section in
             Group {
-                if section == .shortcuts { AddShortcutSheet() } else { AddWordSheet() }
+                switch section {
+                case .words: AddWordSheet(removing: false)
+                case .shortcuts: AddShortcutSheet()
+                case .removed: AddWordSheet(removing: true)
+                }
             }
             .presentationDetents([.medium])
         }
         .onAppear { model.refresh() }
+    }
+
+    /// The share button sends the list on screen, and only that one.
+    private var shared: (list: SharedList, title: String, isEmpty: Bool) {
+        switch model.dictionarySection {
+        case .words: (.added, "Нэмсэн үгс", model.words.isEmpty)
+        case .shortcuts: (.shortcuts, "Товчлолууд", model.shortcuts.isEmpty)
+        case .removed: (.removed, "Хассан үгс", model.excludedWords.isEmpty)
+        }
     }
 
     private func matches(_ text: String) -> Bool {
@@ -115,7 +127,8 @@ struct DictionaryView: View {
                     }
             }
         } footer: {
-            Text("Гар дээр саналыг удаан дарж хассан үгс. Сэргээвэл дахин санал болгоно.")
+            Text("Гар эдгээр үгийг санал болгохгүй. Гар дээр саналыг удаан дарж эсвэл + товчоор "
+                 + "үг хасна. Сэргээвэл дахин санал болгоно.")
         }
     }
 
@@ -124,50 +137,59 @@ struct DictionaryView: View {
     }
 }
 
-/// Added and removed words in one file, written when the share sheet asks for
-/// it. Shared so the shipped dictionary can learn from them.
-struct WordListFile: Transferable {
+/// One of the lists as a file, written when the share sheet asks for it.
+struct DictionaryFile: Transferable {
     let store: UserStore
+    let list: SharedList
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .tabSeparatedText) { list in
-            SentTransferredFile(try await list.write())
+        FileRepresentation(exportedContentType: .tabSeparatedText) { file in
+            SentTransferredFile(try await file.write())
         }
     }
 
-    @MainActor private func write() throws -> URL { try store.writeWordList() }
+    @MainActor private func write() throws -> URL {
+        try store.writeFile(of: list)
+    }
 }
 
+/// One word, to teach the keyboard or to keep it from suggesting.
 private struct AddWordSheet: View {
+    let removing: Bool
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var word = ""
     @FocusState private var focused: Bool
 
     private var trimmed: String { word.trimmingCharacters(in: .whitespaces) }
+    /// Both lists hold single words; the store drops anything with a space.
+    private var canAdd: Bool { !trimmed.isEmpty && !trimmed.contains(" ") }
+    private var title: String { removing ? "Үг хасах" : "Шинэ үг" }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Шинэ үг", text: $word)
+                    TextField(removing ? "Хасах үг" : "Шинэ үг", text: $word)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .focused($focused)
                         .onSubmit(add)
                 } footer: {
-                    Text("Нэр, брэнд, хэллэг зэрэг үгсээ нэмбэл гар таныг засахгүй, харин санал болгоно.")
+                    Text(removing
+                         ? "Гар энэ үгийг санал болгохгүй. Таны нэмсэн үг байвал «Үгс» жагсаалтаас хасагдана."
+                         : "Нэр, брэнд, хэллэг зэрэг үгсээ нэмбэл гар таныг засахгүй, харин санал болгоно.")
                 }
             }
-            .navigationTitle("Шинэ үг")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Цуцлах", systemImage: "xmark", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Нэмэх", systemImage: "checkmark", action: add)
-                        .disabled(trimmed.isEmpty)
+                    Button(removing ? "Хасах" : "Нэмэх", systemImage: "checkmark", action: add)
+                        .disabled(!canAdd)
                 }
             }
             .onAppear { focused = true }
@@ -175,8 +197,8 @@ private struct AddWordSheet: View {
     }
 
     private func add() {
-        guard !trimmed.isEmpty else { return }
-        model.addWord(trimmed)
+        guard canAdd else { return }
+        if removing { model.excludeWord(trimmed) } else { model.addWord(trimmed) }
         dismiss()
     }
 }
