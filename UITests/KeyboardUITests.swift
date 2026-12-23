@@ -423,7 +423,8 @@ final class KeyboardUITests: XCTestCase {
         for (index, section) in ["Үгс", "Товчлол", "Хассан"].enumerated() {
             app.segmentedControls.buttons[section].tap()
             XCTAssertTrue(share.waitForExistence(timeout: 3) && add.exists, "header buttons missing on \(section)")
-            XCTAssertTrue(share.isEnabled, "nothing to share on \(section)")
+            // Nothing has been removed yet, and each list shares only itself.
+            XCTAssertEqual(share.isEnabled, section != "Хассан", "share on \(section)")
             XCTAssertEqual([share.frame, add.frame], frames, "buttons moved on \(section)")
             attach(app, name: "24-dictionary-\(index)")
         }
@@ -438,6 +439,7 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "25-remove-word")
         confirm.tap()
         XCTAssertTrue(word.waitForExistence(timeout: 5), "word not on the removed list")
+        XCTAssertTrue(share.isEnabled, "a removed word can't be shared")
         app.segmentedControls.buttons["Үгс"].tap()
         XCTAssertTrue(word.waitForNonExistence(timeout: 3), "removed word still among the added")
 

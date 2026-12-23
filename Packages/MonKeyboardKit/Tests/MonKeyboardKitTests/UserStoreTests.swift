@@ -12,36 +12,38 @@ import Testing
         return try #require(UserStore(directory: dir))
     }
 
-    @Test func wordListExportHoldsAddedAndRemovedWords() throws {
+    @Test func addedAndRemovedWordsAreSharedSeparately() throws {
         let store = try makeStore()
         store.addWord("Төгсбилэг")
         store.excludeWord("болхоор")
-        let rows = store.wordListTSV().split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
-        #expect(rows.count == 3)
-        #expect(rows[0] == ["list", "word", "date"])
-        #expect(rows[1].prefix(2) == ["added", "төгсбилэг"])
-        #expect(rows[2].prefix(2) == ["removed", "болхоор"])
-        #expect(rows[1][2].wholeMatch(of: /20\d\d-\d\d-\d\d/) != nil)
-        let file = try store.writeWordList()
-        defer { try? FileManager.default.removeItem(at: file) }
-        #expect(try String(contentsOf: file, encoding: .utf8) == store.wordListTSV())
+        for (list, row) in [(SharedList.added, ["added", "төгсбилэг"]), (.removed, ["removed", "болхоор"])] {
+            let rows = store.tsv(of: list).split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
+            try #require(rows.count == 2)
+            #expect(rows[0] == ["list", "word", "date"])
+            #expect(Array(rows[1].prefix(2)) == row)
+            #expect(rows[1][2].wholeMatch(of: /20\d\d-\d\d-\d\d/) != nil)
+            let file = try store.writeFile(of: list)
+            defer { try? FileManager.default.removeItem(at: file) }
+            #expect(file.lastPathComponent.hasPrefix("MonKeyboard-\(row[0])-words-"))
+            #expect(try String(contentsOf: file, encoding: .utf8) == store.tsv(of: list))
+        }
     }
 
     @Test func shortcutExportHoldsEveryShortcutOnItsOwnLine() throws {
         let store = try makeStore()
-        #expect(store.shortcutListTSV() == "shortcut\ttext\n")
+        #expect(store.tsv(of: .shortcuts) == "shortcut\ttext\n")
         store.setShortcut(trigger: "бб", expansion: "Баярлалаа")
         store.setShortcut(trigger: "хаяг", expansion: "Улаанбаатар\n1-р\tхороо \\ 2")
-        #expect(store.shortcutListTSV() == """
+        #expect(store.tsv(of: .shortcuts) == """
             shortcut\ttext
             бб\tБаярлалаа
             хаяг\tУлаанбаатар\\n1-р\\tхороо \\\\ 2
 
             """)
-        let file = try store.writeShortcutList()
+        let file = try store.writeFile(of: .shortcuts)
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(file.lastPathComponent.hasPrefix("MonKeyboard-shortcuts-"))
-        #expect(try String(contentsOf: file, encoding: .utf8) == store.shortcutListTSV())
+        #expect(try String(contentsOf: file, encoding: .utf8) == store.tsv(of: .shortcuts))
     }
 
     @Test func excludedWordCRUD() throws {

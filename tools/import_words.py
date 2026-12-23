@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Take a word list shared from the app into the dictionary's own lists.
+"""Take word lists shared from the app into the dictionary's own lists.
 
-    python3 -I tools/import_words.py MonKeyboard-words-2026-12-23.tsv
+    python3 -I tools/import_words.py MonKeyboard-added-words-2026-12-23.tsv \\
+        MonKeyboard-removed-words-2026-12-23.tsv
     python3 tools/refresh_words.py
 
-The file is the app's Толь бичиг › share: words the user added and removed.
+The files are the app's Толь бичиг › share, from Үгс (added) and Хассан
+(removed). Give either or both; a file from an older build holds both lists.
 Removed words go to tools/denylist.txt and added ones to
 tools/lists/added-words.txt; read the diff before running refresh_words.py.
 What one person wants gone can be a real word, so anything in
@@ -31,7 +33,9 @@ def read(path):
 
 def main():
     added, removed, odd = [], [], []
-    for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()[1:]:
+    lines = [line for path in sys.argv[1:]
+             for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines()[1:]]
+    for line in lines:
         action, word = line.split("\t")[:2]
         if not WORD.fullmatch(word):
             odd.append(word)

@@ -34,11 +34,11 @@ struct DictionaryView: View {
             // The same two buttons on every list, so they never move.
             if let store = model.store {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: DictionaryFile(store: store, shortcuts: model.dictionarySection == .shortcuts),
-                              preview: SharePreview(shareTitle)) {
+                    ShareLink(item: DictionaryFile(store: store, list: shared.list),
+                              preview: SharePreview(shared.title)) {
                         Label("Хуваалцах", systemImage: "square.and.arrow.up")
                     }
-                    .disabled(nothingToShare)
+                    .disabled(shared.isEmpty)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -58,15 +58,13 @@ struct DictionaryView: View {
         .onAppear { model.refresh() }
     }
 
-    private var shareTitle: String {
-        model.dictionarySection == .shortcuts ? "Товчлолууд" : "Нэмсэн ба хассан үгс"
-    }
-
-    /// Added and removed words are shared together, so either will do.
-    private var nothingToShare: Bool {
-        model.dictionarySection == .shortcuts
-            ? model.shortcuts.isEmpty
-            : model.words.isEmpty && model.excludedWords.isEmpty
+    /// The share button sends the list on screen, and only that one.
+    private var shared: (list: SharedList, title: String, isEmpty: Bool) {
+        switch model.dictionarySection {
+        case .words: (.added, "Нэмсэн үгс", model.words.isEmpty)
+        case .shortcuts: (.shortcuts, "Товчлолууд", model.shortcuts.isEmpty)
+        case .removed: (.removed, "Хассан үгс", model.excludedWords.isEmpty)
+        }
     }
 
     private func matches(_ text: String) -> Bool {
@@ -139,20 +137,19 @@ struct DictionaryView: View {
     }
 }
 
-/// The shortcuts, or the added and removed words together (so the shipped
-/// dictionary can learn from them), written when the share sheet asks.
+/// One of the lists as a file, written when the share sheet asks for it.
 struct DictionaryFile: Transferable {
     let store: UserStore
-    let shortcuts: Bool
+    let list: SharedList
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .tabSeparatedText) { list in
-            SentTransferredFile(try await list.write())
+        FileRepresentation(exportedContentType: .tabSeparatedText) { file in
+            SentTransferredFile(try await file.write())
         }
     }
 
     @MainActor private func write() throws -> URL {
-        try shortcuts ? store.writeShortcutList() : store.writeWordList()
+        try store.writeFile(of: list)
     }
 }
 
