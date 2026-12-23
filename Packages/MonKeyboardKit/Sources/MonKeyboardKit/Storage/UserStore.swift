@@ -8,7 +8,7 @@ import SQLite3
 public final class UserStore {
 
     private var db: OpaquePointer?
-    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     /// Store in the App Group container — reachable by the app always, and
     /// by the keyboard only with Full Access. Returns nil when unreachable.
@@ -75,8 +75,10 @@ public final class UserStore {
     /// later removed with a long press stayed in Миний үгс); the later of
     /// the two actions wins.
     private func resolveWordsInBothLists() {
-        exec("""
-        BEGIN;
+        exec("BEGIN; \(Self.wordsInBothListsSQL) COMMIT;")
+    }
+
+    static let wordsInBothListsSQL = """
         DELETE FROM user_words WHERE word IN (
             SELECT u.word FROM user_words u JOIN excluded_words e ON e.word = u.word
             WHERE e.created_at >= u.created_at
@@ -85,16 +87,25 @@ public final class UserStore {
             SELECT e.word FROM excluded_words e JOIN user_words u ON u.word = e.word
             WHERE u.created_at > e.created_at
         );
-        COMMIT;
-        """)
-    }
+        """
 
     deinit {
         sqlite3_close(db)
     }
 
+    /// Run `body` as one transaction: all of it, or (if anything in it fails)
+    /// none. Waits a few seconds for a keyboard that is writing.
+    func transaction(_ body: () -> Bool) -> Bool {
+        sqlite3_busy_timeout(db, 5000)
+        defer { sqlite3_busy_timeout(db, 0) }
+        guard exec("BEGIN IMMEDIATE") else { return false }
+        if body(), exec("COMMIT") { return true }
+        exec("ROLLBACK")
+        return false
+    }
+
     @discardableResult
-    private func exec(_ sql: String) -> Bool {
+    func exec(_ sql: String) -> Bool {
         sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK
     }
 
@@ -228,7 +239,7 @@ public final class UserStore {
         exec("COMMIT")
     }
 
-    private func prune(_ table: String, limit: Int) {
+    func prune(_ table: String, limit: Int) {
         let rows = query("SELECT COUNT(*) FROM \(table)") { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
         guard rows > limit else { return }
         exec("""
@@ -345,15 +356,16 @@ public final class UserStore {
 
     // MARK: - SQLite helpers
 
-    private func run(_ sql: String, bind: (OpaquePointer?) -> Void) {
+    @discardableResult
+    func run(_ sql: String, bind: (OpaquePointer?) -> Void) -> Bool {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return }
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(statement) }
         bind(statement)
-        sqlite3_step(statement)
+        return sqlite3_step(statement) == SQLITE_DONE
     }
 
-    private func query<Row>(
+    func query<Row>(
         _ sql: String,
         bind: (OpaquePointer?) -> Void = { _ in },
         row: (OpaquePointer?) -> Row

@@ -13,5 +13,9 @@ struct MonKeyboardApp: App {
         WindowGroup {
             RootView()
         }
+        .backgroundTask(.appRefresh(BackupModel.backgroundTask)) {
+            await BackupModel.shared.backUpIfNeeded(leaving: true)
+            await BackupModel.shared.scheduleBackgroundBackup()
+        }
     }
 }

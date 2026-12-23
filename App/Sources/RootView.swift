@@ -22,14 +22,38 @@ struct RootView: View {
                 NavigationStack { SettingsView() }
             }
         }
+        .modifier(BackupDialogs(backups: .shared))
         .environmentObject(model)
-        // Coming back from Settings is when the keyboard has just been enabled.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.refreshKeyboardStatus() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active:
+                // Coming back from Settings is when the keyboard has just been enabled.
+                model.refreshKeyboardStatus()
+                Task { await BackupModel.shared.backUpIfNeeded() }
+            case .background:
+                BackupModel.shared.scheduleBackgroundBackup()
+                finishBackup()
+            default: break
+            }
         }
         .fullScreenCover(isPresented: .init(get: { !welcomeSeen }, set: { welcomeSeen = !$0 })) {
             WelcomeView { welcomeSeen = true }
         }
+    }
+}
+
+/// Back up on the way out, with the few seconds iOS grants for finishing.
+@MainActor private func finishBackup() {
+    var task = UIBackgroundTaskIdentifier.invalid
+    func end() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
+    task = UIApplication.shared.beginBackgroundTask(withName: "backup") { MainActor.assumeIsolated { end() } }
+    Task {
+        await BackupModel.shared.backUpIfNeeded(leaving: true)
+        end()
     }
 }
 

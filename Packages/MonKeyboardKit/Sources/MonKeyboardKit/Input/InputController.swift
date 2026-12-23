@@ -48,6 +48,11 @@ public struct InputSettings: Equatable, Sendable {
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
         public static let latinMarkedText = "settings.latinMarkedText"
         public static let learnFromTyping = "settings.learnFromTyping"
+
+        /// Everything above: what a backup carries.
+        static let all = [autocorrect, autoCapitalize, doubleSpacePeriod, keySounds, keyHaptics,
+                          debugOverlay, swipeTyping, swipeRecordCorrections, inputMode,
+                          latinLiveCyrillic, latinMarkedText, learnFromTyping]
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).

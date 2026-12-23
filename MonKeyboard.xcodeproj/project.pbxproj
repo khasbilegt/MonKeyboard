@@ -12,6 +12,8 @@
 		1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */; };
 		1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */; };
 		2394E18673E473C9E2382A0E /* EmojiKeywordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4A760905E337DDF5FEB582 /* EmojiKeywordsView.swift */; };
+		60816251B0DED841C976EF75 /* BackupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18808D19F59FEA74B2A30C9 /* BackupModel.swift */; };
+		41DE37758E0ADE502323B111 /* BackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A36473DD09028780910491CD /* BackupView.swift */; };
 		3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E384226E4087FD9FB55F006B /* TipJarView.swift */; };
 		3D725D4E1849305E738B579C /* KeyboardLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */; };
 		4A481697CDA3B1289E24C3B7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2654A9795435565176FD5E6E /* Assets.xcassets */; };
@@ -31,6 +33,7 @@
 		C047850F0A5E271E4B97C519 /* SwipeRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4003F15A72DA7165234C82 /* SwipeRecorder.swift */; };
 		C6F03C666311819CD6D79548 /* MonKeyboardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD85068E6D621C968E7E684 /* MonKeyboardApp.swift */; };
 		D5784DCC5E6F5193FC7DF0CD /* MonKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9FE9F1A1A1FB6ABED395426D /* MonKeyboardKit */; };
+		3A33E40B293CE04E8ADE0B67 /* BackupUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B162DFC56871816A95F59515 /* BackupUITests.swift */; };
 		E7DBED3DC38696E0E609FB3B /* GapPressUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB18F7DC499CE1456791B090 /* GapPressUITests.swift */; };
 		EB73104F0D543A823893ABA9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6E80BC8B5D2079D876D7E7 /* AppModel.swift */; };
 		EBD588FBF222CDCCBF577F0F /* SwipePromptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */; };
@@ -93,8 +96,11 @@
 		C0E0C458FC1279A881EA3300 /* SharedData */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedData; path = Packages/MonKeyboardKit/SharedData; sourceTree = SOURCE_ROOT; };
 		C808829D5AD37FE1A41CA41A /* KeyboardLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLabView.swift; sourceTree = "<group>"; };
 		D92979C83F86DF3470A257B1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		B162DFC56871816A95F59515 /* BackupUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupUITests.swift; sourceTree = "<group>"; };
 		DB18F7DC499CE1456791B090 /* GapPressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GapPressUITests.swift; sourceTree = "<group>"; };
 		DC4A760905E337DDF5FEB582 /* EmojiKeywordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiKeywordsView.swift; sourceTree = "<group>"; };
+		C18808D19F59FEA74B2A30C9 /* BackupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupModel.swift; sourceTree = "<group>"; };
+		A36473DD09028780910491CD /* BackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupView.swift; sourceTree = "<group>"; };
 		E384226E4087FD9FB55F006B /* TipJarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipJarView.swift; sourceTree = "<group>"; };
 		E430E9558D35021F7F47A587 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		F28AAF36E4ED5195F4567F04 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -185,6 +191,8 @@
 				B2FCEA82E1FC40410FEE7FB8 /* SwipePrompts.swift */,
 				46C967DC525CA03D2BD88817 /* SwipePromptStore.swift */,
 				17109C30D068B3D8B64D4FB5 /* SwipeTrailSettingsView.swift */,
+				C18808D19F59FEA74B2A30C9 /* BackupModel.swift */,
+				A36473DD09028780910491CD /* BackupView.swift */,
 				E384226E4087FD9FB55F006B /* TipJarView.swift */,
 				1DDFB5826EB63749CC2F15DA /* WelcomeView.swift */,
 			);
@@ -203,6 +211,7 @@
 			isa = PBXGroup;
 			children = (
 				9C9C1454AECF0608C22410F8 /* ExtensionRegistrationUITests.swift */,
+				B162DFC56871816A95F59515 /* BackupUITests.swift */,
 				DB18F7DC499CE1456791B090 /* GapPressUITests.swift */,
 				26E4AFA7EC25EF820C6940CF /* KeyboardUITests.swift */,
 			);
@@ -356,6 +365,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A65C5FEF0A8A590DFCA8A1F /* ExtensionRegistrationUITests.swift in Sources */,
+				3A33E40B293CE04E8ADE0B67 /* BackupUITests.swift in Sources */,
 				E7DBED3DC38696E0E609FB3B /* GapPressUITests.swift in Sources */,
 				4D040A1329E1181DDABA60B7 /* KeyboardUITests.swift in Sources */,
 			);
@@ -389,6 +399,8 @@
 				EBD588FBF222CDCCBF577F0F /* SwipePromptStore.swift in Sources */,
 				82AE85D26CA55CFF82826F42 /* SwipePrompts.swift in Sources */,
 				1ED5F544A128F9A56A62A659 /* SwipeTrailSettingsView.swift in Sources */,
+				60816251B0DED841C976EF75 /* BackupModel.swift in Sources */,
+				41DE37758E0ADE502323B111 /* BackupView.swift in Sources */,
 				3B7B74EBD7204820F57A8823 /* TipJarView.swift in Sources */,
 				7D7E1473001EF8F9FFD5D8AE /* WelcomeView.swift in Sources */,
 			);
@@ -435,6 +447,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/MonKeyboard.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MonKeyboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -553,6 +566,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/MonKeyboard.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MonKeyboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

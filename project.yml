@@ -46,6 +46,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.oneline.mongolian
         CODE_SIGN_ENTITLEMENTS: App/MonKeyboard.entitlements
         GENERATE_INFOPLIST_FILE: YES
+        # What has no INFOPLIST_KEY_*: background backup, the backup file type.
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: MonKeyboard
         # Brand blue for buttons, links and selection (Assets.xcassets).

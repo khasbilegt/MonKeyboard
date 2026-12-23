@@ -5,16 +5,43 @@ import MonKeyboardKit
 /// and the way into the user's words.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var backups = BackupModel.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var trying: Bool
+    /// The keyboard was just opened to learn about Full Access.
+    @State private var checking = false
 
     var body: some View {
         List {
+            if let file = backups.offered { restoreOffer(file) }
+
             if model.keyboardStatus.isEnabled {
                 statusRow
             } else {
                 Section { SetupCard() }
             }
 
-            Section { TryItCard() }
+            Section {
+                TryItCard(focused: $trying)
+            } footer: {
+                if checking, !model.keyboardStatus.hasFullAccess {
+                    Text("Бүрэн эрх олгосон бол 🌐 товчоор MonKeyboard руу шилжээрэй. "
+                         + "Гар нээгдмэгц төлөв нь энд шинэчлэгдэнэ.")
+                }
+            }
+
+            if !backups.isEnabled, !backups.introduced, backups.offered == nil,
+               backups.availability == .ready, model.keyboardStatus.isEnabled {
+                Section {
+                    NavigationLink {
+                        BackupView()
+                    } label: {
+                        Label("Үгсээ iCloud-д нөөцлөх", systemImage: "icloud")
+                    }
+                } footer: {
+                    Text("Нөөцлөөгүй бол аппаа устгахад үгс, товчлол тань хамт устна.")
+                }
+            }
 
             Section {
                 HStack(spacing: 12) {
@@ -47,6 +74,40 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .navigationTitle("MonKeyboard")
         .onAppear { model.refresh() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Back from Settings: open the keyboard, which is what tells the
+            // app about Full Access (RootView has refreshed the status).
+            guard phase == .active, model.checksFullAccess, model.selectedTab == .home else { return }
+            // Once per visit to Settings: Full Access is optional, and whoever
+            // declined it must not find the keyboard open every time.
+            model.checksFullAccess = false
+            model.refreshKeyboardStatus()
+            checking = model.keyboardStatus.isEnabled && !model.keyboardStatus.hasFullAccess
+            if checking { trying = true }
+        }
+    }
+
+    /// A fresh install, and iCloud holds an earlier one's backup.
+    private func restoreOffer(_ file: BackupFolder.File) -> some View {
+        Section {
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Нөөц олдлоо").font(.headline)
+                    Text(file.date, format: .dateTime.year().month().day().hour().minute())
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "icloud.and.arrow.down").foregroundStyle(.tint)
+            }
+            Button(backups.activity ?? "Сэргээх") { backups.open(file) }
+                .fontWeight(.semibold)
+                .disabled(backups.activity != nil)
+            Button("Хэрэггүй") { backups.declineOffer() }
+                .foregroundStyle(.secondary)
+        } footer: {
+            Text("Дараа нь Тохиргоо → Нөөцлөлт хэсгээс ч сэргээж болно.")
+        }
     }
 
     private var statusRow: some View {
@@ -63,12 +124,13 @@ struct HomeView: View {
 
             if !model.keyboardStatus.hasFullAccess {
                 Button("Бүрэн эрх олгох", systemImage: "lock.open") {
-                    SetupCard.openSettings()
+                    model.openKeyboardSettings()
                 }
             }
         } footer: {
             if !model.keyboardStatus.hasFullAccess {
-                Text("Заавал биш. Таны үгс, товчлол, чичиргээ ажиллахад хэрэгтэй.")
+                Text("Заавал биш. Таны үгс, товчлол, чичиргээ ажиллахад хэрэгтэй. "
+                     + "Аль хэдийн олгосон бол доор MonKeyboard-оо нэг нээгээрэй.")
             }
         }
     }
@@ -78,7 +140,7 @@ struct HomeView: View {
 /// keyboard is active; the globe key switches to MonKeyboard.
 private struct TryItCard: View {
     @State private var text = ""
-    @FocusState private var focused: Bool
+    @FocusState.Binding var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -144,11 +206,7 @@ private struct TryItCard: View {
 /// Shown until the keyboard is enabled. MonKeyboard's own page in Settings
 /// carries both the Keyboards switch and Full Access, so it is two steps.
 private struct SetupCard: View {
-    static func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
-    }
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -166,14 +224,14 @@ private struct SetupCard: View {
             }
             step(1, "Тохиргоо → Keyboards", "MonKeyboard-г асаана")
             step(2, "Allow Full Access", "Заавал биш: таны үгс, чичиргээнд хэрэгтэй")
-            Button(action: Self.openSettings) {
+            Button(action: model.openKeyboardSettings) {
                 Text("Тохиргоо нээх")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
-            Text("Бүрэн эрх нь зөвхөн таны үгс, товчлолыг гартай хуваалцахад ашиглагдана. Юу ч интернэтээр илгээгдэхгүй.")
+            Text("Бүрэн эрх нь зөвхөн таны үгс, товчлолыг гартай хуваалцахад ашиглагдана. Бичсэн зүйл тань хаашаа ч илгээгдэхгүй.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

@@ -52,6 +52,38 @@ plutil -p "$APP/Info.plist" | grep CFBundleVersion   # MUST match git rev-list -
 xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3 "$APP"
 ```
 
+### The user's data: before every install
+
+**Uninstalling the app deletes everything the user made** (words, removed
+words, shortcuts, learned words, swipe recordings): iOS removes the App Group
+container with the last app that uses it. It happened to the owner on
+2026-12-23, moving from TestFlight 200 to a directly installed 203.
+
+- Tell the owner every time: install **over** the current app, never delete it
+  first. If iOS refuses, stop and work out why.
+- Have a copy first: Тохиргоо → Нөөцлөлт shows a backup from today, or (with a
+  development-signed build on the phone, on cable or the same Wi-Fi) copy the
+  container with `devicectl device copy from --domain-type
+  appGroupDataContainer --domain-identifier group.com.oneline.mongolian`.
+
+### iCloud capability (one-time, by hand)
+
+The app's entitlements ask for the iCloud container
+`iCloud.com.oneline.mongolian` (iCloud Documents). Signing headlessly stopped
+with "Authentication failed" and "doesn't include the iCloud capability"
+(2026-12-23), though the same API key reads App Store Connect fine; most likely
+a key may not create containers. Until an account holder does this at
+<https://developer.apple.com/account/resources>, **no device or TestFlight
+build signs** (to ship without iCloud, revert the commit that added the
+entitlement; file backups still work). Not yet proven: that signing works
+afterwards, and that a directly installed and a TestFlight build see the same
+container.
+
+1. Identifiers → + → iCloud Containers → `iCloud.com.oneline.mongolian`.
+   (A container cannot be deleted later.)
+2. Identifiers → App IDs → `com.oneline.mongolian` → iCloud → "Include CloudKit
+   support" → Edit → tick the container → Save.
+
 ## TestFlight archive + upload
 
 **Proven working 2026-07-23** — build 0.1.0 (41) accepted by App Store
