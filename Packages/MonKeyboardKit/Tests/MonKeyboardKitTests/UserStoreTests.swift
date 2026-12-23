@@ -27,6 +27,23 @@ import Testing
         #expect(try String(contentsOf: file, encoding: .utf8) == store.wordListTSV())
     }
 
+    @Test func shortcutExportHoldsEveryShortcutOnItsOwnLine() throws {
+        let store = try makeStore()
+        #expect(store.shortcutListTSV() == "shortcut\ttext\n")
+        store.setShortcut(trigger: "бб", expansion: "Баярлалаа")
+        store.setShortcut(trigger: "хаяг", expansion: "Улаанбаатар\n1-р\tхороо \\ 2")
+        #expect(store.shortcutListTSV() == """
+            shortcut\ttext
+            бб\tБаярлалаа
+            хаяг\tУлаанбаатар\\n1-р\\tхороо \\\\ 2
+
+            """)
+        let file = try store.writeShortcutList()
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(file.lastPathComponent.hasPrefix("MonKeyboard-shortcuts-"))
+        #expect(try String(contentsOf: file, encoding: .utf8) == store.shortcutListTSV())
+    }
+
     @Test func excludedWordCRUD() throws {
         let store = try makeStore()
         #expect(store.excludedWords().isEmpty)

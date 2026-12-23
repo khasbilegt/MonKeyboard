@@ -2,7 +2,7 @@ import Foundation
 
 /// The user's changes to the dictionary as a file they can send: what they
 /// added and what they took out are the best corrections the shipped word
-/// list gets. `tools/import_words.py` reads it.
+/// list gets. `tools/import_words.py` reads it. Shortcuts go in their own file.
 extension UserStore {
 
     /// `added|removed <tab> word <tab> yyyy-mm-dd` lines under a header, each
@@ -16,10 +16,34 @@ extension UserStore {
 
     /// The list as a file in the temporary directory, ready to share.
     public func writeWordList(now: Date = Date()) throws -> URL {
+        try Self.write(wordListTSV(), named: "words", now: now)
+    }
+
+    /// The shortcuts as tab-separated text, one per line. An expansion may hold
+    /// line breaks or tabs; they are written as `\n` and `\t` to stay on its line.
+    public func shortcutListTSV() -> String {
+        let rows = shortcuts().map { [$0.trigger, $0.expansion].map(Self.escaped).joined(separator: "\t") }
+        return (["shortcut\ttext"] + rows).joined(separator: "\n") + "\n"
+    }
+
+    /// The shortcuts as a file in the temporary directory, ready to share.
+    public func writeShortcutList(now: Date = Date()) throws -> URL {
+        try Self.write(shortcutListTSV(), named: "shortcuts", now: now)
+    }
+
+    private static func write(_ text: String, named name: String, now: Date) throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MonKeyboard-words-\(Self.day(now)).tsv")
-        try Data(wordListTSV().utf8).write(to: url, options: .atomic)
+            .appendingPathComponent("MonKeyboard-\(name)-\(day(now)).tsv")
+        try Data(text.utf8).write(to: url, options: .atomic)
         return url
+    }
+
+    private static func escaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\r\n", with: "\\n")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\n")
+            .replacingOccurrences(of: "\t", with: "\\t")
     }
 
     private static func day(_ date: Date) -> String {

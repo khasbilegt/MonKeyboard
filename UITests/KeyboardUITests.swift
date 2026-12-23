@@ -406,6 +406,54 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForNonExistence(timeout: 5), "sheet did not close")
     }
 
+    /// Every list has the same two header buttons, and a word can be removed by
+    /// typing it. Removing an added word takes it off that list; every launch
+    /// with the seed adds it again, so other tests still find it.
+    @MainActor
+    func testDictionaryHeaderButtons() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-uiTestSeedUserData"]
+        app.launch()
+        app.tabBars.buttons["Толь бичиг"].tap()
+        let word = app.staticTexts["монкейборд"]
+        XCTAssertTrue(word.waitForExistence(timeout: 5))
+        let bar = app.navigationBars["Толь бичиг"]
+        let (share, add) = (bar.buttons["Хуваалцах"], bar.buttons["Нэмэх"])
+        let frames = [share.frame, add.frame]
+        for (index, section) in ["Үгс", "Товчлол", "Хассан"].enumerated() {
+            app.segmentedControls.buttons[section].tap()
+            XCTAssertTrue(share.waitForExistence(timeout: 3) && add.exists, "header buttons missing on \(section)")
+            XCTAssertTrue(share.isEnabled, "nothing to share on \(section)")
+            XCTAssertEqual([share.frame, add.frame], frames, "buttons moved on \(section)")
+            attach(app, name: "24-dictionary-\(index)")
+        }
+
+        add.tap()
+        XCTAssertTrue(app.navigationBars["Үг хасах"].waitForExistence(timeout: 5), "remove sheet missing")
+        let confirm = app.navigationBars["Үг хасах"].buttons["Хасах"]
+        let field = app.textFields["Хасах үг"]
+        field.typeText("two words")
+        XCTAssertFalse(confirm.isEnabled, "two words accepted as one")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "монкейборд")
+        attach(app, name: "25-remove-word")
+        confirm.tap()
+        XCTAssertTrue(word.waitForExistence(timeout: 5), "word not on the removed list")
+        app.segmentedControls.buttons["Үгс"].tap()
+        XCTAssertTrue(word.waitForNonExistence(timeout: 3), "removed word still among the added")
+
+        app.segmentedControls.buttons["Хассан"].tap()
+        word.swipeLeft()
+        app.buttons["Сэргээх"].firstMatch.tap()
+        XCTAssertTrue(word.waitForNonExistence(timeout: 3), "word not restored")
+
+        app.segmentedControls.buttons["Товчлол"].tap()
+        share.tap()
+        let sheet = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Товчлолууд' OR label CONTAINS 'MonKeyboard-shortcuts'")).firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "share sheet did not open")
+        attach(app, name: "26-share-shortcuts")
+    }
+
     /// Emoji key → panel → pick an emoji → swipe between sections → scrub
     /// the category bar → back to letters. Screenshots for review.
     @MainActor
