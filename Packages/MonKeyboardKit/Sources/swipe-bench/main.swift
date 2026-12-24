@@ -161,6 +161,16 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "typos" {
     exit(0)
 }
 
+if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "split" {
+    runSplit(paths: CommandLine.arguments.dropFirst(2).filter { !$0.hasPrefix("--") },
+             dump: CommandLine.arguments.contains("--dump"))
+    exit(0)
+}
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "runons" {
+    runRunOns(minimumRatio: CommandLine.arguments.dropFirst(2).first.flatMap { Double($0) } ?? 50)
+    exit(0)
+}
+
 let options = parse(CommandLine.arguments)
 guard !options.paths.isEmpty else {
     print("usage: swipe-bench <dir-or-.jsonl files>... [--sources a,b] [--weights S,L,F,E] [--grid] [--misses [N]] [--words]")

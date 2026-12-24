@@ -74,6 +74,10 @@ final class KeyboardLabModel: ObservableObject {
 struct KeyboardLabView: View {
     @StateObject private var model = KeyboardLabModel()
     @Environment(\.colorScheme) private var colorScheme
+    /// The phone's screen, which decides the key sizes together with the width.
+    private var screen: UIScreen? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
+    }
 
     private var isDark: Bool { model.manualDark ?? (colorScheme == .dark) }
 
@@ -90,7 +94,7 @@ struct KeyboardLabView: View {
             Spacer()
 
             GeometryReader { geo in
-                let metrics = KeyboardMetrics.forWidth(geo.size.width)
+                let metrics = KeyboardMetrics.forWidth(geo.size.width, on: screen)
                 LabKeyboard(model: model, dark: isDark)
                     .frame(
                         width: geo.size.width,

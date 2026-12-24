@@ -80,6 +80,8 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var swipes = SwipeTyping(input: input)
     /// A decoder frequency for each habitual word, by how often it was used.
     private var habitualFrequencies: [String: Int] = [:]
+    /// Where taps land on the space bar: counts for the developer screen.
+    private var spaceTaps = SpaceTapLog()
     /// Labelled swipe capture for the playground and (opt-in) corrections.
     private let swipeRecorder = SwipeRecorder()
 
@@ -282,6 +284,17 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.onGestureAborted = { [weak self] in
             self?.input.clearGesturePreview()
         }
+        keyboardView.onSpaceTouch = { [weak self] aboveEdge in
+            guard let self else { return }
+            let size = self.keyboardView.bounds.size
+            // Portrait only: in landscape the system's bar is elsewhere. Not in
+            // emoji search, whose shorter keyboard would start the counts over.
+            guard size.width < 568, self.emojiSearchInput == nil else { return }
+            self.spaceTaps.recordTap(aboveEdge: aboveEdge, width: size.width, keyboardHeight: size.height)
+        }
+        input.onMissedSpace = { [weak self] restored in
+            self?.spaceTaps.recordMissedSpace(restored: restored)
+        }
         keyboardView.onCursorMove = { [weak self] steps in
             guard let self, self.emojiSearchInput == nil else { return }
             self.input.moveCursor(by: steps)
@@ -332,6 +345,7 @@ final class KeyboardViewController: UIInputViewController {
         memoryPoll = nil
         input.settle()
         if let store = UserStore.shared() { flushUsage(to: store) }
+        spaceTaps.save(to: AppGroup.sharedDefaults)
         MemoryProbe.mark("disappear")
     }
 
@@ -369,6 +383,7 @@ final class KeyboardViewController: UIInputViewController {
         syncAppearance()
         syncFieldKind()
         reloadSharedData()
+        spaceTaps = .load(from: AppGroup.sharedDefaults)
         input.synchronize()
         // Lets the app's home screen show "enabled, with Full Access".
         KeyboardStatus.recordAppearance(hasFullAccess: hasFullAccess, in: AppGroup.sharedDefaults)
@@ -711,7 +726,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeight(forWidth width: CGFloat? = nil) {
-        let metrics = KeyboardMetrics.forWidth(width ?? view.bounds.width)
+        // Before the view has a window its screen is the main one: a keyboard
+        // extension on iPhone has no other.
+        let screen = view.window?.screen ?? UIScreen.main
+        let metrics = KeyboardMetrics.forWidth(width ?? view.bounds.width, on: screen)
         let height = showingEmoji ? metrics.emojiPanelHeight : metrics.keyboardHeight
         if let heightConstraint {
             heightConstraint.constant = height

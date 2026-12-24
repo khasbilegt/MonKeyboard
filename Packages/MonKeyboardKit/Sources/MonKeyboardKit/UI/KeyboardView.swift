@@ -113,6 +113,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// one" when it was clearly going somewhere.
     private static let flickVelocity: CGFloat = 250
 
+    /// A finger came down on the space bar, this far above the keyboard's
+    /// bottom edge (see SpaceTapLog).
+    public var onSpaceTouch: ((_ aboveEdge: CGFloat) -> Void)?
+
     /// The user held a suggestion and confirmed removing that word from the
     /// dictionary. The prompt itself lives in the bar; this fires only on
     /// confirmation.
@@ -446,7 +450,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 return line
             }
             : []
-        let popups = KeyboardMetrics.forWidth(bounds.width).showsKeyPopups
+        let popups = metrics.showsKeyPopups
         keyViews = layout.rows.enumerated().map { rowIndex, row in
             row.map { key in
                 let view = KeyView(key: key)
@@ -474,11 +478,16 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         suggestionBar.appearance = appearance
     }
 
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout() // the screen has a say in the key sizes
+    }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
         guard !keyViews.isEmpty else { return }
 
-        let m = KeyboardMetrics.forWidth(bounds.width)
+        let m = metrics
         suggestionBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: m.suggestionBarHeight)
         for row in keyViews {
             for view in row { view.showsPopup = m.showsKeyPopups }
@@ -820,8 +829,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Package the stroke so far for the decoder, in this view's coordinates.
     private func gestureStroke(_ state: ActiveTouch) -> GestureStroke {
-        let metrics = KeyboardMetrics.forWidth(bounds.width)
-        return GestureStroke(
+        GestureStroke(
             points: state.path,
             timestamps: state.pathTimes,
             keyCenters: letterKeyCenters(),
@@ -844,14 +852,25 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// One of the twelve columns of the letter layer.
     private var letterUnit: CGFloat {
-        (bounds.width - 2 * KeyboardMetrics.forWidth(bounds.width).horizontalInset) / 12
+        (bounds.width - 2 * metrics.horizontalInset) / 12
     }
+
+    private var metrics: KeyboardMetrics {
+        fixedMetrics ?? .forWidth(bounds.width, on: window?.screen)
+    }
+
+    /// Sizes for a phone other than the one the tests run on.
+    var fixedMetrics: KeyboardMetrics? { didSet { setNeedsLayout() } }
 
     /// Tiles are contiguous, so containment decides ownership — critical
     /// for wide keys: a point at the space bar's edge is *inside* the space
     /// tile even though the narrow neighbor's center is closer. Nearest-key
     /// only handles points outside every tile (safety fallback).
-    private func keyView(at point: CGPoint) -> KeyView? {
+    private func keyView(at touch: CGPoint) -> KeyView? {
+        // Rows change hands where the system's do (see `rowTouchShift`). Only
+        // here: the tiles are also the swipe decoder's key centres.
+        let shift = currentLayer == .numpad ? 0 : metrics.rowTouchShift
+        let point = CGPoint(x: touch.x, y: touch.y - shift)
         for row in keyViews {
             for view in row where view.frame.contains(point) {
                 return view
@@ -915,6 +934,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let resolved = keyView(at: point)
             onTouchDebug?("KB began (\(Int(point.x)),\(Int(point.y))) → \(resolved?.accessibilityLabel ?? "nil")")
             guard let view = resolved else { continue }
+            if view.key.action == .space { onSpaceTouch?(bounds.height - point.y) }
 
             let state = ActiveTouch(view: view)
             // Only letter keys on the LETTER layer can open a word gesture: the
@@ -1045,7 +1065,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let steps = (point.x - state.alternateOrigin.x) / view.alternatePitch
         let own = CGFloat(view.key.ownAlternateIndex), last = CGFloat(view.key.alternates.count - 1)
         return own + steps < -1.5 || own + steps > last + 1.5
-            || abs(point.y - state.alternateOrigin.y) > KeyboardMetrics.forWidth(bounds.width).rowHeight * 1.2
+            || abs(point.y - state.alternateOrigin.y) > metrics.rowHeight * 1.2
     }
 
     /// What lifting the finger types.

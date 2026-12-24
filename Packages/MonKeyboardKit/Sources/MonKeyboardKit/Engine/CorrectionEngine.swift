@@ -33,6 +33,14 @@ public struct CorrectionEngine: SuggestionEngine {
     /// reverts the replacement.
     private let suggestMaxCost = 2.2
 
+    /// Whether two words run together (сайнбайна) are offered apart.
+    private let restoresMissedSpaces: Bool
+    /// What a dropped space costs, in the ranking's unit (nats). About one in
+    /// fifteen spaces misses the bar when typing by habit, and ln 15 is 2.7;
+    /// 2 fixes a little more, and `swipe-bench split` shows no more wrong
+    /// splits for it.
+    private static let missedSpaceCost = 2.0
+
     /// Context-ranking trigram; nil runs pure unigram ranking (tests, and
     /// graceful degradation if the resource is missing).
     private let contextModel: ContextModel?
@@ -55,7 +63,8 @@ public struct CorrectionEngine: SuggestionEngine {
                 contextModel: ContextModel? = ContextModel.bundled,
                 excludedWords: Set<String> = [],
                 personal: PersonalModel? = nil,
-                habitual: (any Lexicon)? = nil) {
+                habitual: (any Lexicon)? = nil,
+                restoresMissedSpaces: Bool = true) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.abbreviations = abbreviations
@@ -63,6 +72,7 @@ public struct CorrectionEngine: SuggestionEngine {
         self.excludedWords = excludedWords
         self.personal = personal
         self.habitual = habitual
+        self.restoresMissedSpaces = restoresMissedSpaces
     }
 
     public func contains(_ word: String) -> Bool {
@@ -181,6 +191,7 @@ public struct CorrectionEngine: SuggestionEngine {
         struct Scored {
             let word: String
             let score: Double
+            var restoresMissedSpace = false
         }
         var seen = Set<String>()
         var scored: [Scored] = []
@@ -307,6 +318,28 @@ public struct CorrectionEngine: SuggestionEngine {
             }
         }
 
+        // A missed space: the typed word is two words run together. iOS gives
+        // the strip under a third-party keyboard's space bar to itself, so a
+        // low tap there is lost without a trace, and only the text can tell.
+        // The pair is scored like any candidate, by how likely the two words
+        // are to follow the context, one after the other.
+        if restoresMissedSpaces, !wordIsKnown, let model = contextModel {
+            for (left, right) in Self.splits(of: typed) {
+                // A bare ending (-ын, -тай) got into the dictionary as a word;
+                // уругвайтай is one word, not two.
+                guard !Self.isBareEnding(right), contains(left), contains(right),
+                      !isExcluded(left), !isExcluded(right),
+                      let first = model.score(word: left, context: context),
+                      let second = model.score(word: right, context: context.suffix(1) + [left])
+                else { continue }
+                scored.append(Scored(
+                    word: left + " " + right,
+                    score: (first + second) * log(10.0) + Self.lnCorpusTokens - Self.missedSpaceCost,
+                    restoresMissedSpace: true
+                ))
+            }
+        }
+
         scored.sort { $0.score > $1.score }
         let visible = Array(scored.prefix(2))
 
@@ -326,11 +359,27 @@ public struct CorrectionEngine: SuggestionEngine {
         for entry in visible {
             result.append(Suggestion(
                 text: matchCase(of: word, to: entry.word),
-                isAutocorrect: entry.word == autoWord
+                isAutocorrect: entry.word == autoWord,
+                restoresMissedSpace: entry.restoresMissedSpace
             ))
         }
         return result
     }
+
+    /// Every way to read `typed` as two words of two letters or more.
+    private static func splits(of typed: String) -> [(String, String)] {
+        let letters = Array(typed)
+        guard letters.count >= 4, letters.allSatisfy(\.isLetter) else { return [] }
+        return (2...(letters.count - 2)).map { (String(letters[..<$0]), String(letters[$0...])) }
+    }
+
+    /// Endings the corpus wrote apart from their word, less the few that are
+    /// words in their own right (эх "mother", сан "fund", ой "forest").
+    private static func isBareEnding(_ word: String) -> Bool {
+        HarmonyChains.bundled[word] != nil && !endingsThatAreWords.contains(word)
+    }
+
+    private static let endingsThatAreWords: Set<String> = ["дэх", "дээ", "сан", "эх", "ой"]
 
     /// Restore the typed capitalization onto a lowercase candidate.
     private func matchCase(of typed: String, to candidate: String) -> String {
