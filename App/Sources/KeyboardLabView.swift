@@ -343,6 +343,7 @@ private struct LabKeyboard: UIViewRepresentable {
         host.emoji.appearance = view.appearance
         view.numpadSymbols = model.fieldKind.numpadSymbols
         view.inputMode = model.inputMode
+        view.spaceBarLift = model.input.settings.spaceBarLift
         view.swipeTypingEnabled = model.input.settings.swipeTyping && model.inputMode == .cyrillic
             && model.emojiSearchInput == nil
     }

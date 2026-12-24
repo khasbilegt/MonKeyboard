@@ -189,10 +189,45 @@ import Testing
         tap(&log, 10)
         log.recordMissedSpace(restored: true)
         log.recordMissedSpace(restored: false)
-        log.save(to: defaults)
-        #expect(SpaceTapLog.load(from: defaults) == log)
+        log.save(to: defaults, lift: .none)
+        #expect(SpaceTapLog.load(from: defaults, lift: .none) == log)
         #expect(log.restored == 1 && log.takenBack == 1)
-        SpaceTapLog.clear(in: defaults)
-        #expect(SpaceTapLog.load(from: defaults) == SpaceTapLog())
+        SpaceTapLog.clear(in: defaults, lift: .none)
+        #expect(SpaceTapLog.load(from: defaults, lift: .none) == SpaceTapLog())
+    }
+
+    /// Two heights of the bar are compared by their counts, so neither may
+    /// touch the other's. The bar on the edge keeps the key of build 219.
+    @Test func eachHeightOfTheBarHasItsOwnCounts() throws {
+        let name = "SpaceTapLogTests.lift"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        for (index, lift) in SpaceBarLift.allCases.enumerated() {
+            var log = SpaceTapLog()
+            for _ in 0...index { tap(&log, 10) }
+            log.save(to: defaults, lift: lift)
+        }
+        #expect(SpaceBarLift.allCases.map { SpaceTapLog.load(from: defaults, lift: $0).taps } == [1, 2, 3])
+        #expect(defaults.data(forKey: "diagnostics.spaceTaps") != nil)
+        SpaceTapLog.clear(in: defaults, lift: .raised)
+        #expect(SpaceBarLift.allCases.map { SpaceTapLog.load(from: defaults, lift: $0).taps } == [1, 0, 3])
+    }
+
+    @Test func theAverageHeightFollowsTheTaps() {
+        var log = SpaceTapLog()
+        #expect(log.averageHeight == 0)
+        for height in [5.0, 5, 13, 13] { tap(&log, height) }
+        #expect(log.averageHeight == 10) // bands 4–8 and 12–16, by their middles
+    }
+
+    @Test func theSettingIsReadAndDefaultsToRaised() throws {
+        let name = "SpaceBarLiftTests"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(InputSettings.load(from: defaults).spaceBarLift == .raised)
+        defaults.set(SpaceBarLift.none.rawValue, forKey: InputSettings.Keys.spaceBarLift)
+        #expect(InputSettings.load(from: defaults).spaceBarLift == .none)
+        defaults.set("бусад", forKey: InputSettings.Keys.spaceBarLift)
+        #expect(InputSettings.load(from: defaults).spaceBarLift == .raised)
     }
 }

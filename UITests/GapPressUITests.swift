@@ -57,10 +57,14 @@ final class GapPressUITests: XCTestCase {
                 .withOffset(CGVector(dx: x, dy: space.frame.midY))
                 .tap()
         }
-        // Both edge presses registering as SPACE yields "А" + two spaces.
-        // (Not a full stop: XCUITest's two taps are slower than the 0.25 s
-        // double-tap window, and two slow spaces are two spaces.)
-        XCTAssertEqual(output.label, "А  ", "space edges misrouted: '\(output.label)'")
+        // And one in the gap the raised bar leaves under itself.
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: space.frame.midX, dy: space.frame.maxY - 2))
+            .tap()
+        // Every press registering as SPACE yields "А" + three spaces.
+        // (Not a full stop: XCUITest's taps are slower than the 0.25 s
+        // double-tap window, and slow spaces are only spaces.)
+        XCTAssertEqual(output.label, "А   ", "space edges misrouted: '\(output.label)'")
         // And the letters layer must still be up (123 would mean layer switch).
         XCTAssertTrue(app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'ө'")).firstMatch.exists,

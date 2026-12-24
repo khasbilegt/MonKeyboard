@@ -117,6 +117,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// bottom edge (see SpaceTapLog).
     public var onSpaceTouch: ((_ aboveEdge: CGFloat) -> Void)?
 
+    /// How high the space bar's row is drawn, where the phone calls for it.
+    public var spaceBarLift: SpaceBarLift = .none {
+        didSet { if spaceBarLift != oldValue { setNeedsLayout() } }
+    }
+
     /// The user held a suggestion and confirmed removing that word from the
     /// dictionary. The prompt itself lives in the bar; this fires only on
     /// confirmation.
@@ -561,6 +566,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let suggestionTapZone = !suggestionBar.isHidden
             ? m.suggestionBarHeight - 8
             : (hasSymbolStrip ? m.suggestionBarHeight + 1 : 0)
+        // Not the number pad: its last row holds digits, not the space bar.
+        let lift = m.losesLowSpaceTaps && currentLayer != .numpad ? spaceBarLift : .none
         for (rowIndex, row) in grid.enumerated() {
             let rowUnits = units(row)
             let gaps = CGFloat(row.count - 1) * m.keyGap
@@ -584,6 +591,10 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // the keyboard window drops touches that start on "nothing".
             let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
             let extendBottom = isBottomRow ? bounds.height - y - rowHeight : m.rowGap / 2
+            // The lift moves the keycap inside its tile. The tile stays, so
+            // the gap under the bar is the bar, and no other row notices.
+            let capTop = extendTop - (isBottomRow ? lift.rise : 0)
+            let capBottom = extendBottom + (isBottomRow ? lift.gapBelow : 0)
             for (keyIndex, view) in row.enumerated() {
                 if keyIndex == row.count - 1 { x += flankSlack }
                 let w = view.key.width * unitWidth
@@ -599,9 +610,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     height: rowHeight + extendTop + extendBottom
                 )
                 view.visualInsets = UIEdgeInsets(
-                    top: extendTop,
+                    top: capTop,
                     left: x - tileLeft,
-                    bottom: extendBottom,
+                    bottom: capBottom,
                     right: tileRight - x - w
                 )
                 // Custom keyboards cannot draw above their window: top-row

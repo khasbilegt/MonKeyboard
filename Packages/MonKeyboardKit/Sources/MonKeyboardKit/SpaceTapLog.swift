@@ -34,6 +34,13 @@ public struct SpaceTapLog: Codable, Equatable, Sendable {
     /// Share of taps in the lowest band, the ones that nearly missed.
     public var shareAtEdge: Double { taps == 0 ? 0 : Double(bands[0]) / Double(taps) }
 
+    /// How high the taps land on average, as far as they reach us.
+    public var averageHeight: Double {
+        guard taps > 0 else { return 0 }
+        let sum = bands.enumerated().reduce(0) { $0 + (Double($1.offset) + 0.5) * Double($1.element) }
+        return sum * Self.bandHeight / Double(taps)
+    }
+
     public mutating func recordTap(aboveEdge height: Double, width: Double, keyboardHeight: Double) {
         let current = "\(Int(width.rounded()))x\(Int(keyboardHeight.rounded()))"
         if layout != current {
@@ -50,19 +57,24 @@ public struct SpaceTapLog: Codable, Equatable, Sendable {
 
     // MARK: Persistence
 
-    public static func load(from defaults: UserDefaults?) -> SpaceTapLog {
-        guard let data = defaults?.data(forKey: defaultsKey),
+    /// One count for each height the bar is drawn at, to compare them.
+    private static func key(_ lift: SpaceBarLift) -> String {
+        lift == .none ? defaultsKey : "\(defaultsKey).\(lift.rawValue)"
+    }
+
+    public static func load(from defaults: UserDefaults?, lift: SpaceBarLift) -> SpaceTapLog {
+        guard let data = defaults?.data(forKey: key(lift)),
               let log = try? JSONDecoder().decode(SpaceTapLog.self, from: data),
               log.bands.count == bandCount else { return SpaceTapLog() }
         return log
     }
 
-    public func save(to defaults: UserDefaults?) {
+    public func save(to defaults: UserDefaults?, lift: SpaceBarLift) {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        defaults?.set(data, forKey: Self.defaultsKey)
+        defaults?.set(data, forKey: Self.key(lift))
     }
 
-    public static func clear(in defaults: UserDefaults?) {
-        defaults?.removeObject(forKey: defaultsKey)
+    public static func clear(in defaults: UserDefaults?, lift: SpaceBarLift) {
+        defaults?.removeObject(forKey: key(lift))
     }
 }

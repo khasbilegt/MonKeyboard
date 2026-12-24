@@ -17,6 +17,9 @@ public struct KeyboardMetrics {
     /// reach. Our rows are drawn that much higher than the system's; the
     /// boundaries between them stay where fingers learned them.
     public var rowTouchShift: CGFloat = 0
+    /// iOS ends our window inside the system's space bar (iPhones without a
+    /// home button, portrait), so drawing ours higher can help (SpaceBarLift).
+    public var losesLowSpaceTaps = false
     /// Key-press balloons show on iPhone-class widths only, like the system.
     public var showsKeyPopups: Bool { rowHeight < 60 }
 
@@ -71,9 +74,15 @@ public struct KeyboardMetrics {
             let keys = portraitKeys(width: width, screenLength: screenLength, nativeScale: nativeScale)
             return KeyboardMetrics(
                 rowHeight: keys.height, horizontalInset: 6.5, keyGap: 6, rowGap: 11,
-                suggestionBarHeight: 36, bottomInset: keys.bottomInset, rowTouchShift: keys.touchShift
+                suggestionBarHeight: 36, bottomInset: keys.bottomInset, rowTouchShift: keys.touchShift,
+                losesLowSpaceTaps: hasHomeIndicator(screenLength)
             )
         }
+    }
+
+    /// iPad windows can be as narrow as a phone; their screens are taller.
+    private static func hasHomeIndicator(_ screenLength: CGFloat?) -> Bool {
+        screenLength.map { (800..<1000).contains($0) } ?? false
     }
 
     /// Key height and vertical placement per phone. On phones without a home
@@ -82,9 +91,7 @@ public struct KeyboardMetrics {
     private static func portraitKeys(
         width: CGFloat, screenLength: CGFloat?, nativeScale: CGFloat
     ) -> (height: CGFloat, bottomInset: CGFloat, touchShift: CGFloat) {
-        // iPad windows can be as narrow as a phone; their screens are taller.
-        let hasHomeIndicator = screenLength.map { (800..<1000).contains($0) } ?? false
-        guard hasHomeIndicator else { return (43, 0, 0) }
+        guard hasHomeIndicator(screenLength) else { return (43, 0, 0) }
         switch width {
         case 410...:
             // 11, Air, Plus, Pro Max (414–440): 45 pt keys, the last row 7 pt
