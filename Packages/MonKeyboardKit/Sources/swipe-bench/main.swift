@@ -163,7 +163,7 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "typos" {
 
 if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "predict" {
     runPredict(paths: CommandLine.arguments.dropFirst(2).filter { !$0.hasPrefix("--") },
-               dump: CommandLine.arguments.contains("--dump"))
+               dump: CommandLine.arguments.contains("--dump"), formsOnly: CommandLine.arguments.contains("--forms"))
     exit(0)
 }
 if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "split" {

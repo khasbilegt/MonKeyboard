@@ -3,13 +3,17 @@ import MonKeyboardKit
 
 // Prediction and correction of typed words, on real sentences.
 //
-//   swipe-bench predict <text file>... [--dump]
+//   swipe-bench predict <text file>... [--dump] [--forms]
 //
 // One sentence or more per line; of a tab-separated line only the last field
 // is read. docs/PREDICTION.md says where the reference text comes from and
 // what it measured.
 //
 // Types every sentence letter by letter and reports:
+//   grammar only    words the dictionary lacks and the case grammar accepts,
+//                   and how many of those the space bar would change. Many are
+//                   misspelled. They are rare: `--forms` stops after this
+//                   line, to read far more text
 //   keys saved      share of key presses (letters and the space) that tapping
 //                   the word as soon as it is offered makes unnecessary
 //   next word       how often the word is offered before its first letter
@@ -58,7 +62,7 @@ private func concurrentMap<T: Sendable>(_ count: Int, _ body: @Sendable (Int) ->
     return results.compactMap { $0 }
 }
 
-func runPredict(paths: [String], dump: Bool) {
+func runPredict(paths: [String], dump: Bool, formsOnly: Bool) {
     let typed = paths.flatMap(words(in:))
     guard !typed.isEmpty else { return print("no text") }
     let lexicon = Dictionaries.bundled()
@@ -70,6 +74,18 @@ func runPredict(paths: [String], dump: Bool) {
         engine.suggestions(forCurrentWord: word, context: context).first(where: \.isAutocorrect)?.text ?? word
     }
     print("words          \(typed.count)   in the dictionary \(percent(typed.filter { lexicon.contains($0.word) }.count, typed.count))")
+
+    let isForm = concurrentMap(typed.count) { i in
+        !lexicon.contains(typed[i].word) && CaseGrammar.validates(typed[i].word, lexicon: lexicon)
+    }
+    let forms = zip(typed, isForm).filter(\.1).map(\.0)
+    let formResults = concurrentMap(forms.count) { written(forms[$0].word, forms[$0].context) }
+    let changedForms = zip(forms, formResults).filter { $0.0.word != $0.1 }
+    print("grammar only   \(forms.count), \(percent(forms.count, typed.count, digits: 2))   changed \(percent(changedForms.count, forms.count))")
+    if formsOnly {
+        if dump { for (entry, result) in changedForms { print("  \(entry.context.joined(separator: " ")) \(entry.word) → \(result)") } }
+        return
+    }
 
     // Every third word is plenty for the letter-by-letter part.
     let sample = stride(from: 0, to: typed.count, by: 3).map { typed[$0] }.filter { $0.word.count >= 2 }

@@ -62,6 +62,10 @@ public struct CorrectionEngine: SuggestionEngine {
     /// best candidates of any kind, so it keeps getting those.
     private let repairsLatin: Bool
 
+    /// Whether a weakly known word may be corrected. Off where the user has no
+    /// way to teach the keyboard one: it would be changed every single time.
+    private let correctsWeaklyKnown: Bool
+
     /// Context-ranking trigram; nil runs pure unigram ranking (tests, and
     /// graceful degradation if the resource is missing).
     private let contextModel: ContextModel?
@@ -86,6 +90,7 @@ public struct CorrectionEngine: SuggestionEngine {
                 personal: PersonalModel? = nil,
                 habitual: (any Lexicon)? = nil,
                 restoresMissedSpaces: Bool = true,
+                correctsWeaklyKnown: Bool = true,
                 repairsLatin: Bool = false) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
@@ -95,6 +100,7 @@ public struct CorrectionEngine: SuggestionEngine {
         self.personal = personal
         self.habitual = habitual
         self.restoresMissedSpaces = restoresMissedSpaces
+        self.correctsWeaklyKnown = correctsWeaklyKnown && !repairsLatin
         self.repairsLatin = repairsLatin
     }
 
@@ -123,7 +129,7 @@ public struct CorrectionEngine: SuggestionEngine {
     /// nothing either way, so a registry name stands there.
     private func isWeaklyKnown(_ word: String, context: [String]) -> Bool {
         let typed = word.lowercased()
-        guard !repairsLatin, typed.count >= 3,
+        guard correctsWeaklyKnown, typed.count >= 3,
               context.isEmpty || word.first?.isUppercase != true,
               userLexicon?.contains(typed) != true,
               (personal?.count(of: typed) ?? 0) < PersonalModel.promotionCount else { return false }
@@ -231,7 +237,13 @@ public struct CorrectionEngine: SuggestionEngine {
         struct Scored {
             let word: String
             let score: Double
+            var cost = 0.0
             var restoresMissedSpace = false
+            /// One letter wrong, swapped, left out or too many (or two of the
+            /// ө/о kind) away from the `typed` letters.
+            func isOneSlip(from typed: String) -> Bool {
+                cost <= 1 || word.count == typed.count - 1 && cost <= EditDistance.extraLetterCost
+            }
         }
         var seen = Set<String>()
         var scored: [Scored] = []
@@ -260,7 +272,7 @@ public struct CorrectionEngine: SuggestionEngine {
             guard candidate != typed, !isExcluded(candidate),
                   seen.insert(candidate).inserted else { return }
             let score = weight(of: candidate, frequency: frequency) - alpha * cost
-            scored.append(Scored(word: candidate, score: score))
+            scored.append(Scored(word: candidate, score: score, cost: cost))
             if score > best {
                 (best, secondBest) = (score, best)
             } else if score > secondBest {
@@ -396,10 +408,11 @@ public struct CorrectionEngine: SuggestionEngine {
             visible[1] = completion
         }
         // Completions don't count: they go on from the word, they don't
-        // replace it.
+        // replace it. Nor does anything two slips away: a word that reads as a
+        // form was hardly mistyped twice (слотууд is not сайтууд).
         var givesWay = false
         if wordIsKnown, word != canonicalAbbreviation, isWeaklyKnown(word, context: context),
-           let likelier = scored.first(where: { !completes($0) }),
+           let likelier = scored.first(where: { !completes($0) && $0.isOneSlip(from: typed) }),
            likelier.score > Self.weaklyKnownMargin
                + weight(of: typed, frequency: Self.registryNameFrequency) {
             givesWay = true

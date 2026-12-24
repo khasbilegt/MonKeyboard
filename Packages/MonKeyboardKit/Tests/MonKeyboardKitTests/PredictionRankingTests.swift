@@ -28,10 +28,12 @@ import Testing
     }
 
     private func engine(_ entries: [(String, Int)], user: [(String, Int)] = [],
-                        personal: PersonalModel? = nil, repairsLatin: Bool = false) -> CorrectionEngine {
+                        personal: PersonalModel? = nil, correctsWeaklyKnown: Bool = true,
+                        repairsLatin: Bool = false) -> CorrectionEngine {
         CorrectionEngine(lexicon: MemoryLexicon(entries: entries.map { (word: $0.0, frequency: $0.1) }),
                          userLexicon: user.isEmpty ? nil : MemoryLexicon(entries: user.map { (word: $0.0, frequency: $0.1) }),
-                         abbreviations: [:], contextModel: nil, personal: personal, repairsLatin: repairsLatin)
+                         abbreviations: [:], contextModel: nil, personal: personal,
+                         correctsWeaklyKnown: correctsWeaklyKnown, repairsLatin: repairsLatin)
     }
 
     /// сар and сан are one slip from the typed сав; савлагаа goes on from it.
@@ -92,6 +94,17 @@ import Testing
         #expect(written("бож", after: ["ингэж"], by: engine(Self.slip, personal: twice)) == "болж")
         let habit = PersonalModel(unigrams: [(word: "бож", count: PersonalModel.promotionCount)])
         #expect(written("бож", after: ["ингэж"], by: engine(Self.slip, personal: habit)) == "бож")
+    }
+
+    @Test func nothingTwoSlipsAwayReplacesIt() {
+        let name = ("слотууд", CorrectionEngine.registryNameFrequency)
+        #expect(written("слотууд", after: ["тэр"], by: engine([name, ("сайтууд", 5_000_000)])) == "слотууд")
+        #expect(written("слотууд", after: ["тэр"], by: engine([name, ("слотуд", 5_000_000)])) == "слотуд") // a letter too many
+    }
+
+    /// Without Full Access no word can be taught, so none is second-guessed.
+    @Test func itStandsWhereItCouldNotBeTaught() {
+        #expect(written("бож", after: ["ингэж"], by: engine(Self.slip, correctsWeaklyKnown: false)) == "бож")
     }
 
     /// Tapping the quoted word keeps it for good, though the dictionary has it.
