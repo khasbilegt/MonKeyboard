@@ -107,65 +107,6 @@ import UIKit
         #expect(view.subviews.compactMap { $0 as? KeyView }.map(\.frame) == before)
     }
 
-    // MARK: The raised space bar
-
-    /// The drawn keycaps, in the keyboard's coordinates.
-    private func caps(_ view: KeyboardView) -> [CGRect] {
-        view.subviews.compactMap { $0 as? KeyView }.map(cap)
-    }
-
-    private func cap(_ key: KeyView) -> CGRect {
-        key.visualFrameInSelf.offsetBy(dx: key.frame.minX, dy: key.frame.minY)
-    }
-
-    /// Only the last row's keycaps move. Every touch tile, and so every tap
-    /// and every swipe, is where it was.
-    @Test(arguments: phones, [SpaceBarLift.raised, .high])
-    func liftingTheBarMovesOnlyItsKeycaps(phone: Phone, lift: SpaceBarLift) {
-        let (view, metrics) = board(phone)
-        let tiles = view.subviews.compactMap { $0 as? KeyView }.map(\.frame), before = caps(view)
-        view.spaceBarLift = lift
-        view.layoutIfNeeded()
-        #expect(view.subviews.compactMap { $0 as? KeyView }.map(\.frame) == tiles)
-        let bottom = view.bounds.maxY - metrics.bottomInset
-        for (cap, old) in zip(caps(view), before) {
-            if old.maxY == bottom {
-                #expect(cap.minY == old.minY - lift.rise && cap.maxY == old.maxY - lift.gapBelow)
-                #expect(cap.minX == old.minX && cap.width == old.width)
-            } else {
-                #expect(cap == old)
-            }
-        }
-        #expect(before.count { $0.maxY == bottom } >= 4)
-    }
-
-    @Test(arguments: SpaceBarLift.allCases)
-    func theGapUnderTheBarTypesASpace(lift: SpaceBarLift) {
-        let (view, _) = board(Self.phones[3])
-        view.spaceBarLift = lift
-        view.layoutIfNeeded()
-        let cap = cap(key(.space, in: view)), x = key(.input("м"), in: view).frame.midX
-        for y in [cap.minY + 4, cap.midY, cap.maxY - 0.5, view.bounds.maxY - 6, view.bounds.maxY - 0.5] {
-            #expect(typed(at: CGPoint(x: x, y: y), on: view) == .space, "\(y)")
-        }
-        // The row above keeps its own fringe: see `rowTouchShift`.
-        #expect(typed(at: CGPoint(x: x, y: key(.space, in: view).frame.minY + 3), on: view) == .input("м"))
-    }
-
-    /// Nothing is lost under the bar on these, or its row holds digits.
-    @Test func theBarStaysPutWhereNoTapsAreLost() {
-        #expect(!KeyboardMetrics.forWidth(375, screenLength: 667).losesLowSpaceTaps)
-        #expect(!KeyboardMetrics.forWidth(852, screenLength: 852).losesLowSpaceTaps)
-        #expect(!KeyboardMetrics.forWidth(375, screenLength: 1210).losesLowSpaceTaps)
-        let (view, _) = board(Self.phones[3])
-        view.update(layer: .numpad, shift: .lowercase)
-        view.layoutIfNeeded()
-        let before = caps(view)
-        view.spaceBarLift = .high
-        view.layoutIfNeeded()
-        #expect(caps(view) == before)
-    }
-
     @Test func aSpaceTapReportsItsHeightAboveTheEdge() {
         let (view, _) = board(Self.phones[3])
         var heights: [CGFloat] = []

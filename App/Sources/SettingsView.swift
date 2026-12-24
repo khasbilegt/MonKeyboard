@@ -263,8 +263,6 @@ struct SettingsView: View {
 struct DeveloperView: View {
     @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
     private var debugOverlay = false
-    @AppStorage(InputSettings.Keys.spaceBarLift, store: AppGroup.sharedDefaults)
-    private var spaceBarLift = InputSettings().spaceBarLift
     @State private var spaceTaps = SpaceTapLog()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -287,28 +285,13 @@ struct DeveloperView: View {
                 Text("Гар дээр товчлуурын мэдрэгчийн үйл явдлыг шууд харуулна. Түр зуурын хөгжүүлэлтийн хэрэгсэл.")
             }
             Section {
-                Picker("Зайн товчны өндөр", selection: $spaceBarLift) {
-                    Text("Хэвийн").tag(SpaceBarLift.none)
-                    Text("Өндөр").tag(SpaceBarLift.raised)
-                    Text("Илүү өндөр").tag(SpaceBarLift.high)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("Зайн товчны өндөр")
-            } header: {
-                Text("Зайн товчны өндөр")
-            } footer: {
-                Text("Доод эгнээг дээшлүүлж зурна. Доор нь үлдсэн хоосон зайд дарахад мөн л зай бичигдэнэ. "
-                     + "Гар дараагийн удаа нээгдэхэд хэрэгжинэ.")
-            }
-            Section {
                 LabeledContent("Нийт даралт", value: spaceTaps.taps, format: .number)
                 LabeledContent("Доод ирмэгт", value: spaceTaps.shareAtEdge, format: .percent.precision(.fractionLength(1)))
-                LabeledContent("Дундаж өндөр", value: spaceTaps.averageHeight, format: .number.precision(.fractionLength(1)))
                 LabeledContent("Нөхсөн зай", value: spaceTaps.restored, format: .number)
                 LabeledContent("Буцаасан", value: spaceTaps.takenBack, format: .number)
                 if spaceTaps.taps > 0 { SpaceTapBands(log: spaceTaps) }
                 Button("Тооллогыг арилгах", role: .destructive) {
-                    SpaceTapLog.clear(in: AppGroup.sharedDefaults, lift: spaceBarLift)
+                    SpaceTapLog.clear(in: AppGroup.sharedDefaults)
                     spaceTaps = SpaceTapLog()
                 }
                 .disabled(spaceTaps == SpaceTapLog())
@@ -317,20 +300,14 @@ struct DeveloperView: View {
             } footer: {
                 Text("Зайн товчны хаана нь дарж байгааг гарын доод ирмэгээс хэмжинэ. "
                      + "Ирмэгээс доош дарсныг iOS гарт дамжуулдаггүй тул энд тоологдохгүй. "
-                     + "Дээр сонгосон өндөр бүрийг тусад нь тоолно. "
                      + "Зөвхөн тоо хадгална, бичсэн зүйл хадгалахгүй. Бүрэн хандалт шаардана.")
             }
         }
         .navigationTitle("Хөгжүүлэгч")
-        .onAppear(perform: loadSpaceTaps)
-        .onChange(of: spaceBarLift, loadSpaceTaps)
+        .onAppear { spaceTaps = .load(from: AppGroup.sharedDefaults) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { loadSpaceTaps() }
+            if phase == .active { spaceTaps = .load(from: AppGroup.sharedDefaults) }
         }
-    }
-
-    private func loadSpaceTaps() {
-        spaceTaps = .load(from: AppGroup.sharedDefaults, lift: spaceBarLift)
     }
 }
 

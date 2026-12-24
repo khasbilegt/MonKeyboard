@@ -345,7 +345,7 @@ final class KeyboardViewController: UIInputViewController {
         memoryPoll = nil
         input.settle()
         if let store = UserStore.shared() { flushUsage(to: store) }
-        spaceTaps.save(to: AppGroup.sharedDefaults, lift: keyboardView.spaceBarLift)
+        spaceTaps.save(to: AppGroup.sharedDefaults)
         MemoryProbe.mark("disappear")
     }
 
@@ -383,7 +383,7 @@ final class KeyboardViewController: UIInputViewController {
         syncAppearance()
         syncFieldKind()
         reloadSharedData()
-        spaceTaps = .load(from: AppGroup.sharedDefaults, lift: keyboardView.spaceBarLift)
+        spaceTaps = .load(from: AppGroup.sharedDefaults)
         input.synchronize()
         // Lets the app's home screen show "enabled, with Full Access".
         KeyboardStatus.recordAppearance(hasFullAccess: hasFullAccess, in: AppGroup.sharedDefaults)
@@ -397,7 +397,6 @@ final class KeyboardViewController: UIInputViewController {
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics
-        keyboardView.spaceBarLift = input.settings.spaceBarLift
         let newLatinMap = TransliterationMap.load(from: AppGroup.sharedDefaults)
         let newKeywords = EmojiUserKeywords.load(from: AppGroup.sharedDefaults)
         if newLatinMap != latinMap || newKeywords != emojiUserKeywords {

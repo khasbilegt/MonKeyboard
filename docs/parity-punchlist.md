@@ -125,12 +125,4 @@ Keycap tops of the system Mongolian keyboard, and what ours do about it
   measured by `swipe-bench split`); backspace undoes it like any correction.
 - A joined pair in the dictionary cannot be put right, as a known word is
   never corrected: `swipe-bench runons` finds them.
-- The last row is drawn higher than it is touched (`SpaceBarLift`,
-  2026-12-24, at the owner's request): the keycaps' tops rise 4 pt and a gap of
-  8 pt (Өндөр, the default) or 12 pt (Илүү өндөр) is left below, which still
-  types a space. On the 15 Pro the bar's centre is then 10 or 12 pt above the
-  system's, to make the eye aim higher. Touch tiles, letters and swipes do not
-  change. Whether thumbs follow is not known yet: compare the average heights
-  in the counts below.
-- Settings → Хөгжүүлэгч → Зайн товч counts where space taps land, separately
-  for each height of the bar.
+- Settings → Хөгжүүлэгч → Зайн товч counts where space taps land.

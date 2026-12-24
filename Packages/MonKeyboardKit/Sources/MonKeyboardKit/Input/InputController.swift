@@ -32,8 +32,6 @@ public struct InputSettings: Equatable, Sendable {
     /// rank higher, their own next words come first, and an unknown word
     /// they keep typing stops being corrected. On-device only.
     public var learnFromTyping: Bool = true
-    /// How high the space bar's row is drawn (SpaceBarLift).
-    public var spaceBarLift: SpaceBarLift = .raised
 
     public init() {}
 
@@ -50,12 +48,11 @@ public struct InputSettings: Equatable, Sendable {
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
         public static let latinMarkedText = "settings.latinMarkedText"
         public static let learnFromTyping = "settings.learnFromTyping"
-        public static let spaceBarLift = "settings.spaceBarLift"
 
         /// Everything above: what a backup carries.
         static let all = [autocorrect, autoCapitalize, doubleSpacePeriod, keySounds, keyHaptics,
                           debugOverlay, swipeTyping, swipeRecordCorrections, inputMode,
-                          latinLiveCyrillic, latinMarkedText, learnFromTyping, spaceBarLift]
+                          latinLiveCyrillic, latinMarkedText, learnFromTyping]
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -79,10 +76,6 @@ public struct InputSettings: Equatable, Sendable {
         if let raw = defaults.string(forKey: Keys.inputMode),
            let mode = InputMode(rawValue: raw) {
             settings.inputMode = mode
-        }
-        if let raw = defaults.string(forKey: Keys.spaceBarLift),
-           let lift = SpaceBarLift(rawValue: raw) {
-            settings.spaceBarLift = lift
         }
         return settings
     }
