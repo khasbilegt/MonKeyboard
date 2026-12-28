@@ -231,7 +231,7 @@ private struct SetupCard: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
-            Text("Бүрэн эрх нь зөвхөн таны үгс, товчлолыг гартай хуваалцахад ашиглагдана. Бичсэн зүйл тань хаашаа ч илгээгдэхгүй.")
+            Text("Бүрэн эрхээр гар таны үгс, товчлолыг уншиж, бичсэнээс суралцаж, чичиргээ өгнө. Бичсэн зүйл тань хаашаа ч илгээгдэхгүй.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

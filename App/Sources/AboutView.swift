@@ -11,19 +11,19 @@ struct AboutView: View {
         List {
             Section {
                 LabeledContent("Хувилбар", value: version)
-                LabeledContent("Бүтээгч", value: "Oneline Technology LLC")
+                LabeledContent("Бүтээгч", value: "Khasbilegt Tserenbyambaa")
             }
 
             Section("Нууцлал") {
                 Text("""
-                MonKeyboard таны бичсэн зүйлийг хаана ч илгээдэггүй. Апп болон \
-                гарын өргөтгөлд сүлжээний код огт байхгүй. Таны нэмсэн үгс, \
-                товчлолууд зөвхөн таны төхөөрөмж дээр хадгалагдана. Хэрэв та \
-                iCloud нөөцлөлтийг асаавал тэдгээр нь, бичсэнээс сурсан үгс, \
-                чирэлтийн бичлэгийн хамт таны өөрийн iCloud-д мөн хадгалагдана. \
-                Бид түүнийг харах боломжгүй.
+                MonKeyboard таны бичсэн зүйлийг бидэн рүү ч, өөр хэн рүү ч \
+                илгээдэггүй. Апп, гар хоёрт сүлжээний код байхгүй. Таны үгс, \
+                товчлол, бичсэнээс сурсан зүйлс утсан дээр тань хадгалагдана. \
+                iCloud нөөцлөлтийг асаавал тэдгээр нь таны өөрийн iCloud-д мөн \
+                хадгалагдах бөгөөд бид түүнийг харах боломжгүй.
                 """)
                 .font(.callout)
+                NavigationLink("Нууцлалын бодлого") { PrivacyPolicyView() }
             }
 
             Section("Толь бичгийн эх сурвалж") {
@@ -39,7 +39,20 @@ struct AboutView: View {
                 жагсаалт (GitHub)
                 • opendata.burtgel.gov.mn — хүний нэр, газар нутгийн нэрийн \
                 нээлттэй өгөгдөл
-                • UniMorph khk — үг зүйн өгөгдөл (CC BY-SA)
+                • UniMorph khk — үг зүйн өгөгдөл (CC BY-SA 3.0)
+                • FrequencyWords, OpenSubtitles 2018 — англи үгсийн жагсаалт \
+                (CC BY-SA 4.0)
+                • Unicode CLDR — эможигийн түлхүүр үгс (Unicode License v3)
+                """)
+                .font(.callout)
+            }
+
+            Section("Нээлттэй эхийн сан") {
+                Text("""
+                KenLM, © Kenneth Heafield (LGPL 2.1+) — өгүүлбэрийн утгаар үг \
+                санал болгох хэлний загварыг уншина. Дотор нь Google-ийн \
+                double-conversion, StringPiece (BSD) болон Milo Yip-ийн itoa \
+                (MIT) орсон.
                 """)
                 .font(.callout)
             }

@@ -30,6 +30,7 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardTop: NSLayoutConstraint?
     /// Only what this OS can draw; computed once, on first open.
     private static let emojiCatalog = EmojiCatalog.bundled.drawable()
+    private var themeTracker = ThemeTracker()
     /// Tracks the system's dynamic keyboard-appearance flips (see viewDidAppear).
     private var appearancePoll: Timer?
 
@@ -701,16 +702,15 @@ final class KeyboardViewController: UIInputViewController {
         emojiPanel?.appearance = resolved
     }
 
-    /// Hosts usually report .default, which must resolve against the actual
-    /// interface style — mapping it to light bleeds the wrong theme in dark
-    /// apps (and vice versa).
+    /// See ThemeTracker for why neither value can be trusted alone.
     private func resolvedAppearance() -> UIKeyboardAppearance {
-        switch textDocumentProxy.keyboardAppearance ?? .default {
-        case .dark: return .dark
-        case .light: return .light
-        default:
-            return traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        let field: ThemeTracker.Theme? = switch textDocumentProxy.keyboardAppearance ?? .default {
+        case .dark: .dark
+        case .light: .light
+        default: nil
         }
+        let style: ThemeTracker.Theme = traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        return themeTracker.resolve(field: field, view: style) == .dark ? .dark : .light
     }
 
     private func refresh() {

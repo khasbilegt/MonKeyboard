@@ -1,37 +1,104 @@
-# MonKeyboard
+<p align="center">
+  <img src="App/Resources/Assets.xcassets/BrandIcon.imageset/brand-icon.png" width="112" alt="MonKeyboard icon">
+</p>
 
-Mongolian Cyrillic keyboard for iOS with autocorrect, suggestions, dictionary,
-and user words & shortcuts. 100% native Swift. See [PLAN.md](PLAN.md).
+<h1 align="center">MonKeyboard</h1>
 
-## Structure
+<p align="center">
+  A Mongolian Cyrillic keyboard for iPhone and iPad that corrects, suggests and swipes.<br>
+  <a href="README.mn.md">Монголоор</a>
+</p>
 
-- `project.yml` — XcodeGen spec (run `xcodegen generate` to produce the `.xcodeproj`)
-- `App/` — SwiftUI container app (onboarding, words, shortcuts, settings, tip jar)
-- `Keyboard/` — the keyboard extension (UIKit, `UIInputViewController`)
-- `Packages/MonKeyboardKit/` — shared engine & layout package (headless-testable)
-- `tools/` — dictionary build pipeline (M2)
+<p align="center">
+  <a href="https://testflight.apple.com/join/V69GUR4q"><b>Try it on TestFlight</b></a>
+</p>
 
-## Develop
+<p align="center">
+  <img src="docs/images/typing.png" width="240" alt="Typing with suggestions above the keys">
+  <img src="docs/images/swipe.png" width="240" alt="Writing a word by swiping across the keys">
+  <img src="docs/images/emoji.png" width="240" alt="Searching emoji in Mongolian">
+</p>
+
+iOS has a Mongolian keyboard, but no Mongolian autocorrect or suggestions.
+MonKeyboard adds them, with keys placed and sized like the system keyboard's.
+It is free and works offline.
+
+## Features
+
+- **Autocorrect that knows Mongolian.** It understands word endings and vowel
+  harmony, not just a fixed list of words, and picks suggestions that fit the
+  sentence.
+- **Swipe typing.** Slide across the letters to write a word. Correct a swipe
+  once and the keyboard remembers it.
+- **Learns from you.** Words you use often come first, and the next word is
+  suggested before you type it.
+- **Latin input.** Type `sain baina uu`, get `сайн байна уу`. English words stay
+  as they are.
+- **Your words and shortcuts.** Add names and phrases, or have `бб` write
+  `Баярлалаа`.
+- **Emoji search in Mongolian.** Type `гал` to find 🔥, and add your own search
+  words.
+- **Backup** of your words and settings to your own iCloud, if you switch it on.
+
+<p align="center">
+  <img src="docs/images/latin.png" width="240" alt="Latin letters turning into Cyrillic">
+  <img src="docs/images/dictionary.png" width="240" alt="Shortcuts in the app that expand into phrases">
+  <img src="docs/images/dark.png" width="240" alt="The keyboard in dark mode">
+</p>
+
+## Install
+
+MonKeyboard is not on the App Store yet. It needs iOS 26 or later.
+
+1. Join the test on [TestFlight](https://testflight.apple.com/join/V69GUR4q) and
+   install the app.
+2. In Settings → General → Keyboard → Keyboards → Add New Keyboard, choose
+   MonKeyboard.
+3. Optional: open MonKeyboard in that list and turn on Allow Full Access. The
+   keyboard needs it to use your own words and shortcuts, learn, and vibrate.
+4. While typing, hold 🌐 and choose MonKeyboard.
+
+## Privacy
+
+What you type is not sent to anyone. There is no server, no analytics and no
+tracking. The full [privacy policy](docs/PRIVACY.md) is also in the app.
+
+## Feedback
+
+In the app: Тохиргоо → Санал хүсэлт. Or open an
+[issue](https://github.com/khasbilegt/MonKeyboard/issues), or write to
+khasbilegt.ts@gmail.com. Wrongly corrected and missing words are as useful as
+bugs.
+
+## For developers
+
+Native Swift. The one bundled library is [KenLM](https://github.com/kpu/kenlm),
+which reads the language model. iOS stops a keyboard that uses too much memory,
+so the dictionary and the model are read in place from disk.
+
+| Folder | What is in it |
+|---|---|
+| `App/` | The SwiftUI app: setup, words, shortcuts, settings, backup |
+| `Keyboard/` | The keyboard extension (UIKit) |
+| `Packages/MonKeyboardKit/` | Engine, layout and keyboard UI, testable without a device |
+| `UITests/` | UI tests of the app and the keyboard |
+| `tools/` | Dictionary, language model and release scripts |
+| `docs/` | How each part works and what it was measured against |
+
+Open `MonKeyboard.xcodeproj` in Xcode 26 or later and run it on a simulator,
+which needs no signing. For a device, set your own team and bundle IDs in
+`project.yml` and run `xcodegen generate`. Bundle IDs must not start with `mn.`:
+iOS silently hides such keyboards.
+
+Engine tests:
 
 ```sh
-xcodegen generate                       # regenerate project after target changes
-cd Packages/MonKeyboardKit && swift test  # engine tests, no Xcode UI needed
+cd Packages/MonKeyboardKit && swift test
 ```
 
-## Deploy to device (headless)
+## Licence and credits
 
-Signing lives in the GUI session's keychain, so the build runs through a
-LaunchAgent; install then goes over `devicectl`:
+Made by Khasbilegt Tserenbyambaa. The code is under the [MIT licence](LICENSE).
 
-```sh
-cp tools/device-build.sh /tmp/mkb-build.sh   # LaunchAgent expects this path
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oneline.monkeyboard.devicebuild.plist
-launchctl kickstart gui/$(id -u)/com.oneline.monkeyboard.devicebuild  # RunAtLoad can race; kickstart is reliable
-# verify /tmp/mkb-device-build.log appears within seconds, wait for "exit: 0", then:
-launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild
-xcrun devicectl device install app --device <UDID> \
-  ~/Library/Developer/Xcode/DerivedData/MonKeyboard-*/Build/Products/Release-iphoneos/MonKeyboard.app
-```
-
-Bundle IDs must never start with a language-code-like prefix (`mn.*`) — iOS
-silently hides such keyboard extensions (Apple forums thread 121542).
+The bundled KenLM library and the word data come from others and keep their own
+terms: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

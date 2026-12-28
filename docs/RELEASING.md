@@ -49,7 +49,8 @@ launchctl kickstart gui/$(id -u)/com.oneline.monkeyboard.devicebuild
 launchctl bootout gui/$(id -u)/com.oneline.monkeyboard.devicebuild
 APP=$(find ~/Library/Developer/Xcode/DerivedData/MonKeyboard-*/Build/Products/Release-iphoneos -maxdepth 1 -name MonKeyboard.app | head -1)
 plutil -p "$APP/Info.plist" | grep CFBundleVersion   # MUST match git rev-list --count HEAD
-xcrun devicectl device install app --device 928364D0-CD8C-53E9-817D-75007C10C0C3 "$APP"
+source ~/.config/monkeyboard/device.env
+xcrun devicectl device install app --device "$DEVICE_ID" "$APP"
 ```
 
 ### The user's data: before every install
@@ -190,8 +191,10 @@ issue is an active typing blocker). One build per batch.
 
 ## Environment facts
 
-- Owner iPhone 15 Pro: devicectl `928364D0-CD8C-53E9-817D-75007C10C0C3`,
-  xcodebuild destination `id=00008130-000E082A343A001C`, iOS 26.5.x.
+- The phone's IDs are kept out of the repo, in
+  `~/.config/monkeyboard/device.env`: `DEVICE_ID=` (devicectl) and
+  `DEVICE_UDID=` (xcodebuild destination). `xcrun devicectl list devices` and
+  `xcrun xctrace list devices` print them.
 - Simulator for tests: the dedicated `MonKeyboard-Test` device
   (`3C9F46F9-ACF6-4020-B9A1-0814F1384838`) was wiped by an Xcode/CoreSimulator
   update — use any booted iPhone sim instead. Since Xcode 27 that is the
@@ -199,13 +202,12 @@ issue is an active typing blocker). One build per batch.
   suite green there 2026-10-14). If xcodebuild reports CoreSimulator
   "out of date," run any `simctl` command once (it swaps in the current
   service), then retry.
-- Dev signing: personal team `CGTZ9XF7KN`. For TestFlight/App Store switch
-  `DEVELOPMENT_TEAM` to Oneline Technology LLC `C8F3N5TS8C` (already on the
-  owner's Apple ID); owner still needs to create the App Store Connect app
-  record + API key.
+- Everything signs with Oneline Technology LLC (`C8F3N5TS8C`), device installs
+  and TestFlight alike. Never use a personal team: it would re-register the
+  bundle ID away from Oneline.
 - Simulator builds are unsigned (`CODE_SIGNING_ALLOWED=NO`).
 - NEVER give bundle IDs a language-code-like prefix (`mn.*`) — iOS silently
-  hides such keyboard extensions (see PLAN.md, regression-tested).
+  hides such keyboard extensions (Apple forums thread 121542; regression-tested).
 - Simulator/Lab does NOT reproduce device touch-gating issues (gap presses,
   edge delays) — those verify only on the owner's device.
 - **Transparent-pixel trap**: the host process does not forward touches that

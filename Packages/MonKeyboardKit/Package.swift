@@ -19,6 +19,7 @@ let package = Package(
         // is uncompressed, so no zlib/bz2/xz support is compiled in.
         .target(
             name: "CKenLM",
+            exclude: ["LICENSE", "COPYING.LGPL-2.1", "util/double-conversion/LICENSE"],
             cxxSettings: [
                 .headerSearchPath("."),
                 .define("KENLM_MAX_ORDER", to: "3"),

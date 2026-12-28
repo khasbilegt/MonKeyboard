@@ -1,6 +1,6 @@
 name: MonKeyboard
 options:
-  bundleIdPrefix: mn.oneline
+  bundleIdPrefix: com.oneline
   deploymentTarget:
     iOS: "26.0"
   xcodeVersion: "26.0"
@@ -16,7 +16,7 @@ settings:
     # Oneline Technology LLC for everything (dev installs + TestFlight/App
     # Store). Signing is via the ASC API key (see tools/*-build.sh) so
     # headless xcodebuild can provision without an Xcode-logged-in account.
-    # Do NOT revert to the personal team CGTZ9XF7KN: its free provisioning
+    # Do NOT switch to a personal team: its free provisioning
     # would re-register com.oneline.mongolian and squat the identifier away
     # from Oneline (the exact trap that forced this bundle-ID rename).
     DEVELOPMENT_TEAM: C8F3N5TS8C
@@ -36,6 +36,11 @@ targets:
       # keyboard extension reads this copy (MonKeyboardKit SharedData.swift).
       - path: Packages/MonKeyboardKit/SharedData
         type: folder
+        buildPhase: resources
+      # The privacy policy, shown in the app and on GitHub from one copy.
+      - path: docs/PRIVACY.md
+        buildPhase: resources
+      - path: docs/PRIVACY.mn.md
         buildPhase: resources
     dependencies:
       - target: MonKeyboardKeyboard
@@ -79,6 +84,7 @@ targets:
     platform: iOS
     sources:
       - Keyboard/Sources
+      - Keyboard/Resources
     dependencies:
       - package: MonKeyboardKit
     info:

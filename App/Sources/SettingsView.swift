@@ -232,6 +232,11 @@ struct SettingsView: View {
                     Label("Талархал илгээх", systemImage: "heart")
                 }
                 NavigationLink {
+                    FeedbackView()
+                } label: {
+                    Label("Санал хүсэлт", systemImage: "bubble.left.and.text.bubble.right")
+                }
+                NavigationLink {
                     AboutView()
                 } label: {
                     Label("Тухай ба нууцлал", systemImage: "info.circle")

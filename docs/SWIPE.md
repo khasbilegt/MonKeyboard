@@ -57,7 +57,8 @@ swiping on a phone and forming an impression. The pipeline:
 
    ```sh
    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-   xcrun devicectl device copy from --device 928364D0-CD8C-53E9-817D-75007C10C0C3 \
+   source ~/.config/monkeyboard/device.env
+   xcrun devicectl device copy from --device "$DEVICE_ID" \
      --domain-type appGroupDataContainer --domain-identifier group.com.oneline.mongolian \
      --source Library/SwipeRecordings --destination tools/corpus/swipes/
    ```

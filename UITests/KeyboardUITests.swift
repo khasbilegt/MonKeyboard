@@ -406,6 +406,37 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Бич. Дар. Чир."].waitForNonExistence(timeout: 5), "sheet did not close")
     }
 
+    /// Санал хүсэлт hands over to the mail app; where there is none (as in the
+    /// simulator) it shows the address. The policy reads in both languages.
+    @MainActor
+    func testFeedbackAndPrivacyPolicy() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.tabBars.buttons["Тохиргоо"].tap()
+        let feedback = app.buttons["Санал хүсэлт"].firstMatch
+        for _ in 0..<5 where !(feedback.exists && feedback.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        feedback.tap()
+        XCTAssertTrue(app.buttons["GitHub дээр бичих"].waitForExistence(timeout: 5))
+        attach(app, name: "24-feedback")
+        app.buttons["И-мэйл бичих"].tap()
+        let alert = app.alerts["И-мэйл апп нээгдсэнгүй"]
+        if alert.waitForExistence(timeout: 5) {
+            XCTAssertTrue(alert.staticTexts["khasbilegt.ts@gmail.com хаяг руу бичээрэй."].exists)
+            alert.buttons["Болих"].tap()
+        } else {
+            app.activate()
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Тухай ба нууцлал"].firstMatch.tap()
+        app.buttons["Нууцлалын бодлого"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Бүрэн эрх (Full Access)"].waitForExistence(timeout: 5), "policy did not load")
+        attach(app, name: "25-policy")
+        app.buttons["English"].tap()
+        XCTAssertTrue(app.staticTexts["What stays on your phone"].waitForExistence(timeout: 5))
+        attach(app, name: "25-policy-english")
+    }
+
     /// Every list has the same two header buttons, and a word can be removed by
     /// typing it. Removing an added word takes it off that list; every launch
     /// with the seed adds it again, so other tests still find it.

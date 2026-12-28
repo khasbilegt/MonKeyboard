@@ -1,7 +1,7 @@
 # MonKeyboard — session guide
 
 Native iOS Mongolian Cyrillic keyboard (app + extension + MonKeyboardKit
-package). Plan: `PLAN.md`. **Build/install/report runbook: `docs/RELEASING.md`
+package). Overview: `README.md`. **Build/install/report runbook: `docs/RELEASING.md`
 — follow it for every device build, including the owner-reporting protocol
 (announce "v0.1.0 (N) installed" + changelog after each install).**
 

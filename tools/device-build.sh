@@ -14,9 +14,19 @@ if [ -f ~/.appstoreconnect/config ]; then
              -authenticationKeyIssuerID $ISSUER_ID)
 fi
 
+# The phone's IDs stay out of the repo: DEVICE_ID= and DEVICE_UDID= lines in
+# ~/.config/monkeyboard/device.env (docs/RELEASING.md).
+DEVICE_ENV=~/.config/monkeyboard/device.env
+[ -f $DEVICE_ENV ] && source $DEVICE_ENV
+if [ -z "$DEVICE_UDID" ]; then
+  echo "DEVICE_UDID is not set in $DEVICE_ENV" > /tmp/mkb-device-build.log
+  echo "exit: 1" >> /tmp/mkb-device-build.log
+  exit 1
+fi
+
 xcodebuild -project MonKeyboard.xcodeproj -scheme MonKeyboard \
   -configuration Release \
-  -destination "platform=iOS,id=00008130-000E082A343A001C" \
+  -destination "platform=iOS,id=$DEVICE_UDID" \
   -allowProvisioningUpdates "${AUTH_ARGS[@]}" \
   CURRENT_PROJECT_VERSION=$BUILD_NUM build > /tmp/mkb-device-build.log 2>&1
 RC=$?

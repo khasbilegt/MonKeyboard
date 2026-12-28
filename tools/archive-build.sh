@@ -2,8 +2,7 @@
 # TestFlight archive + IPA export. Runs in the GUI session via the
 # com.oneline.monkeyboard.devicebuild LaunchAgent (cp to /tmp/mkb-build.sh),
 # same as device-build.sh — distribution signing needs the login keychain.
-# Signs with the Oneline Technology LLC team (C8F3N5TS8C), overriding the
-# personal dev team in project.yml.
+# Signs with the Oneline Technology LLC team (C8F3N5TS8C).
 cd ~/Developer/MonKeyboard
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 BUILD_NUM=$(git rev-list --count HEAD)

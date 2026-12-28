@@ -1,8 +1,6 @@
-# Emoji — plan (decisions agreed 2026-11-03; design v2 measured, awaiting approval)
+# Emoji — design and measurements
 
-Branch `emoji`, worktree `~/Developer/MonKeyboard-emoji`. Nothing goes to
-TestFlight until the MVP below is agreed and tested on a local device build.
-Design mock: `docs/emoji-mock.html`.
+Decisions agreed 2026-11-03; shipped except for the unticked items in section 8.
 
 ## 1. Entry point — the emoji key
 
@@ -217,7 +215,3 @@ explicit opt-in.
 8. Height 317 pt approved.
 9. Order and placement must match native iOS, with continuous horizontal scroll between sections.
 10. A haptic tick at the start of each section while scrolling.
-
-Next: the owner sends screenshots of the iOS emoji keyboard. The panel,
-search mode and emoji-key geometry get measured from them, and the mock is
-updated before implementation starts.
