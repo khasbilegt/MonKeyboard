@@ -231,6 +231,47 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "15-momentary-layer-digit")
     }
 
+    /// A mark dragged from 123 leaves no space behind it; the word swiped next
+    /// writes that space, and still starts its sentence with a capital.
+    @MainActor
+    func testSwipeAfterADraggedMarkStartsWithACapital() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        app.openKeyboardLab()
+        let output = app.staticTexts["labOutput"]
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 10), "keyboard not rendered")
+        let marks = [".", "?", "!"]
+        key(in: app, "123").tap()
+        XCTAssertTrue(key(in: app, "?").waitForExistence(timeout: 3), "number layer missing ?")
+        let centres = marks.map { key(in: app, $0).frame }
+        key(in: app, "АБВ").tap()
+        XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters did not return")
+
+        func swipe() {
+            let to = key(in: app, "л").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            key(in: app, "ө").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: to)
+        }
+        swipe()
+        for (mark, centre) in zip(marks, centres) {
+            let before = output.label
+            key(in: app, "123").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: centre.midX, dy: centre.midY)))
+            XCTAssertEqual(output.label, before + mark)
+            XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 3), "letters did not spring back")
+            swipe()
+            let added = output.label.dropFirst(before.count + mark.count)
+            XCTAssertEqual(added.first, " ", "no space in \(output.label)")
+            XCTAssertEqual(added.dropFirst().first?.isUppercase, true, "no capital in \(output.label)")
+        }
+        // Mid-sentence, the next swipe is lowercase again.
+        let before = output.label
+        swipe()
+        XCTAssertEqual(output.label.dropFirst(before.count + 1).first?.isLowercase, true, output.label)
+        attach(app, name: "24-capital-after-a-dragged-mark")
+    }
+
     /// Holding 123 still, past the long-press delay, opens the number pad. It
     /// latches: digits type one after another, and АБВ returns to letters.
     @MainActor

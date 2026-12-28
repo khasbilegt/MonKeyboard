@@ -173,6 +173,72 @@ import Testing
         #expect(proxy.buffer == "сайн байна")
     }
 
+    /// Owner report, 2026-12-29: a mark dragged from the 123 key leaves no
+    /// space, so the next swipe writes its own. It starts a sentence all the
+    /// same, and came out in lowercase.
+    @Test(arguments: [".", "?", "!"])
+    func aSwipeRightAfterASentenceStartsWithACapital(mark: String) {
+        let (c, proxy) = make("за ")
+        c.applyGesture(candidates("сайн"))
+        c.handle(.switchLayer(.numbers))
+        c.handle(.input(mark))
+        c.handle(.switchLayer(.letters))
+        c.previewGesture(candidates("байна", "байх"))
+        #expect(c.suggestions[1].text == "Байна", "the preview shows what will be written")
+        c.applyGesture(candidates("байна", "байх"))
+        #expect(proxy.buffer == "за сайн\(mark) Байна")
+        #expect(c.suggestions.first?.text == "Байх")
+        // One capital, not a run of them.
+        c.applyGesture(candidates("уу"))
+        #expect(proxy.buffer == "за сайн\(mark) Байна уу")
+    }
+
+    @Test func aDeletedSentenceStartIsCapitalisedAgain() {
+        let (c, proxy) = make("за.")
+        c.applyGesture(candidates("байна"))
+        c.handle(.backspace)
+        #expect(proxy.buffer == "за.")
+        c.applyGesture(candidates("сайн"))
+        #expect(proxy.buffer == "за. Сайн")
+    }
+
+    @Test func aPredictionTappedRightAfterASentenceStartsWithACapital() {
+        let (c, proxy) = make("за")
+        c.handle(.input("."))
+        c.acceptComputedSuggestions([Suggestion(text: "би")], for: "")
+        #expect(c.suggestions.map(\.text) == ["Би"])
+        c.applySuggestion(c.suggestions[0])
+        #expect(proxy.buffer == "за. Би ")
+    }
+
+    /// Only where the swipe starts a sentence and the setting asks for it.
+    @Test func otherSwipesRightAfterAMarkStayLowercase() {
+        let (comma, first) = make("за")
+        comma.handle(.input(","))
+        comma.applyGesture(candidates("байна"))
+        #expect(first.buffer == "за, байна")
+
+        var settings = InputSettings()
+        settings.autoCapitalize = false
+        let (off, second) = make("за", settings: settings)
+        off.handle(.input("."))
+        off.applyGesture(candidates("байна"))
+        #expect(second.buffer == "за. байна")
+
+        // A selection is replaced in place: no space, so no new sentence.
+        let (selected, third) = make("за.сайн")
+        third.selection = 3..<7
+        selected.synchronize()
+        selected.applyGesture(candidates("байна"))
+        #expect(third.buffer == "за.байна")
+
+        // A letter typed straight after the mark is part of an address.
+        let (address, fourth) = make("жишээ")
+        address.handle(.input("."))
+        address.handle(.input("м"))
+        #expect(fourth.buffer == "жишээ.м")
+    }
+
     @Test func capsLockSwipesInCapitals() {
         let (c, proxy) = make("за ")
         c.engageCapsLock()

@@ -333,7 +333,8 @@ public final class InputController {
     /// Empty-composition starters follow the shift key (auto-shift at
     /// sentence starts capitalizes them, as the system keyboard does).
     private func styledForShift(_ list: [Suggestion]) -> [Suggestion] {
-        guard currentWord.isEmpty, shiftState.isUppercased else { return list }
+        guard currentWord.isEmpty,
+              wholeWordShift(replacesSelection: hasSelection).isUppercased else { return list }
         // Rebuild the text but carry the flags across: dropping them cost the
         // gesture preview its middle-column pill at every sentence start, since
         // that is exactly when auto-shift is engaged.
@@ -570,7 +571,8 @@ public final class InputController {
         // What this swipe was ranked against, kept so the next swipe can
         // reconsider it (see `revisableGesture`).
         let rankedAgainst = precedingWords
-        let cased = casedForShift(best.word)
+        let shift = wholeWordShift(replacesSelection: replacesSelection)
+        let cased = Self.cased(best.word, for: shift)
         // Only a word being typed is a composition to overwrite. A word the
         // last gesture committed, or one the caret merely rests on, is
         // finished text even though `currentWord` stays on it so that typing
@@ -605,7 +607,7 @@ public final class InputController {
         // Three alternatives: the bar has three columns, and the decoder may
         // hand over a deeper list so the context rerank has room to work.
         cachedSuggestions = (cased, candidates.dropFirst().prefix(3).map {
-            Suggestion(text: casedForShift($0.word))
+            Suggestion(text: Self.cased($0.word, for: shift))
         })
         showingGestureAlternatives = true
         // The space is owed, not written: what comes next decides whether it
@@ -617,9 +619,20 @@ public final class InputController {
         onStateChange?()
     }
 
-    /// A swiped word as the shift key would have typed it.
-    private func casedForShift(_ word: String) -> String {
-        switch shiftState {
+    /// The shift a whole word (a swipe or a tapped prediction) is written
+    /// with. Straight after "." there is no space yet, so the shift key stays
+    /// lowercase for the letters of an address; but a whole word brings that
+    /// space itself, and with it starts the sentence.
+    private func wholeWordShift(replacesSelection: Bool) -> ShiftState {
+        guard settings.autoCapitalize, shiftState == .lowercase, !replacesSelection else { return shiftState }
+        let before = proxy.textBeforeCursor ?? ""
+        return Self.needsLeadingSpace(before: before) && Self.wantsAutoShift(context: before + " ")
+            ? .shifted : .lowercase
+    }
+
+    /// `word` as the shift key would have typed it.
+    private static func cased(_ word: String, for shift: ShiftState) -> String {
+        switch shift {
         case .lowercase: word
         case .shifted: word.prefix(1).uppercased() + word.dropFirst()
         case .capsLock: word.uppercased()
