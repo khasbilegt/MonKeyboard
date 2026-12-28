@@ -82,25 +82,25 @@ struct KeyboardLabView: View {
     private var isDark: Bool { model.manualDark ?? (colorScheme == .dark) }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text(model.text.isEmpty ? "…" : model.text)
-                .font(.title3)
-                .lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("labOutput")
-                .padding(.horizontal)
-                .padding(.top, 8)
-
-            Spacer()
-
-            GeometryReader { geo in
-                let metrics = KeyboardMetrics.forWidth(geo.size.width, on: screen)
+        GeometryReader { geo in
+            let metrics = KeyboardMetrics.forWidth(geo.size.width, on: screen)
+            let height = model.showingEmoji ? metrics.emojiPanelHeight : metrics.keyboardHeight
+            VStack(spacing: 0) {
+                Text(model.text.isEmpty ? "…" : model.text)
+                    .font(.title3)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("labOutput")
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+                Spacer(minLength: 0)
                 LabKeyboard(model: model, dark: isDark)
-                    .frame(
-                        width: geo.size.width,
-                        height: model.showingEmoji ? metrics.emojiPanelHeight : metrics.keyboardHeight
-                    )
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .frame(width: geo.size.width, height: height)
+            }
+            .frame(height: geo.size.height, alignment: .bottom)
+            .background {
+                backdrop(keyboardHeight: height, bottomInset: geo.safeAreaInsets.bottom)
+                    .ignoresSafeArea()
             }
         }
         .navigationTitle("Туршиж үзэх")
@@ -128,6 +128,21 @@ struct KeyboardLabView: View {
         }
         .onAppear { model.reloadSharedData() }
         .background(ContentSwipeBackDisabled())
+    }
+
+    /// The keyboard paints itself only down to the safe area, so its colour
+    /// goes on below it to the screen's edge. The change from the screen's
+    /// colour happens behind the keyboard: hidden while the keyboard shows,
+    /// and a soft fade instead of a hard line if it ever doesn't.
+    private func backdrop(keyboardHeight: CGFloat, bottomInset: CGFloat) -> some View {
+        let panel = Color(uiColor: KeyboardView.panelColor(dark: isDark))
+        let screen = Color(uiColor: .systemBackground)
+        return VStack(spacing: 0) {
+            screen
+            LinearGradient(colors: [screen, panel], startPoint: .top, endPoint: .bottom)
+                .frame(height: keyboardHeight)
+            panel.frame(height: bottomInset)
+        }
     }
 }
 
@@ -157,9 +172,14 @@ private struct ContentSwipeBackDisabled: UIViewControllerRepresentable {
 final class LabKeyboardHost: UIView {
     let keyboard = KeyboardView()
     let emoji = EmojiPanelView()
+    /// The keyboard's colour beside the keys, out to the screen's edges: in
+    /// landscape the keyboard itself stops at the safe area.
+    let shelf = UIView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        shelf.isUserInteractionEnabled = false
+        addSubview(shelf)
         addSubview(keyboard)
         addSubview(emoji)
         emoji.isHidden = true
@@ -173,6 +193,8 @@ final class LabKeyboardHost: UIView {
         let top = emoji.isSearching ? EmojiPanelView.searchKeysTop : 0
         keyboard.frame = CGRect(x: 0, y: top, width: bounds.width, height: bounds.height - top)
         emoji.frame = bounds
+        let screen = window.map { convert($0.bounds, from: $0) } ?? bounds
+        shelf.frame = CGRect(x: screen.minX, y: 0, width: screen.width, height: bounds.height)
     }
 
     /// Same steps as the extension controller's begin/endEmojiSearch.
@@ -341,6 +363,7 @@ private struct LabKeyboard: UIViewRepresentable {
         let view = host.keyboard
         view.appearance = dark ? .dark : .light
         host.emoji.appearance = view.appearance
+        host.shelf.backgroundColor = KeyboardView.panelColor(dark: dark)
         view.numpadSymbols = model.fieldKind.numpadSymbols
         view.inputMode = model.inputMode
         view.swipeTypingEnabled = model.input.settings.swipeTyping && model.inputMode == .cyrillic

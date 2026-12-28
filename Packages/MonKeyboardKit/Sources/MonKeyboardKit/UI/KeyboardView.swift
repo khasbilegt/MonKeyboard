@@ -161,8 +161,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Device-measured system keyboard material color, per appearance
     /// (dark 2026-07; light calibrated 2026-07-23 from black/white-backdrop
     /// screenshots of the owner's iPhone 15 Pro).
-    private var measuredMaterial: UIColor {
-        appearance == .dark
+    private var measuredMaterial: UIColor { Self.panelColor(dark: appearance == .dark) }
+
+    /// The panel's colour, for a screen that carries on from the keyboard.
+    public static func panelColor(dark: Bool) -> UIColor {
+        dark
             ? UIColor(red: 29 / 255, green: 29 / 255, blue: 29 / 255, alpha: 1)
             : UIColor(red: 226 / 255, green: 228 / 255, blue: 231 / 255, alpha: 1)
     }

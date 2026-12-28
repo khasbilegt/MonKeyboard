@@ -353,9 +353,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     private func applyAppearance() {
         // Measured: panel 33 / 224; search field and selected circle 59 / 237
         // in dark, field 237 and circle 205 in light.
-        let panel = dark
-            ? UIColor(red: 29 / 255, green: 29 / 255, blue: 29 / 255, alpha: 1)
-            : UIColor(red: 226 / 255, green: 228 / 255, blue: 231 / 255, alpha: 1)
+        let panel = KeyboardView.panelColor(dark: dark)
         backgroundColor = .clear
         backdrop.backgroundColor = usesHostMaterial ? panel.withAlphaComponent(0.011) : panel
         searchField.backgroundColor = dark
