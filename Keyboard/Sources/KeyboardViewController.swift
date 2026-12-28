@@ -80,6 +80,8 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var swipes = SwipeTyping(input: input)
     /// A decoder frequency for each habitual word, by how often it was used.
     private var habitualFrequencies: [String: Int] = [:]
+    /// Whether a word the user keeps can be stored (it takes Full Access).
+    private var canTeachWords = false
     /// Where taps land on the space bar: counts for the developer screen.
     private var spaceTaps = SpaceTapLog()
     /// Labelled swipe capture for the playground and (opt-in) corrections.
@@ -436,10 +438,12 @@ final class KeyboardViewController: UIInputViewController {
             excludedWords = newExcluded
             userWordSet = newUserWords
             userLexicon = userWords.isEmpty ? nil : MemoryLexicon(entries: userWords)
+            canTeachWords = hasFullAccess
             input.engine = makeEngine(userLexicon: userLexicon)
             input.shortcuts = store.shortcutMap()
         } else {
             userLexicon = nil
+            canTeachWords = false
             input.engine = makeEngine(userLexicon: nil)
         }
     }
@@ -522,7 +526,8 @@ final class KeyboardViewController: UIInputViewController {
                 userLexicon: userLexicon,
                 excludedWords: excludedWords,
                 personal: personal,
-                habitual: habitual
+                habitual: habitual,
+                correctsWeaklyKnown: canTeachWords
             )
         case .latin:
             return TransliterationEngine(

@@ -82,7 +82,8 @@ public struct TransliterationEngine: SuggestionEngine {
             contextModel: contextModel, excludedWords: excludedWords,
             personal: personal, habitual: habitual,
             // Its candidates replace one composed Latin word.
-            restoresMissedSpaces: false
+            restoresMissedSpaces: false,
+            repairsLatin: true
         )
     }
 

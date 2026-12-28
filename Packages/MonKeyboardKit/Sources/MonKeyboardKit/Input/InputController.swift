@@ -524,8 +524,11 @@ public final class InputController {
         releaseHeldWord()
         lastAutocorrect = nil
         // A correction learns its word itself, in `finished`.
+        // Quoted means space would have replaced it, dictionary word or not
+        // (a rare name), so keeping it must hold next time too. In Latin mode
+        // it only means Cyrillic was the better guess for an English word.
         if suggestion.isLiteral, suggestion.text.count >= 2, gestureCorrection == nil,
-           !engine.contains(suggestion.text) {
+           suggestion.isQuoted && !isLatinMode || !engine.contains(suggestion.text) {
             // In Latin mode this keeps a Latin word Latin from now on.
             onLearnWord?(suggestion.text)
         }

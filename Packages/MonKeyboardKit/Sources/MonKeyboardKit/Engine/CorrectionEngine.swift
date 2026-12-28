@@ -41,6 +41,31 @@ public struct CorrectionEngine: SuggestionEngine {
     /// splits for it.
     private static let missedSpaceCost = 2.0
 
+    /// Completions looked up per keystroke. The lookup knows only how common a
+    /// word is; the context picks from what it returns, so a short list hides
+    /// the very word the context points to.
+    private static let completionPool = 100
+    /// How far (nats) the best completion may score below the runner-up and
+    /// still take its slot. Beyond this it is a word nobody was writing
+    /// (боже for бож), and the correction is worth more.
+    private static let completionSlotMargin = 4.0
+    /// How much likelier (nats) another word must be before it replaces a
+    /// weakly known one (`isWeaklyKnown`) on space. `swipe-bench predict`
+    /// measures both sides; docs/PREDICTION.md has the numbers.
+    private static let weaklyKnownMargin = 4.0
+    /// The count tools/build_dictionary.py gives names and places that come
+    /// from the state registries, not from text.
+    static let registryNameFrequency = 30
+
+    /// The word is a rendering of Latin letters, for `TransliterationEngine`:
+    /// its weights were set on the six most common completions and the two
+    /// best candidates of any kind, so it keeps getting those.
+    private let repairsLatin: Bool
+
+    /// Whether a weakly known word may be corrected. Off where the user has no
+    /// way to teach the keyboard one: it would be changed every single time.
+    private let correctsWeaklyKnown: Bool
+
     /// Context-ranking trigram; nil runs pure unigram ranking (tests, and
     /// graceful degradation if the resource is missing).
     private let contextModel: ContextModel?
@@ -64,7 +89,9 @@ public struct CorrectionEngine: SuggestionEngine {
                 excludedWords: Set<String> = [],
                 personal: PersonalModel? = nil,
                 habitual: (any Lexicon)? = nil,
-                restoresMissedSpaces: Bool = true) {
+                restoresMissedSpaces: Bool = true,
+                correctsWeaklyKnown: Bool = true,
+                repairsLatin: Bool = false) {
         self.lexicon = lexicon
         self.userLexicon = userLexicon
         self.abbreviations = abbreviations
@@ -73,6 +100,8 @@ public struct CorrectionEngine: SuggestionEngine {
         self.personal = personal
         self.habitual = habitual
         self.restoresMissedSpaces = restoresMissedSpaces
+        self.correctsWeaklyKnown = correctsWeaklyKnown && !repairsLatin
+        self.repairsLatin = repairsLatin
     }
 
     public func contains(_ word: String) -> Bool {
@@ -89,6 +118,23 @@ public struct CorrectionEngine: SuggestionEngine {
         guard let dash = word.firstIndex(of: "-") else { return false }
         let stem = String(word[..<dash])
         return abbreviations[stem] != nil && excludedWords.contains(stem)
+    }
+
+    /// A word that is known, but on thin evidence: only the case grammar vouches
+    /// for it, or it is a registry name nobody was seen to write. One slip in
+    /// twelve makes such a word (болж → бож), while real text hardly ever
+    /// needs one, so it stands only until a far likelier word is close by.
+    /// Never one the user taught or keeps writing, nor one they capitalized in
+    /// mid-sentence: that is a name. The capital that starts a sentence says
+    /// nothing either way, so a registry name stands there.
+    private func isWeaklyKnown(_ word: String, context: [String]) -> Bool {
+        let typed = word.lowercased()
+        guard correctsWeaklyKnown, typed.count >= 3,
+              context.isEmpty || word.first?.isUppercase != true,
+              userLexicon?.contains(typed) != true,
+              (personal?.count(of: typed) ?? 0) < PersonalModel.promotionCount else { return false }
+        guard let frequency = lexicon.frequency(of: typed) else { return true }
+        return frequency == Self.registryNameFrequency && !context.isEmpty
     }
 
     /// Natural sentence starters, ranked by corpus frequency at query time.
@@ -191,7 +237,13 @@ public struct CorrectionEngine: SuggestionEngine {
         struct Scored {
             let word: String
             let score: Double
+            var cost = 0.0
             var restoresMissedSpace = false
+            /// One letter wrong, swapped, left out or too many (or two of the
+            /// ө/о kind) away from the `typed` letters.
+            func isOneSlip(from typed: String) -> Bool {
+                cost <= 1 || word.count == typed.count - 1 && cost <= EditDistance.extraLetterCost
+            }
         }
         var seen = Set<String>()
         var scored: [Scored] = []
@@ -208,17 +260,19 @@ public struct CorrectionEngine: SuggestionEngine {
         // is slightly unsound for LM-boosted tail candidates; high-traffic
         // words enter the scan early (buckets are frequency-sorted), so in
         // practice this only trims candidates that would rank low anyway.
-        func add(_ candidate: String, cost: Double, frequency: Int) {
-            guard candidate != typed, !isExcluded(candidate),
-                  seen.insert(candidate).inserted else { return }
+        func weight(of candidate: String, frequency: Int) -> Double {
             var base = log(Double(max(frequency, 1)))
             if !context.isEmpty, let model = contextModel,
                let logProbability = model.score(word: candidate, context: context) {
                 base = logProbability * log(10.0) + Self.lnCorpusTokens
             }
-            let habit = personal?.bonus(for: candidate, after: context.last) ?? 0
-            let score = base + habit - alpha * cost
-            scored.append(Scored(word: candidate, score: score))
+            return base + (personal?.bonus(for: candidate, after: context.last) ?? 0)
+        }
+        func add(_ candidate: String, cost: Double, frequency: Int) {
+            guard candidate != typed, !isExcluded(candidate),
+                  seen.insert(candidate).inserted else { return }
+            let score = weight(of: candidate, frequency: frequency) - alpha * cost
+            scored.append(Scored(word: candidate, score: score, cost: cost))
             if score > best {
                 (best, secondBest) = (score, best)
             } else if score > secondBest {
@@ -229,7 +283,7 @@ public struct CorrectionEngine: SuggestionEngine {
         // Completions are cheap and their cost is capped: a prefix is likely
         // just an unfinished word, however long the remainder (iOS behaves
         // the same — long words complete readily from short prefixes).
-        for completion in lexicon.completions(of: typed, limit: 6) {
+        for completion in lexicon.completions(of: typed, limit: repairsLatin ? 6 : Self.completionPool) {
             let missing = Double(completion.count - typed.count)
             add(completion,
                 cost: 0.3 * min(missing, 3),
@@ -341,20 +395,42 @@ public struct CorrectionEngine: SuggestionEngine {
         }
 
         scored.sort { $0.score > $1.score }
-        let visible = Array(scored.prefix(2))
+        var visible = Array(scored.prefix(2))
+        func completes(_ entry: Scored) -> Bool {
+            entry.word.hasPrefix(typed) && !entry.restoresMissedSpace
+        }
+        // Mid-word, most of what is typed is close to some common word, and
+        // two of those would push out the word being written. The runner-up
+        // gives its slot to the best completion, unless that one is a long shot.
+        if !repairsLatin, visible.count == 2, !visible.contains(where: completes),
+           let completion = scored.first(where: completes),
+           completion.score > visible[1].score - Self.completionSlotMargin {
+            visible[1] = completion
+        }
+        // Completions don't count: they go on from the word, they don't
+        // replace it. Nor does anything two slips away: a word that reads as a
+        // form was hardly mistyped twice (слотууд is not сайтууд).
+        var givesWay = false
+        if wordIsKnown, word != canonicalAbbreviation, isWeaklyKnown(word, context: context),
+           let likelier = scored.first(where: { !completes($0) && $0.isOneSlip(from: typed) }),
+           likelier.score > Self.weaklyKnownMargin
+               + weight(of: typed, frequency: Self.registryNameFrequency) {
+            givesWay = true
+            visible = [likelier] + visible.filter { $0.word != likelier.word }.prefix(1)
+        }
 
         // The bold (autocorrect) candidate: an unknown word always arms the
         // best-scored visible candidate (see suggestMaxCost — display range
-        // is the only distance bound). 1-2 letter inputs stay exempt: too
-        // ambiguous to force — except an exact abbreviation key (уб → УБ),
-        // which is unambiguous at any length.
-        let armable = !wordIsKnown
-            && (typed.count >= 3 || canonicalAbbreviation != nil)
-        let autoWord: String? = armable
-            ? visible.max { $0.score < $1.score }?.word : nil
+        // is the only distance bound), a weakly known one the word it gives
+        // way to. 1-2 letter inputs stay exempt: too ambiguous to force —
+        // except an exact abbreviation key (уб → УБ), which is unambiguous at
+        // any length.
+        let armable = givesWay
+            || !wordIsKnown && (typed.count >= 3 || canonicalAbbreviation != nil)
+        let autoWord: String? = armable ? visible.first?.word : nil
 
         var result: [Suggestion] = [
-            Suggestion(text: word, isAutocorrect: false, isLiteral: true, isQuoted: !wordIsKnown),
+            Suggestion(text: word, isAutocorrect: false, isLiteral: true, isQuoted: !wordIsKnown || givesWay),
         ]
         for entry in visible {
             result.append(Suggestion(
