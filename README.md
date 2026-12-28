@@ -5,7 +5,7 @@
 <h1 align="center">MonKeyboard</h1>
 
 <p align="center">
-  A Mongolian Cyrillic keyboard for iPhone and iPad that corrects, suggests and swipes.<br>
+  The keyboard for iPhone and iPad that understands Mongolian.<br>
   <a href="README.mn.md">Монголоор</a>
 </p>
 
@@ -14,36 +14,59 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/typing.png" width="240" alt="Typing with suggestions above the keys">
+  <img src="docs/images/typing.png" width="240" alt="Suggestions for a half-typed word: Монгол and Монголын">
   <img src="docs/images/swipe.png" width="240" alt="Writing a word by swiping across the keys">
-  <img src="docs/images/emoji.png" width="240" alt="Searching emoji in Mongolian">
+  <img src="docs/images/latin.png" width="240" alt="Latin letters turning into Cyrillic">
 </p>
 
 iOS has a Mongolian keyboard, but no Mongolian autocorrect or suggestions.
-MonKeyboard adds them, with keys placed and sized like the system keyboard's.
-It is free and works offline.
+MonKeyboard adds them, along with swipe typing and Latin input. It is free,
+works entirely offline, and never sends what you type to anyone.
 
-## Features
+## Main features
 
-- **Autocorrect that knows Mongolian.** It understands word endings and vowel
-  harmony, not just a fixed list of words, and picks suggestions that fit the
-  sentence.
-- **Swipe typing.** Slide across the letters to write a word. Correct a swipe
-  once and the keyboard remembers it.
-- **Learns from you.** Words you use often come first, and the next word is
-  suggested before you type it.
-- **Latin input.** Type `sain baina uu`, get `сайн байна уу`. English words stay
-  as they are.
-- **Your words and shortcuts.** Add names and phrases, or have `бб` write
-  `Баярлалаа`.
+### Suggestions that understand Mongolian
+
+Mongolian builds words by adding endings, so no list can hold every form.
+MonKeyboard has a dictionary of about 677,000 words, and also knows how the
+language is put together:
+
+- **Case endings.** It recognises correct forms that are not in the dictionary,
+  such as `чатботоос`.
+- **Vowel harmony and spelling.** `гэраас` becomes `гэрээс`, `найзтэй` becomes
+  `найзтай`, and `багшын` becomes `багшийн`.
+- **Context.** After `би чамд`, typing `ха` offers `хайртай`. It also suggests
+  the next word before you type it.
+
+### Swipe typing that learns
+
+Slide your finger across the letters to write a Mongolian word. When a swipe
+comes out wrong, correct it, and the keyboard remembers how you draw that word.
+The words you use often move up too.
+
+### Cyrillic from a Latin layout
+
+Type `sain baina uu` on a Latin layout and get `сайн байна уу`. Everyday
+spellings work: `unuudur` becomes `өнөөдөр`. English words such as `meeting`
+stay as they are.
+
+## Also
+
+- **Looks like the iOS keyboard.** Keys, emoji panel, and light and dark modes
+  are closely matched to Apple's.
+- **Yours to customise.** Add words, block unwanted suggestions, and make
+  shortcuts, so that `бб` writes `Баярлалаа`. Choose how each letter is spelled
+  in Latin, how the swipe trail looks, and whether to use autocorrect, sounds
+  and vibration.
 - **Emoji search in Mongolian.** Type `гал` to find 🔥, and add your own search
   words.
-- **Backup** of your words and settings to your own iCloud, if you switch it on.
+- **Backup.** If you switch it on, your words and settings are saved to your own
+  iCloud.
 
 <p align="center">
-  <img src="docs/images/latin.png" width="240" alt="Latin letters turning into Cyrillic">
-  <img src="docs/images/dictionary.png" width="240" alt="Shortcuts in the app that expand into phrases">
   <img src="docs/images/dark.png" width="240" alt="The keyboard in dark mode">
+  <img src="docs/images/dictionary.png" width="240" alt="Shortcuts in the app that expand into phrases">
+  <img src="docs/images/emoji.png" width="240" alt="Searching emoji in Mongolian">
 </p>
 
 ## Install
@@ -60,8 +83,10 @@ MonKeyboard is not on the App Store yet. It needs iOS 26 or later.
 
 ## Privacy
 
-What you type is not sent to anyone. There is no server, no analytics and no
-tracking. The full [privacy policy](docs/PRIVACY.md) is also in the app.
+Suggestions, swiping, Latin input and learning all run on your phone. What you
+type is not sent to anyone: there is no server, no analytics and no tracking.
+The optional backup goes to your own iCloud, which the developer cannot open. The
+full [privacy policy](docs/PRIVACY.md) is also in the app.
 
 ## Feedback
 
