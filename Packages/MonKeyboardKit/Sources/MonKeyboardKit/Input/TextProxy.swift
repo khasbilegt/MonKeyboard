@@ -9,6 +9,8 @@ public protocol TextProxy: AnyObject {
     /// a selection, a single `deleteBackward` already removes the whole thing, so
     /// a second call starts eating the surrounding text.
     var selectedText: String? { get }
+    /// Whether the field holds any text, marked text included.
+    var hasText: Bool { get }
     func insertText(_ text: String)
     func deleteBackward()
     /// Move the insertion point by ±offset characters (space-bar cursor mode).
@@ -42,6 +44,16 @@ public final class BufferTextProxy: TextProxy {
     /// As UIKit reports it: with a selection, the text before the selection.
     public var textBeforeCursor: String? {
         String(characters.prefix(selectedText == nil ? cursor : selection!.lowerBound))
+    }
+
+    public var hasText: Bool { !buffer.isEmpty }
+
+    /// Empty the field the way a host's clear button does.
+    public func clear() {
+        characters = []
+        cursor = 0
+        markedText = nil
+        selection = nil
     }
 
     /// Selected range, for exercising selection-sensitive paths in tests. A

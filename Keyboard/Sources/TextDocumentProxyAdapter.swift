@@ -17,6 +17,10 @@ final class TextDocumentProxyAdapter: TextProxy {
         controller.textDocumentProxy.selectedText
     }
 
+    var hasText: Bool {
+        controller.textDocumentProxy.hasText
+    }
+
     func insertText(_ text: String) {
         controller.textDocumentProxy.insertText(text)
     }

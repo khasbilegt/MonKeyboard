@@ -321,6 +321,7 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll?.invalidate()
         appearancePoll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.syncAppearance()
+            self?.input.dropClearedComposition()
         }
         if keyboardView.swipeTypingEnabled { GestureDecoder.preload() }
     }

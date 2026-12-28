@@ -177,6 +177,13 @@ public final class InputController {
     /// was shown before the latest change (a host may report one key late).
     private var latinAnchor = ""
     private var latinPreviouslyDisplayed = ""
+    /// When it was last drawn, and whether the field has since said it holds
+    /// text: what `latinWasCleared` needs to believe an empty field.
+    private var latinDrawnAt: TimeInterval = -.infinity
+    private var latinSeenInField = false
+    /// A host can report the field as it was before the latest key for about
+    /// 0.15 s after it, so an empty field means nothing sooner than this.
+    static let staleReportWindow: TimeInterval = 0.3
     private var isLatinMode: Bool { settings.inputMode == .latin }
     private var composingLatin: Bool { latinDisplayed != nil }
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
@@ -207,7 +214,7 @@ public final class InputController {
         // would wipe the composition on each keystroke. The composition is
         // the truth until it commits.
         if composingLatin {
-            if latinCompositionIsInPlace {
+            if !latinWasCleared(), latinCompositionIsInPlace {
                 onStateChange?()
                 return
             }
@@ -233,6 +240,14 @@ public final class InputController {
         lastKeyWasSpace = false
         applyAutoShiftIfNeeded(context: before)
         onStateChange?()
+    }
+
+    /// Forget the Latin word being composed if the host has emptied the field
+    /// (a search field's clear button). Hosts don't always report that in a
+    /// way that can be trusted at once, so it is also checked before each
+    /// input and, by the keyboard, while idle.
+    public func dropClearedComposition() {
+        if latinWasCleared() { synchronize() }
     }
 
     /// Engine result for the word it was computed for. Written by the async
@@ -350,6 +365,7 @@ public final class InputController {
     // MARK: - Key handling
 
     public func handle(_ action: Key.Action) {
+        dropClearedComposition()
         if action != .backspace {
             lastAutocorrect = nil // handleSpace re-sets it when it corrects
         }
@@ -444,6 +460,7 @@ public final class InputController {
     /// composed like punctuation does, but takes an owed space the way a new
     /// word would ("сайн 😊", not "сайн😊"), and leaves shift alone.
     public func insertEmoji(_ emoji: String) {
+        dropClearedComposition()
         releaseHeldWord()
         gesturePreview = nil
         yieldToSelection()
@@ -473,6 +490,7 @@ public final class InputController {
     /// because the engine is about to change with the mode.
     public func setInputMode(_ mode: InputMode) {
         guard mode != settings.inputMode else { return }
+        dropClearedComposition()
         commitLatinComposition(trailing: "")
         settings.inputMode = mode
         cachedSuggestions = nil
@@ -499,6 +517,7 @@ public final class InputController {
     /// exactly like tapping a candidate on the system keyboard. Tapping the
     /// literal additionally learns the typed word.
     public func applySuggestion(_ suggestion: Suggestion) {
+        dropClearedComposition()
         gesturePreview = nil
         let replacesSelection = yieldToSelection()
         // Correcting a swipe: the word is already committed with its space, so
@@ -1137,7 +1156,10 @@ public final class InputController {
            let pill = cached.list.first(where: \.isAutocorrect) {
             display = pill.text
         }
-        if latinDisplayed == nil { latinAnchor = proxy.textBeforeCursor ?? "" }
+        if latinDisplayed == nil {
+            latinAnchor = proxy.textBeforeCursor ?? ""
+            latinSeenInField = false
+        }
         latinPreviouslyDisplayed = latinDisplayed ?? ""
         if settings.latinMarkedText {
             proxy.setMarkedText(display)
@@ -1146,6 +1168,18 @@ public final class InputController {
             proxy.insertText(display)
         }
         latinDisplayed = display
+        latinDrawnAt = now()
+    }
+
+    /// Whether the host has emptied the field under the composition. The text
+    /// before the caret cannot tell: it leaves marked text out, so it reads
+    /// the same with the word there and with the word gone. `hasText` counts
+    /// it. A field that never said it holds text is not believed when it says
+    /// it holds none.
+    private func latinWasCleared() -> Bool {
+        guard latinDisplayed?.isEmpty == false, now() - latinDrawnAt >= Self.staleReportWindow else { return false }
+        if proxy.hasText { latinSeenInField = true }
+        return latinSeenInField && !proxy.hasText
     }
 
     /// Whether the text before the caret still reads as it did when the

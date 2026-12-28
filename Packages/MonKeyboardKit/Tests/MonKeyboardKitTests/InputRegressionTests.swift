@@ -394,4 +394,107 @@ import Testing
         type("b", into: c)
         #expect(proxy.buffer.hasPrefix("за sai"), "got \(proxy.buffer)")
     }
+
+    /// Clearing a search field took the letters away, but the word came back
+    /// with the next space, suggestion or switch to Cyrillic.
+    @Test(arguments: [true, false], ["", "за "])
+    func aClearedLatinWordDoesNotComeBack(marked: Bool, before: String) {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        settings.latinMarkedText = marked
+        for next in ["switch", "letter", "space", "emoji", "suggestion"] {
+            let (c, proxy) = make(before, engine: NoopSuggestionEngine(), settings: settings)
+            var time: TimeInterval = 0
+            c.now = { time }
+            type("bai", into: c)
+            time = 1
+            c.dropClearedComposition() // the keyboard looks in while idle
+            #expect(c.currentWord.lowercased() == "bai")
+            proxy.clear()
+            c.synchronize()
+            #expect(c.currentWord == "")
+            switch next {
+            case "switch": c.setInputMode(.cyrillic)
+            case "letter": c.handle(.input("s"))
+            case "space": c.handle(.space)
+            case "emoji": c.insertEmoji("😊")
+            default: c.applySuggestion(Suggestion(text: "сайн"))
+            }
+            #expect(!proxy.buffer.lowercased().contains("bai"), "\(next): got \(proxy.buffer)")
+        }
+    }
+
+    /// No report came, or it came too soon after the last letter to be
+    /// believed: the next input finds the field empty.
+    @Test func aClearedLatinWordIsNoticedByTheNextInput() {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let (c, proxy) = make(engine: NoopSuggestionEngine(), settings: settings)
+        var time: TimeInterval = 0
+        c.now = { time }
+        type("ba", into: c)
+        time = 0.5
+        type("i", into: c)
+        time = 0.6
+        proxy.clear()
+        c.synchronize()
+        time = 1
+        c.setInputMode(.cyrillic)
+        #expect(proxy.buffer == "")
+        #expect(c.currentWord == "")
+    }
+
+    /// Right after the first letter iOS reports the field as it was before it:
+    /// empty. The letter must stay part of the word.
+    @Test func anEmptyFieldReportedLateKeepsTheLatinWord() {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let proxy = LaggingProxy()
+        let c = InputController(proxy: proxy, engine: NoopSuggestionEngine(), settings: settings)
+        var time: TimeInterval = 0
+        c.now = { time }
+        type("b", into: c)
+        proxy.reportsEmpty = true
+        time = 0.1
+        c.synchronize()
+        type("a", into: c)
+        time = 0.2
+        c.synchronize()
+        proxy.reportsEmpty = false
+        type("i", into: c)
+        #expect(c.currentWord.lowercased() == "bai")
+        #expect(proxy.field.markedText?.lowercased() == "bai")
+    }
+
+    /// A field that always says it is empty must not cost anyone their letters.
+    @Test func aFieldThatNeverReportsTextKeepsTheLatinWord() {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        let proxy = LaggingProxy()
+        proxy.reportsEmpty = true
+        let c = InputController(proxy: proxy, engine: NoopSuggestionEngine(), settings: settings)
+        var time: TimeInterval = 0
+        c.now = { time }
+        for letter in ["b", "a", "i"] {
+            type(letter, into: c)
+            time += 2
+            c.dropClearedComposition()
+            c.synchronize()
+        }
+        #expect(c.currentWord.lowercased() == "bai")
+    }
+}
+
+/// A field whose reports can lag behind what is in it.
+private final class LaggingProxy: TextProxy {
+    let field = BufferTextProxy()
+    var reportsEmpty = false
+    var textBeforeCursor: String? { reportsEmpty ? nil : field.textBeforeCursor }
+    var selectedText: String? { field.selectedText }
+    var hasText: Bool { !reportsEmpty && field.hasText }
+    func insertText(_ text: String) { field.insertText(text) }
+    func deleteBackward() { field.deleteBackward() }
+    func adjustPosition(by offset: Int) { field.adjustPosition(by: offset) }
+    func setMarkedText(_ text: String) { field.setMarkedText(text) }
+    func unmarkText() { field.unmarkText() }
 }
