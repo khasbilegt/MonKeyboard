@@ -9,7 +9,7 @@ unstarted. Research done 2026-07-25.
 The decoder is judged by **replaying recorded human strokes**, never by
 swiping on a phone and forming an impression. The pipeline:
 
-1. **Record on the phone.** Тохиргоо → Чирж бичих → *Чирэлтийн тохируулга*.
+1. **Record on the phone.** Тохиргоо → Хөгжүүлэгч → *Чирэлтийн тохируулга*.
    Press *Бичлэг эхлүүлэх*, swipe the highlighted paragraph word by word into
    the field, stop (or let it finish). Each committed swipe is stored with the
    word the paragraph asked for — ground truth, no alignment guesswork: the

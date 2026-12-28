@@ -139,16 +139,6 @@ struct SettingsView: View {
                     Label("Чирж бичих", systemImage: "hand.draw")
                 }
                 if swipeTyping {
-                    NavigationLink {
-                        SwipeTrailSettingsView()
-                    } label: {
-                        Label("Чирэлтийн зураас", systemImage: "scribble.variable")
-                    }
-                    NavigationLink {
-                        SwipePlaygroundView()
-                    } label: {
-                        Label("Чирэлтийн тохируулга", systemImage: "record.circle")
-                    }
                     Toggle(isOn: $swipeRecordCorrections) {
                         Label("Засварыг бичиж авах", systemImage: "arrow.uturn.backward.circle")
                     }
@@ -159,8 +149,7 @@ struct SettingsView: View {
                 if swipeTyping {
                     Text("Буруу таньсан бол санал болгосон үгсийн баруун талын "
                          + "товчийг дараад зөв үгээ бичээрэй: дараагийн удаа санал "
-                         + "болгоно. Тохируулга: жишээ өгүүлбэрийг чирж бичээд гарын таамгийг "
-                         + "шалгана. Засвар бичиж авах: чирсэн үгээ засах бүрд "
+                         + "болгоно. Засвар бичиж авах: чирсэн үгээ засах бүрд "
                          + "(санал сонгох, эсвэл устгаад дахин бичих) тэр чирэлт "
                          + "болон зөв үг хадгалагдана. Бүгд энэ утсан дээр, нөөцлөлт "
                          + "асаасан бол таны iCloud-д үлдэнэ.")
@@ -263,9 +252,11 @@ struct SettingsView: View {
     }
 }
 
-/// Keyboard Lab and touch diagnostics: tools for testing the keyboard, kept
-/// out of the way of everyday settings.
+/// Keyboard Lab, swipe tuning and touch diagnostics: tools for testing the
+/// keyboard, kept out of the way of everyday settings.
 struct DeveloperView: View {
+    @AppStorage(InputSettings.Keys.swipeTyping, store: AppGroup.sharedDefaults)
+    private var swipeTyping = true
     @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
     private var debugOverlay = false
     @State private var spaceTaps = SpaceTapLog()
@@ -282,6 +273,26 @@ struct DeveloperView: View {
             } footer: {
                 Text("Гараа апп дотор шууд туршиж үзнэ.")
             }
+            Section {
+                NavigationLink {
+                    SwipeTrailSettingsView()
+                } label: {
+                    Label("Чирэлтийн зураас", systemImage: "scribble.variable")
+                }
+                NavigationLink {
+                    SwipePlaygroundView()
+                } label: {
+                    Label("Чирэлтийн тохируулга", systemImage: "record.circle")
+                }
+            } header: {
+                Text("Чирж бичих")
+            } footer: {
+                Text(swipeTyping
+                     ? "Зураас: хурууны мөр ямар харагдахыг тааруулна. Тохируулга: жишээ "
+                        + "өгүүлбэрийг чирж бичээд гарын таамгийг шалгана."
+                     : "Эхлээд Тохиргоо дотор «Чирж бичих»-ийг асаана.")
+            }
+            .disabled(!swipeTyping)
             Section {
                 Toggle(isOn: $debugOverlay) {
                     Label("Мэдрэгчийн оношилгоо", systemImage: "hand.tap")
