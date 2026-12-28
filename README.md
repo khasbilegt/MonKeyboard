@@ -15,7 +15,7 @@
 
 <p align="center">
   <img src="docs/images/typing.png" width="240" alt="Suggestions for a half-typed word: Монгол and Монголын">
-  <img src="docs/images/swipe.png" width="240" alt="Writing a word by swiping across the keys">
+  <img src="docs/images/swipe.png" width="240" alt="Writing үйлдвэрлэгч in one swipe across the keys">
   <img src="docs/images/latin.png" width="240" alt="Latin letters turning into Cyrillic">
 </p>
 

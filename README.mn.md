@@ -15,7 +15,7 @@
 
 <p align="center">
   <img src="docs/images/typing.png" width="240" alt="Дутуу бичсэн үгэнд Монгол, Монголын гэж санал болгож байна">
-  <img src="docs/images/swipe.png" width="240" alt="Товчлуур дээгүүр чирж үг бичих">
+  <img src="docs/images/swipe.png" width="240" alt="Товчлуур дээгүүр нэг чирээд «үйлдвэрлэгч» гэж бичих">
   <img src="docs/images/latin.png" width="240" alt="Латин үсэг кирилл болж хувирах">
 </p>
 
