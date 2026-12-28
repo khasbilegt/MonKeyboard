@@ -6,7 +6,7 @@
 # literal token OOV (lmplz forbids <unk> in corpora), so the engine must
 # map unknown context words to OOV at query time.
 #
-# Numbers from the 2026-07 build (807M tokens, --prune 0 40 200):
+# Numbers from the shipped build (807M tokens, --prune 0 40 200):
 #   220,373 unigrams / 1,820,014 bigrams / 262,741 trigrams → 21 MB.
 # Discrimination probes: P(байна|сайн) − P(байдал|сайн) ≈ 4.5 log10 units.
 #
@@ -22,9 +22,9 @@ TRAIN=/tmp/lm-train.txt
 VOCAB=/tmp/lm-vocab.txt
 
 # 1. Tokenized training text: same token rules + teaser-stump filtering as
-#    build_dictionary.py, one sentence per line (see git history for the
-#    inline emitter; ~9.7 GB from Leipzig + CC-100 + news).
-[ -f "$TRAIN" ] || { echo "emit $TRAIN first (see build_lm.sh comments)"; exit 1; }
+#    build_dictionary.py, one sentence per line (~9.7 GB from Leipzig +
+#    CC-100 + news). There is no script for this step.
+[ -f "$TRAIN" ] || { echo "write $TRAIN first (step 1 above)"; exit 1; }
 
 # 2. Vocabulary = top-300k dictionary words.
 head -300000 words.tsv | cut -f1 > "$VOCAB"

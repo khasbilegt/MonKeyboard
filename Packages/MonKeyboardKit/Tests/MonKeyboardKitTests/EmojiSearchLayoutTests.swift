@@ -42,7 +42,7 @@ import UIKit
         return callout.convert(callout.bounds, to: container)
     }
 
-    /// Regression, build 146→148: the top row's balloons were squashed for
+    /// Regression: the top row's balloons were squashed for
     /// lack of room and drawn under the panel's results row.
     @Test func topRowCalloutRisesOverTheResultsRowAtFullSize() {
         let (container, keyboard, _) = searchStack()
@@ -63,7 +63,7 @@ import UIKit
         #expect(letter?.isDescendant(of: keyboard) == true)
     }
 
-    /// Owner, build 153: results were drawn bigger than the grid's emoji.
+    /// Regression: results were drawn bigger than the grid's emoji.
     @Test func resultsDrawAtTheGridsSize() {
         let (_, _, panel) = searchStack()
         panel.showSearch(query: "гал", results: ["🔥", "🚒"])

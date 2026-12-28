@@ -29,7 +29,7 @@ import Testing
         ("saihan", "сайхан"), ("goy", "гоё"), ("tiim", "тийм"), ("ugui", "үгүй"),
         ("za", "за"), ("sanaa", "санаа"), ("hool", "хоол"), ("idsen", "идсэн"),
         ("undaa", "ундаа"), ("us", "ус"), ("tsai", "цай"), ("mah", "мах"),
-        // Silent ъ/ь, single letters (owner-reported 2026-10-06)
+        // Silent ъ/ь, single letters
         ("bolyo", "болъё"), ("hereldye", "хэрэлдье"), ("l", "л"), ("ch", "ч"),
         ("ni", "нь"), ("ve", "вэ"), ("surguuli", "сургууль"),
         ("idye", "идье"), ("id'ye", "идье"), ("id'e", "идье"),

@@ -88,9 +88,6 @@ final class KeyboardViewController: UIInputViewController {
     /// Labelled swipe capture for the playground and (opt-in) corrections.
     private let swipeRecorder = SwipeRecorder()
 
-    /// Footprint sampling while visible (see MemoryProbe).
-    private var memoryPoll: Timer?
-
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
         debugLines.append(line)
@@ -146,7 +143,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        MemoryProbe.mark("launch shared-data=" + (SharedData.url("main", "dict") != nil ? "found" : "MISSING"))
 
         input = InputController(
             proxy: TextDocumentProxyAdapter(controller: self),
@@ -223,7 +219,6 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return false }
             let started = CACurrentMediaTime()
             let outcome = self.swipes.commit(stroke)
-            MemoryProbe.mark("swipe-decoded")
             let elapsed = (CACurrentMediaTime() - started) * 1000
             self.swipeRecorder.layoutWidth = self.keyboardView.bounds.width
             guard let outcome else {
@@ -328,28 +323,15 @@ final class KeyboardViewController: UIInputViewController {
             self?.syncAppearance()
         }
         if keyboardView.swipeTypingEnabled { GestureDecoder.preload() }
-        MemoryProbe.mark("appear")
-        memoryPoll?.invalidate()
-        memoryPoll = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MemoryProbe.mark("tick")
-        }
-    }
-
-    override func didReceiveMemoryWarning() {
-        super.didReceiveMemoryWarning()
-        MemoryProbe.mark("MEMORY-WARNING")
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         appearancePoll?.invalidate()
         appearancePoll = nil
-        memoryPoll?.invalidate()
-        memoryPoll = nil
         input.settle()
         if let store = UserStore.shared() { flushUsage(to: store) }
         spaceTaps.save(to: AppGroup.sharedDefaults)
-        MemoryProbe.mark("disappear")
     }
 
     override func viewWillLayoutSubviews() {
@@ -396,7 +378,6 @@ final class KeyboardViewController: UIInputViewController {
     /// Without Full Access the store is unreachable and the keyboard simply
     /// runs on the bundled dictionary.
     private func reloadSharedData() {
-        defer { MemoryProbe.mark("reload-shared-data") }
         input.settings = InputSettings.load(from: AppGroup.sharedDefaults)
         keyboardView.playsSounds = input.settings.keySounds
         keyboardView.playsHaptics = input.settings.keyHaptics

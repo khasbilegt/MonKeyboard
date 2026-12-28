@@ -26,7 +26,7 @@ public struct CorrectionEngine: SuggestionEngine {
     private let alpha = 2.4
     /// Corrections above this cost aren't shown at all — and therefore never
     /// autocorrect: an unknown word with no candidate this close stays as
-    /// typed. Within the display range the policy is owner-decided (2026-07):
+    /// typed. Within the display range the policy is simple:
     /// any word the dictionary doesn't know autocorrects on space to the
     /// best visible candidate. The escape hatches carry the false positives:
     /// tapping the quoted literal keeps (and learns) the word, and backspace
@@ -148,9 +148,8 @@ public struct CorrectionEngine: SuggestionEngine {
     public func suggestions(forCurrentWord word: String, context: [String]) -> [Suggestion] {
         guard !word.isEmpty else {
             // Next-word prediction: the previous word's precomputed bigram
-            // successors (owner-requested after seeing the context model —
-            // "after Сайн there's no байна"). Unknown/rare previous words
-            // fall back to the static sentence starters.
+            // successors, so "Сайн" offers "байна". Unknown/rare previous
+            // words fall back to the static sentence starters.
             // Their own habits first, then the corpus's.
             if let previous = context.last {
                 var next = personal?.successors(of: previous, limit: 3) ?? []

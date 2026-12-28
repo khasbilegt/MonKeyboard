@@ -105,7 +105,7 @@ import Testing
     }
 }
 
-/// Correction defects found in review, 2026-12-22.
+/// Correction defects that must not come back.
 @Suite struct CorrectionRegressionTests {
 
     /// The longest matching family tail (ны) can leave a stem that is not a

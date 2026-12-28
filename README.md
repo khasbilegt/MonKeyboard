@@ -107,13 +107,12 @@ so the dictionary and the model are read in place from disk.
 | `Keyboard/` | The keyboard extension (UIKit) |
 | `Packages/MonKeyboardKit/` | Engine, layout and keyboard UI, testable without a device |
 | `UITests/` | UI tests of the app and the keyboard |
-| `tools/` | Dictionary, language model and release scripts |
+| `tools/` | Scripts that build the dictionary, language model and emoji data |
 | `docs/` | How each part works and what it was measured against |
 
 Open `MonKeyboard.xcodeproj` in Xcode 26 or later and run it on a simulator,
-which needs no signing. For a device, set your own team and bundle IDs in
-`project.yml` and run `xcodegen generate`. Bundle IDs must not start with `mn.`:
-iOS silently hides such keyboards.
+which needs no signing. [docs/BUILDING.md](docs/BUILDING.md) covers devices and
+tests.
 
 Engine tests:
 

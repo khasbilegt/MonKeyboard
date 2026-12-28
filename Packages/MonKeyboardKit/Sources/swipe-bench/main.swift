@@ -254,7 +254,7 @@ if options.context > 0 {
             }
             contexts[sample.id] = previous
             // A re-swipe of the same word replaces what the last one wrote
-            // (the owner deletes and swipes again); otherwise it is the next word.
+            // (the user deletes and swipes again); otherwise it is the next word.
             let written = SwipeSession.normalize(sample.committed)
             if sample.label == previousLabel, !typed.isEmpty {
                 typed[typed.count - 1] = (written, here)

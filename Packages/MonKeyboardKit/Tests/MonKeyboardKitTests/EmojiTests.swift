@@ -19,8 +19,8 @@ import Testing
         #expect(Set(all).count == all.count)
     }
 
-    /// Spot checks against the owner's screen recording of the system
-    /// keyboard (2026-11-03), where Apple's order differs from Unicode's.
+    /// Spot checks against a screen recording of the system
+    /// keyboard, where Apple's order differs from Unicode's.
     @Test func matchesTheSystemKeyboardOrder() {
         let people = catalog.sections[0].emoji
         #expect(Array(people.prefix(8)) == ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂"])

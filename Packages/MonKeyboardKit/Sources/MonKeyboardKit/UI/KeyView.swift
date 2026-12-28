@@ -309,7 +309,7 @@ final class KeyView: UIView {
     private func keyColor(pressed: Bool) -> UIColor {
         let dark = appearance == .dark
         if doneStyle, key.action == .return {
-            // The system's blue done key, sampled from the owner's
+            // The system's blue done key, sampled from
             // screenshots: rgb(0,122,255), the same in dark and light.
             let blue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
             return pressed ? blue.withAlphaComponent(0.7) : blue

@@ -1,8 +1,7 @@
 # Running the real keyboard extension on the simulator
 
-The Lab and unit tests never exercise the real extension container. To test
-the actual extension (backdrop, appearance resolution, container chrome) on
-the MonKeyboard-Test simulator:
+Keyboard Lab and the unit tests never run the real extension. To test that
+(background, light and dark, what iOS draws around it) in a simulator:
 
 1. **Enable the keyboard via Settings UI automation** — the
    `defaults write com.apple.Preferences AppleKeyboards` trick does NOT
@@ -31,7 +30,7 @@ Simulator rendering caveats (device-only ground truth):
 - iOS 26 simulators draw the keyboard material as flat (23,23,23) dark and
   leave out the ~17pt container lip above the extension's view. The iOS 27
   simulator draws the Liquid Glass keyboard; its key and panel colours and
-  its glyph sizes agreed with the owner's iPhone screenshots, so measure
+  its glyph sizes agreed with iPhone screenshots, so measure
   there and confirm against a device screenshot.
 - Confirmed by probe: subviews placed above the extension view's top edge
   are clipped — the lip region cannot be painted by the extension.

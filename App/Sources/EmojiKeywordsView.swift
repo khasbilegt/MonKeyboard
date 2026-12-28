@@ -11,8 +11,7 @@ struct EmojiKeywordsView: View {
     @State private var drafts: [String: String] = [:]
     @State private var query = ""
     @State private var confirmingReset = false
-    /// The row being edited. Cleared to put the keyboard away (owner, build
-    /// 156: it was hard to dismiss).
+    /// The row being edited. Cleared to put the keyboard away.
     @FocusState private var editing: String?
     /// The emoji the user changed, taken when the screen opens. Not live: a
     /// row being typed into must not jump into this section mid-edit.

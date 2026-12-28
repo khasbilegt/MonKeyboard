@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Take word lists shared from the app into the dictionary's own lists.
 
-    python3 -I tools/import_words.py MonKeyboard-added-words-2026-12-23.tsv \\
-        MonKeyboard-removed-words-2026-12-23.tsv
+    python3 -I tools/import_words.py MonKeyboard-added-words-DATE.tsv \\
+        MonKeyboard-removed-words-DATE.tsv
     python3 tools/refresh_words.py
 
 The files are the app's Толь бичиг › share, from Үгс (added) and Хассан

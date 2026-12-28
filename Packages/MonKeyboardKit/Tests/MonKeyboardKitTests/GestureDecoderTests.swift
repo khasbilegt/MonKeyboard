@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import MonKeyboardKit
 
-/// Swipe decoding over synthetic strokes. Real human traces are a later phase
-/// (docs/SWIPE.md); these fix the geometry and the ranking so the device round
-/// is about *feel* rather than about whether the maths works.
+/// Swipe decoding over synthetic strokes. Accuracy on real ones is
+/// measured with `swipe-bench` (docs/SWIPE.md); these pin the geometry and the
+/// ranking.
 @Suite struct GestureDecoderTests {
 
     // Layout geometry mirroring MongolianLayout at iPhone width: 12/12/9
@@ -175,7 +175,7 @@ private struct SplitMix64 {
     mutating func unit() -> CGFloat { CGFloat(next() >> 11) / CGFloat(1 << 53) }
 }
 
-/// Owner report 4: a precisely-traced word losing to a far more frequent one
+/// Regression: a precisely-traced word losing to a far more frequent one
 /// that ends a key away. Run against the REAL bundled vocabulary, because the
 /// failure was caused by the true frequency gap (хүн 2.09M vs хүүг 62K).
 @Suite struct GestureEndpointTests {
@@ -244,9 +244,9 @@ private struct SplitMix64 {
         }
     }
 
-    // MARK: Words that could never be swiped (owner report, 2026-12-23)
+    // MARK: Words that could never be swiped
 
-    /// "Төгсбилэг should be swipeable but I can't no matter what." The name is
+    /// Төгсбилэг could not be swiped however it was drawn. The name is
     /// in the dictionary (frequency 419) but fell below the swipe list's
     /// cutoff, and being known it was never promoted from typing either.
     @Test(arguments: ["төгсбилэг", "ганбилэг", "мөнхбилэг"])

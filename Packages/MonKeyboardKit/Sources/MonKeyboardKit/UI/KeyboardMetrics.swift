@@ -26,7 +26,7 @@ public struct KeyboardMetrics {
 
     /// The emoji panel (and emoji search) stand taller than the letters, as
     /// on iOS, whose panel measures 316.7 pt (its letters 256.7). On iPhone
-    /// portrait ours is the same 317 (owner-approved 2026-11-03): 74 pt over
+    /// portrait ours is the same 317: 74 pt over
     /// our 243 pt keyboard, and the same step up on the larger phones.
     /// Landscape has no room for that, so it grows less.
     public var emojiPanelHeight: CGFloat {
@@ -63,8 +63,8 @@ public struct KeyboardMetrics {
             )
         } else {
             // iPhone portrait, measured against the system Mongolian keyboard
-            // in the same host (owner screenshots, iPhone 15 Pro, 2026-11-03;
-            // every width in the iOS 27.2 simulator, 2026-12-23): 6 pt
+            // in the same host (screenshots of an iPhone 15 Pro, and
+            // every width in the iOS 27.2 simulator): 6 pt
             // between keys, 11 pt between rows, 6.5 pt side margins. The
             // 36 pt bar is the system predictive bar's height; the system
             // Mongolian keyboard has none, so the bar is all the height we add.

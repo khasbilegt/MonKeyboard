@@ -2,8 +2,8 @@
 import UIKit
 
 /// The emoji panel, laid out like the iOS 26 emoji keyboard. All figures
-/// are measured from the owner's iPhone 15 Pro screenshots at 393 pt
-/// (2026-11-03, `docs/EMOJI.md`):
+/// are measured from iPhone 15 Pro screenshots at 393 pt
+/// (`docs/EMOJI.md`):
 ///
 /// - search field: y 10, 40 tall, full width (we have no Genmoji button)
 /// - grid: 4 rows filled column by column, 54.2 pt square cells, one
@@ -25,10 +25,10 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     /// The ✕ in the search field.
     public var onClearSearch: (() -> Void)?
     /// The keyboard button at the search field's right end: back to the
-    /// letters. A custom keyboard can't see the user tap the text field
-    /// (owner, build 148), so this is the way out of search to the regular
+    /// letters. A custom keyboard can't see the user tap the text field,
+    /// so this is the way out of search to the regular
     /// layout. Styled like the system's Genmoji button, as a circle with
-    /// only an icon (owner, build 149).
+    /// only an icon.
     public var onBack: (() -> Void)?
 
     /// Put `keyboard` and this panel (siblings) in their search-mode or
@@ -121,7 +121,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         resultButtons = results.enumerated().map { index, emoji in
             let button = UIButton(type: .custom)
             button.setTitle(emoji, for: .normal)
-            // The grid's glyph size (owner, build 153: results looked bigger).
+            // The grid's glyph size.
             button.titleLabel?.font = EmojiCell.font(forPitch: cellPitch)
             button.tag = index
             button.accessibilityLabel = emoji
@@ -134,7 +134,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     }
 
     /// Feedback on the tap's lift only, like the grid: a scroll of the
-    /// strip starts on some emoji and must not buzz (owner, build 153).
+    /// strip starts on some emoji and must not buzz.
     @objc private func resultTapped(_ sender: UIButton) {
         guard sender.tag < results.count else { return }
         buttonPressed()
@@ -150,7 +150,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     }
 
     /// Key-press feedback on the press of the panel's buttons (АБВ, ✕),
-    /// like a key (owner, build 145).
+    /// like a key.
     @objc private func buttonPressed() {
         if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
         if playsSounds { UIDevice.current.playInputClick() }
@@ -364,7 +364,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         searchPlaceholder.textColor = ink.withAlphaComponent(0.5)
         queryLabel.textColor = ink
         clearButton.tintColor = ink.withAlphaComponent(0.4)
-        backButton.tintColor = ink.withAlphaComponent(0.5) // the magnifier's grey (owner, build 151)
+        backButton.tintColor = ink.withAlphaComponent(0.5) // the magnifier's grey
         backButton.backgroundColor = searchField.backgroundColor // the field's own fill
         lettersButton.setTitleColor(ink, for: .normal)
         deleteButton.tintColor = ink
@@ -398,7 +398,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         backdrop.frame = isSearching
             ? CGRect(x: 0, y: 0, width: width, height: Self.searchKeysTop)
             : bounds
-        // Same height in both modes (owner, 2026-11-03), though iOS drops it
+        // Same height in both modes, though iOS drops it
         // 7 pt when searching. In search the keyboard button sits at the
         // right end where the system's Genmoji button is: 9.3 pt from the
         // field and from the edge (measured), a 40 pt circle.
@@ -420,8 +420,8 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         )
         queryLabel.frame = CGRect(x: 40, y: 0, width: textWidth, height: Self.searchHeight)
         caret.frame = CGRect(x: 40 + textWidth + 1, y: 10, width: 2, height: Self.searchHeight - 20)
-        // Results: centre y 82.7, spaced like the grid's columns (owner,
-        // build 153), so a result looks exactly like the same emoji there.
+        // Results: centre y 82.7, spaced like the grid's columns,
+        // so a result looks exactly like the same emoji there.
         let stripPitch = cellPitch
         resultsStrip.frame = CGRect(x: 0, y: 82.7 - stripPitch / 2, width: width, height: stripPitch)
         resultsStrip.contentInset = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
@@ -488,7 +488,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
     }
 
     /// Feedback on the tap's lift, never on touch-down: every swipe of the
-    /// grid starts on some emoji, and must not buzz (owner, build 143).
+    /// grid starts on some emoji, and must not buzz.
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
         if playsSounds { UIDevice.current.playInputClick() }
@@ -539,8 +539,8 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
 
     private var lastSection = 0
 
-    /// Scrolling the grid only moves the highlight; it never vibrates
-    /// (owner, build 143). While scrubbing, the finger owns the section.
+    /// Scrolling the grid only moves the highlight; it never vibrates.
+    /// While scrubbing, the finger owns the section.
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !scrubbing else { return }
         lastSection = currentSection()
@@ -605,7 +605,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
             UIView.animate(withDuration: 0.15) { self.updateHighlight() }
             return
         }
-        // A tap jumps to the section's start and ticks (owner, build 145).
+        // A tap jumps to the section's start and ticks.
         if let index = iconIndex(at: start.x) {
             // Felt on the lift: until then it may still become a scrub.
             buttonPressed()
@@ -659,8 +659,8 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
         tickIfCrossingIconCentre(to: x)
     }
 
-    /// One tick as the finger reaches the middle of an icon, once per icon
-    /// (owner, build 144): not at the boundaries between icons, and not
+    /// One tick as the finger reaches the middle of an icon, once per icon:
+    /// not at the boundaries between icons, and not
     /// again for the same icon until another one has ticked.
     private func tickIfCrossingIconCentre(to x: CGFloat) {
         defer { scrubLastX = x }
@@ -710,7 +710,7 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
 
 /// The search results row. Its emoji are buttons, and a plain scroll view
 /// never cancels a touch that started on a control, so a drag starting on
-/// an emoji would not scroll (owner, build 146). Drags win here; a tap that
+/// an emoji would not scroll. Drags win here; a tap that
 /// doesn't move still reaches the button.
 final class ResultsStrip: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool { true }

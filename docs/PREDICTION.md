@@ -7,8 +7,8 @@ replaces, with the numbers behind the rules. Swiping has its own file
 ## The benchmark
 
 ```sh
-# Reference text: Tatoeba's Mongolian sentences (CC BY 2.0 FR), 2,801 of them on
-# 2026-12-24. Kept out of git: tools/corpus/ is ignored.
+# Reference text: Tatoeba's Mongolian sentences (CC BY 2.0 FR), 2,801 of them when
+# this was measured. Kept out of git: tools/corpus/ is ignored.
 mkdir -p tools/corpus/text
 curl -fsS https://downloads.tatoeba.org/exports/per_language/mon/mon_sentences.tsv.bz2 \
   | bunzip2 > tools/corpus/text/tatoeba-mn.tsv
@@ -24,7 +24,7 @@ words the case grammar alone accepts; they are rare, so give it more text (OPUS
 The sentences are tidier than chat, and the slips are made up: read the numbers
 as a comparison between two versions, not as what a person would get.
 
-| 2026-12-24                                    | Before | After |
+|                                               | Before | After |
 |-----------------------------------------------|--------|-------|
 | Key presses saved by completions              | 30.5%  | 36.2% |
 | Slips fixed by the space bar                  | 73.5%  | 79.3% |
@@ -46,7 +46,7 @@ as a comparison between two versions, not as what a person would get.
   for, or a registry name never seen in text (count 30: 198,723 words, against
   some 3,600 at each count beside it), is replaced when another word is one slip
   away and 4 nats likelier. This narrows the older rule that a valid form is
-  never corrected; the owner agreed to it on 2026-12-24.
+  never corrected.
   * Why: the grammar accepted 6% of made-up slips, and is needed for 0.3 to 0.5%
     of real words, many of them misspelled themselves (америкын, болхоор).
   * What stands: words the user added, finished three times or kept by tapping

@@ -44,7 +44,7 @@ public struct SwipeMemory: Equatable, Sendable {
 
     static let pointCount = 24
     /// Mean distance, in key pitches, within which two paths are the same
-    /// drawing. This and `gains` were picked by replaying the owner's
+    /// drawing. This and `gains` were picked by replaying real
     /// recordings (docs/SWIPE.md): wider reach fixes a few more words but
     /// breaks several that were right.
     static let reach = 0.8

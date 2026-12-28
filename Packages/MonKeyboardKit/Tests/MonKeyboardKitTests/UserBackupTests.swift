@@ -149,7 +149,7 @@ import Testing
 
     // MARK: The folder
 
-    /// The loss of 2026-12-23 must not repeat one step later: a reinstalled,
+    /// Reinstalling wipes the user's words, so the backup is all there is: a
     /// still empty app leaves the old install's backup alone.
     @Test func aReinstalledAppCannotReplaceTheOldBackup() throws {
         let shared = folder()

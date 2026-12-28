@@ -33,7 +33,7 @@ final class SwipePlaygroundModel: ObservableObject {
 
     /// Every word in the field, the trailing one included. A swipe writes its
     /// word with the space still owed, so "finished means followed by a
-    /// space" left the target one word behind after every swipe (build 109).
+    /// space" left the target one word behind after every swipe.
     /// Counting the trailing word means the highlight moves on as soon as a
     /// word lands, which is right for swipes and only slightly early for a
     /// word being tapped out letter by letter.

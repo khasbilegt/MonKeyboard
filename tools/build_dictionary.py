@@ -319,7 +319,7 @@ def main(paths):
 
     out_dir = Path(__file__).parent
 
-    # Owner-reviewed typo denylist. Corpus noise that no automatic filter can
+    # Hand-reviewed typo denylist. Corpus noise that no automatic filter can
     # safely remove: a rare misspelling and a rare real word are statistically
     # indistinguishable (real pairs one edit apart sit under ~450x, and
     # болхоор/болохоор is only 68x), so the last call is a native speaker's.

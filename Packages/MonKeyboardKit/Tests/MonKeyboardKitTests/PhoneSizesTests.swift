@@ -4,7 +4,7 @@ import UIKit
 @testable import MonKeyboardKit
 
 /// Where the keys stand on each phone, against the system Mongolian keyboard
-/// measured in the iOS 27.2 simulator (2026-12-23). UIKit, so simulator only
+/// measured in the iOS 27.2 simulator. UIKit, so simulator only
 /// (see EmojiSearchLayoutTests).
 @MainActor
 @Suite struct PhoneSizesTests {

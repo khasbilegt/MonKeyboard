@@ -212,7 +212,7 @@ public struct TransliterationMap: Equatable, Sendable {
     /// Only the letters the user changed are stored (a removed letter as an
     /// empty list), merged over the CURRENT default on load — so when the
     /// default table improves, everyone gets the improvement unless they
-    /// edited that very letter. Build 120 stored the whole table and froze
+    /// edited that very letter. An early version stored the whole table and froze
     /// users on a default without silent ъ/ь; that key is ignored now.
     public static let defaultsKey = "settings.latinMapOverrides"
 

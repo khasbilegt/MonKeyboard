@@ -654,7 +654,7 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(edited.hasPrefix("хавсарсан гарын алга") && edited.hasSuffix(", баярлалаа"),
                       "keyword not appended to the defaults: \(edited)")
         attach(app, name: "emoji-keywords-1-added")
-        // Return puts the keyboard away (owner, build 156).
+        // Return puts the keyboard away.
         field.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "return did not put the keyboard away")
         let after = field.value as? String ?? ""

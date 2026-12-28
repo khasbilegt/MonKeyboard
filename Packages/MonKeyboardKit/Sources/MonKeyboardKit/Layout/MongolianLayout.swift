@@ -111,7 +111,7 @@ public enum MongolianLayout {
     /// (`needsInputModeSwitchKey`).
     ///
     /// With `emoji` the row is the system keyboard's, measured on an iPhone
-    /// 15 Pro (2026-11-03): 123 · emoji · space · return at 42 · 42 · 186.7 ·
+    /// 15 Pro: 123 · emoji · space · return at 42 · 42 · 186.7 ·
     /// 90.3 pt, widths here in pt/21. Fields that don't take emoji (URL,
     /// email, ASCII-only) leave it out, as iOS does.
     static func bottomRow(switchTo layer: Layer, globe: Bool, emoji: Bool = false) -> [Key] {

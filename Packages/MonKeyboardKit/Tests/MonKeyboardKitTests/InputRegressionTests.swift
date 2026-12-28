@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MonKeyboardKit
 
-/// Input defects found in review, 2026-12-22. Most of them lost or rewrote
+/// Input defects that must not come back. Most of them lost or rewrote
 /// text the user had finished with.
 @Suite struct InputRegressionTests {
 
@@ -173,7 +173,7 @@ import Testing
         #expect(proxy.buffer == "сайн байна")
     }
 
-    /// Owner report, 2026-12-29: a mark dragged from the 123 key leaves no
+    /// A mark dragged from the 123 key leaves no
     /// space, so the next swipe writes its own. It starts a sentence all the
     /// same, and came out in lowercase.
     @Test(arguments: [".", "?", "!"])

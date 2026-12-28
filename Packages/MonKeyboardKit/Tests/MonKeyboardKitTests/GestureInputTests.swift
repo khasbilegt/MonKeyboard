@@ -3,8 +3,8 @@ import Testing
 @testable import MonKeyboardKit
 
 /// What a swiped word does to the text and the suggestion bar, as distinct from
-/// how a stroke is decoded (GestureDecoderTests). All owner-reported ergonomics
-/// from the first device round live here.
+/// how a stroke is decoded (GestureDecoderTests). Each case came from
+/// typing on a phone.
 @Suite struct GestureInputTests {
 
     /// Most cases start mid-sentence ("сайн ") so auto-shift is *not* engaged
@@ -32,7 +32,7 @@ import Testing
         #expect(proxy.buffer == "сайн байна")
     }
 
-    /// Owner report 3: a gesture entered the word as a unit, so backspace must
+    /// A gesture entered the word as a unit, so backspace must
     /// remove the unit — not nibble a letter off the end.
     @Test func backspaceAfterAGestureRemovesTheWholeWord() {
         let (controller, proxy) = make("сайн ")
@@ -66,7 +66,7 @@ import Testing
         #expect(proxy.buffer == "сайн байна ", "only the typed letter")
     }
 
-    /// Owner report 4: all three columns should carry something. Owner report 3:
+    /// All three columns should carry something,
     /// and none of them may look pressed, since the word is already written.
     @Test func alternativesFillThreeColumnsWithTheBestInTheMiddle() {
         let (controller, _) = make()
@@ -140,7 +140,7 @@ import Testing
     }
 }
 
-/// Owner reports from the second device round: space placement and word pickup.
+/// Space placement and word pickup.
 @Suite struct GestureSpacingTests {
 
     private func make(_ initial: String) -> (InputController, BufferTextProxy) {
@@ -155,7 +155,7 @@ import Testing
         [GestureCandidate(word: word, score: 0)]
     }
 
-    /// Owner report 1: the space leads, so the text always ends on the word and
+    /// The space leads, so the text always ends on the word and
     /// punctuation attaches without deleting anything first.
     @Test func punctuationAttachesDirectlyAfterASwipe() {
         // A comma ends the composition, so the gesture appends rather than
@@ -201,7 +201,7 @@ import Testing
         }
     }
 
-    /// Owner report 5: a word taught to the keyboard must be swipeable at once,
+    /// A word taught to the keyboard must be swipeable at once,
     /// and a banished one must not come back through a gesture.
     /// The app lets people add words the dictionary already has.
     @Test func aUserWordAlreadyInTheListIsNotListedTwice() throws {
@@ -256,7 +256,7 @@ import Testing
         #expect(proxy.buffer == "Сайн")
     }
 
-    /// Owner report: swipe three words, backspace the third, swipe again — the
+    /// Regression: swipe three words, backspace the third, swipe again — the
     /// new word must land third. The whole-word delete leaves the caret on the
     /// second word, and the next swipe used to take that finished word for a
     /// composition and overwrite it.
@@ -315,7 +315,7 @@ import Testing
     }
 }
 
-/// The deferred-space model, exactly as the owner specified it from the system
+/// The deferred-space model, as on the system
 /// keyboard: a swiped word owes a space, and what comes next decides whether it
 /// is ever written. Accepting a suggestion instead completes the word outright,
 /// so it takes a real trailing space that punctuation later removes.
@@ -333,7 +333,7 @@ import Testing
         [GestureCandidate(word: word, score: 0)]
     }
 
-    // MARK: Owner report 2 — the owed space
+    // MARK: The owed space
 
     @Test func aLetterAfterASwipeCollectsTheOwedSpace() {
         let (controller, proxy) = make()
@@ -376,7 +376,7 @@ import Testing
         #expect(proxy.buffer == "сайн байна", "only the space it just wrote")
     }
 
-    /// Owner report: swipe, double-space for the full stop, then one backspace.
+    /// Regression: swipe, double-space for the full stop, then one backspace.
     /// The stale whole-word unit deleted five characters from "сайн байна. ",
     /// eating back into the word instead of lifting the trailing space.
     @Test func backspaceAfterADoubleSpaceFullStopRemovesOnlyTheSpace() {
@@ -397,7 +397,7 @@ import Testing
         #expect(!InputController.wantsSpaceBefore("«"))
     }
 
-    // MARK: Owner report 1 and 3 — accepted suggestions
+    // MARK: Accepted suggestions
 
     @Test func twoSuggestionsInARowGiveTwoWords() {
         let (controller, proxy) = make()
@@ -449,7 +449,7 @@ import Testing
     }
 }
 
-/// Owner reports from the third device round: a selected word backspaced while a
+/// Regressions: a selected word backspaced while a
 /// swipe was still queued, and a digit arriving unspaced.
 @Suite struct GestureSelectionTests {
 
@@ -465,7 +465,7 @@ import Testing
         [GestureCandidate(word: word, score: 0)]
     }
 
-    /// Owner report 1. Double-tapping a word and pressing backspace must remove
+    /// Double-tapping a word and pressing backspace must remove
     /// exactly that word. The whole-word gesture delete used to keep deleting
     /// past the selection and eat the words either side.
     @Test func backspaceOnASelectionRemovesOnlyTheSelection() {
@@ -501,7 +501,7 @@ import Testing
         #expect(!proxy.buffer.contains("."), "no full stop, got \(proxy.buffer)")
     }
 
-    /// Owner report 2: a digit lives on the numbers layer, so reaching it means a
+    /// A digit lives on the numbers layer, so reaching it means a
     /// .switchLayer first. That must not discard the space the swipe owed.
     @Test func switchingLayersKeepsTheOwedSpaceForADigit() {
         let (controller, proxy) = make("сайн ")
@@ -589,7 +589,7 @@ import Testing
     }
 }
 
-/// Owner report (build 109): swipe, space, swipe, space wrote a full stop
+/// Regression: swipe, space, swipe, space wrote a full stop
 /// after every second word. The double-space rule saw two space *presses*
 /// because the swipe in between was not a key and never cleared the flag.
 @Suite struct GestureDoubleSpaceTests {
@@ -607,7 +607,7 @@ import Testing
         #expect(proxy.buffer == "Сайн байна уу ", "got \(proxy.buffer)")
     }
 
-    /// Owner rule: a double *tap*. Two spaces with a pause between them are
+    /// A double *tap*. Two spaces with a pause between them are
     /// two spaces.
     @Test func aSlowSecondSpaceIsJustASpace() {
         let proxy = BufferTextProxy()

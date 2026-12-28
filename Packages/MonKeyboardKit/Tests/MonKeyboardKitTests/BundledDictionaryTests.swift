@@ -27,8 +27,8 @@ import Testing
         ("сайхн", "сайхан"),
         ("монгл", "монгол"),
         ("баярлала", "баярлалаа"),
-        // Unknown words always arm the best visible candidate (owner
-        // policy), regardless of length or capitalization.
+        // Unknown words always arm the best visible candidate,
+        // regardless of length or capitalization.
         ("хэжгьэй", "хэрэгтэй"),
         ("Хэжгьэй", "Хэрэгтэй"),
         ("байгу", "байна"),
@@ -45,8 +45,7 @@ import Testing
     }
 
     /// Misspellings the corpus brought in as words. While they were known the
-    /// keyboard suggested them and never corrected them (owner report,
-    /// 2026-12-22).
+    /// keyboard suggested them and never corrected them.
     @Test(arguments: [
         ("баына", "байна"), ("гарья", "гаръя"), ("бодьё", "бодъё"),
         ("явья", "явъя"), ("сургуль", "сургууль"), ("монхол", "монгол"),
@@ -61,7 +60,7 @@ import Testing
                 "\(typo): got \(engine.suggestions(forCurrentWord: typo).map(\.text))")
     }
 
-    /// The owner's removed list of 2026-12-22, and a dropped first letter: gone
+    /// Non-words found while typing, and a dropped first letter: gone
     /// from the dictionary, though too far from the right word to correct.
     @Test func reportedMisspellingsAreNotWords() {
         for word in ["улсбн", "байсаг", "байшаа", "баых", "хамбилэг", "нв", "мэп", "юс", "гь",
@@ -127,7 +126,7 @@ import Testing
         }
     }
 
-    /// Since unknown words always arm (owner policy), name safety rests on
+    /// Since unknown words always arm, name safety rests on
     /// the supplementary name list making names KNOWN: the corpus contains
     /// sibling names one edit apart (Хасбилэг/Хасбилэгт), and a known word
     /// is never autocorrected. If this fails, the name supplement is missing

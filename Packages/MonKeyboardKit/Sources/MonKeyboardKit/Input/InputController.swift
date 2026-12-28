@@ -10,7 +10,7 @@ public struct InputSettings: Equatable, Sendable {
     public var keyHaptics: Bool = true
     /// On-keyboard touch diagnostics overlay (debugging device-only issues).
     public var debugOverlay: Bool = false
-    /// Swipe (word-gesture) typing. On by default since 2026-09-28: a fresh
+    /// Swipe (word-gesture) typing. On by default: a fresh
     /// install gets it, and so does anyone who never touched the toggle;
     /// only an explicit "off" in shared defaults keeps it off.
     public var swipeTyping: Bool = true
@@ -837,7 +837,7 @@ public final class InputController {
     /// two words' worth of spacing, not a sentence end.
     private var lastSpaceAt: TimeInterval = -.infinity
     /// Longest gap between the two presses that still reads as a double tap:
-    /// the system double-tap interval (owner: 0.25 s), not a looser value.
+    /// the system double-tap interval, not a looser value.
     public static let doubleSpaceWindow: TimeInterval = 0.25
     /// Monotonic clock, injectable so tests can pause between presses.
     public var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }

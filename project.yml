@@ -13,12 +13,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    # Oneline Technology LLC for everything (dev installs + TestFlight/App
-    # Store). Signing is via the ASC API key (see tools/*-build.sh) so
-    # headless xcodebuild can provision without an Xcode-logged-in account.
-    # Do NOT switch to a personal team: its free provisioning
-    # would re-register com.oneline.mongolian and squat the identifier away
-    # from Oneline (the exact trap that forced this bundle-ID rename).
+    # To build for a device, set your own team here and change the bundle IDs
+    # below, then run `xcodegen generate` (docs/BUILDING.md).
     DEVELOPMENT_TEAM: C8F3N5TS8C
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES

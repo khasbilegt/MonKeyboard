@@ -6,8 +6,8 @@ import CoreGraphics
 /// Where this person's swipes land relative to the keys they mean, learned
 /// as they type and taken back out of every stroke before decoding.
 ///
-/// Fingers do not hit key centres evenly, and the miss is systematic: on the
-/// owner's recordings (2026-10-04) swipes start and end 0.14 key heights low
+/// Fingers do not hit key centres evenly, and the miss is systematic: in
+/// recorded strokes, swipes start and end 0.14 key heights low
 /// while watching the keyboard and 0.39 low when not looking, with little
 /// sideways drift. A fixed correction helps one habit and hurts the other, so
 /// the offset follows the person instead: after every committed swipe it moves
@@ -19,9 +19,9 @@ import CoreGraphics
 /// makes the decoder prefer words whose keys sit that way, which then confirm
 /// the shift (dx climbed to +0.3–0.5 keys against a measured +0.1, and cost
 /// watched accuracy). Vertically the rows are far apart and the feedback stays
-/// honest. Replayed over all 80 owner sessions in recording order, with
+/// honest. Replayed over 80 recorded sessions in order, with
 /// post-correction on: 76.7% → 80.5% top-1; eyes-free alone 64.6% → 77.5%,
-/// and no build's sessions got worse.
+/// and no group of sessions got worse.
 public struct TouchOffset: Codable, Equatable, Sendable {
     /// Key widths; positive means strokes land to the right of the keys.
     /// Not learned (see above); kept so a later per-axis model reads old data.

@@ -77,7 +77,7 @@ import Testing
     }
 
     @Test func savedEditsDoNotFreezeTheRestOfTheTable() {
-        // Device regression (build 120 → 121): the editor had persisted the
+        // Regression: the editor had persisted the
         // whole table, so a user who touched one letter kept an old default
         // without silent ъ/ь and "bolyo" could never reach болъё.
         let suite = UserDefaults(suiteName: "translit-test-\(UUID().uuidString)")!

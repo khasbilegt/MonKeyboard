@@ -81,7 +81,7 @@ import Testing
         #expect(store.samples(in: session.id).isEmpty)
     }
 
-    /// Build 111 wrote the folder at the container root, where devicectl
+    /// Early versions wrote the folder at the container root, where devicectl
     /// cannot reach it. The store moves it under Library once, merging into
     /// anything already there without overwriting.
     @Test func legacyRootFolderMovesUnderLibrary() throws {

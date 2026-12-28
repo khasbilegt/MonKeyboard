@@ -20,8 +20,8 @@ struct SuggestionPacing {
     /// The swipe preview stays live, just not 25 changes a second: at most
     /// ten. Letter morphs retarget mid-flight, so a change need not wait
     /// for the last one to finish — the system bar changes every 33–66 ms
-    /// during a swipe. (0.15 s settle / 0.35 s cap, build 126, felt
-    /// sluggish; build 142's 0.25 s cap waited out non-interruptible morphs.)
+    /// during a swipe. (0.15 s settle / 0.35 s cap felt
+    /// sluggish; a 0.25 s cap waited out non-interruptible morphs.)
     static let swipe = SuggestionPacing(settle: 0.05, maxWait: 0.12, minInterval: 0.1)
 
     /// When the oldest list still waiting arrived.

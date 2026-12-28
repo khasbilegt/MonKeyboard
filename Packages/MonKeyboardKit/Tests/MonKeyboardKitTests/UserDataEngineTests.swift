@@ -60,7 +60,7 @@ import Testing
         #expect(plain.contains("байх"))
     }
 
-    /// REGRESSION (owner, 0.1.1 127): removing баына did nothing. Case grammar
+    /// Regression: removing баына did nothing. Case grammar
     /// also accepted it, and that path ignored the removal, so the word still
     /// showed unquoted and was never corrected. баына has since left the
     /// dictionary, so номын stands in for a word grammar vouches for.

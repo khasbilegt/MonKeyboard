@@ -7,8 +7,8 @@ import MonKeyboardKit
 //
 // Each stroke becomes a choice among its shortlist: a softmax over the
 // weighted terms should put the label first (conditional logit). Reported
-// top-1 is always held out, with folds split BY PROMPT SENTENCE — the owner
-// swiped the same sentences on several builds, so splitting by session would
+// top-1 is always held out, with folds split BY PROMPT SENTENCE — the
+// same sentences were swiped many times over, so splitting by session would
 // leak a sentence's words into training.
 
 struct FitExample {
@@ -129,7 +129,7 @@ func runFit(_ arguments: [String]) {
     let all = Set(FitFeature.allCases.map(\.rawValue))
     func without(_ f: FitFeature...) -> Set<Int> { all.subtracting(f.map(\.rawValue)) }
     let variants: [(String, Set<Int>)] = [
-        ("2026-09 terms", without(.warped, .visits, .length)),
+        ("original terms", without(.warped, .visits, .length)),
         ("+ warped", without(.visits, .length)),
         ("+ warped, visits", without(.length)),
         ("warped, visits, length; no coverage or turns", without(.coverage, .turns)),

@@ -5,7 +5,7 @@ import UIKit
 /// once the key is held, a strip of the characters it hides.
 ///
 /// Every number was measured on the iOS 27 system Mongolian keyboard, dark and
-/// light (docs/parity-punchlist.md). Its tile is glass; over a keyboard glass
+/// light (docs/KEY-MEASUREMENTS.md). Its tile is glass; over a keyboard glass
 /// comes out as one even vertical gradient, which is drawn here directly.
 final class KeyCalloutView: UIView {
 

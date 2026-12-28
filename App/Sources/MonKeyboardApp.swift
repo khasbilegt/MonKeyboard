@@ -7,6 +7,10 @@ struct MonKeyboardApp: App {
     /// sliders show the shipping defaults rather than superseded tuning.
     init() {
         SwipeTrailStyle.adoptCurrentDefaults(in: AppGroup.sharedDefaults)
+        // Test versions up to 0.1.2 logged the keyboard's memory use here.
+        if let container = AppGroup.containerURL {
+            try? FileManager.default.removeItem(at: container.appendingPathComponent("Library/memlog.tsv"))
+        }
     }
 
     var body: some Scene {

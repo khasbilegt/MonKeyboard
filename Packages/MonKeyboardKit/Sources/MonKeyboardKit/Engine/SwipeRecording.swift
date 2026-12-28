@@ -213,7 +213,7 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     /// Where the folder lives inside the App Group container. Under `Library`
     /// on purpose: Apple's device file service (devicectl) can only reach
     /// `Library`, `Documents` and `tmp` in a container, so a folder at the
-    /// container root cannot be pulled from the phone headlessly. Build 111
+    /// container root cannot be pulled from the phone headlessly. Early versions
     /// wrote it at the root; `shared()` moves that folder here once.
     public static let containerSubpath = "Library/" + folderName
 
@@ -241,7 +241,7 @@ public final class SwipeRecordingStore: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    /// Recordings made by build 111 sit at `<container>/SwipeRecordings`.
+    /// Recordings made by early versions sit at `<container>/SwipeRecordings`.
     /// Move them under Library once; if both the app and the keyboard race
     /// here, the loser finds nothing to move. Files that would collide are
     /// left in place rather than overwritten.
@@ -286,9 +286,9 @@ public final class SwipeRecordingStore: @unchecked Sendable {
     /// A prompt lapses after `promptLifetime`. The app withdraws it when a
     /// session ends, but an app killed or suspended mid-session never gets to,
     /// and the prompt then stood for good: every swipe in every app was
-    /// recorded as that session's last word (199 strokes over seven weeks,
-    /// found 2026-12-22). A prompt with no timestamp is one left behind by a
-    /// build that could do that, so it counts as lapsed too.
+    /// recorded as that session's last word (199 strokes over seven
+    /// weeks). A prompt with no timestamp is one left behind by a
+    /// version that could do that, so it counts as lapsed too.
     public static func activePrompt(in defaults: UserDefaults?, now: Date = Date()) -> ActivePrompt? {
         guard let defaults,
               let published = defaults.object(forKey: Keys.publishedAt) as? Double,

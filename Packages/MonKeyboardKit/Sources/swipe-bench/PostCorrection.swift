@@ -6,7 +6,7 @@ import MonKeyboardKit
 // simulation itself wrote before it — and, with revision on, every swipe
 // that directly follows another swipe in the same sentence may rewrite that
 // previous word (GestureContext.revise). A re-swipe of the same label stands
-// for the owner deleting the previous attempt: it replaces that word and,
+// for the user deleting the previous attempt: it replaces that word and,
 // like the keyboard after a whole-word delete, has no previous swipe to
 // revise.
 //
@@ -99,7 +99,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
             guard let best = ranked.first else { revisable = false; continue }
             if ranked.prefix(4).contains(where: { $0.word == sample.label }) { result.shown += 1 }
             if teach {
-                // The owner corrects every wrong word, as they would with the
+                // The user corrects every wrong word, as they would with the
                 // bar or the button beside it.
                 if best.word != untaught {
                     if best.word == sample.label { result.lessonsFixed += 1 }
@@ -190,7 +190,7 @@ func runPostCorrection(files: [URL], decoder: GestureDecoder, options: Options) 
 
 /// One recorded session as the keyboard would meet it: strokes in order,
 /// each with the prompt sentence it belongs to and whether it repeats the
-/// stroke before it (the owner deleted that word and swiped again).
+/// stroke before it (the user deleted that word and swiped again).
 struct ReplaySession {
     struct Step { let sample: SwipeSample; let sentence: Int; let reswipe: Bool }
     let prompt: String

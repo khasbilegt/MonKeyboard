@@ -179,13 +179,12 @@ public struct GestureDecoder: Sendable {
             self.length = length
         }
 
-        /// Fitted on the owner's 1,990 recorded strokes (2026-12-22,
-        /// `swipe-bench fit`): a softmax over each stroke's shortlist, so a
-        /// score difference reads as log-odds. Simulating live typing on
-        /// sentences the fit never saw, 79.5% → 84.1% top-1 against the
-        /// September weights. In-order visits and the length term made
-        /// coverage and turn matching redundant (both now 0). docs/SWIPE.md
-        /// has the table; never replace these with a synthetic fit.
+        /// Fitted on 1,990 recorded strokes (`swipe-bench fit`): a softmax over
+        /// each stroke's shortlist, so a score difference reads as log-odds.
+        /// Simulating live typing on sentences the fit never saw, 79.5% → 84.1%
+        /// top-1 against the hand-tuned weights. In-order visits and the length
+        /// term made coverage and turn matching redundant (both now 0).
+        /// docs/SWIPE.md has the table; never replace these with a synthetic fit.
         public static let `default` = Weights()
     }
 

@@ -1,4 +1,4 @@
-# Owner-reviewed dictionary denylist — corpus typos that must not be words.
+# Hand-reviewed dictionary denylist — corpus typos that must not be words.
 #
 # Applied by tools/build_dictionary.py when building main.dict, so these are
 # absent from the shipped dictionary for every user (not merely filtered at
@@ -8,7 +8,7 @@
 # a far more frequent word) then narrowed by tools/filter_suspicious.py (drops
 # anything Mongolian grammar can actually generate from a known stem), landing
 # in tools/review-words.tsv ordered most-suspicious first. Everything below was
-# confirmed by the owner on 2026-07-26.
+# confirmed by a native speaker.
 #
 # One word per line; "#" starts a comment. Removing a line and rebuilding puts
 # the word back.
@@ -5814,12 +5814,12 @@
 өвархангай
 эргүүлээл
 
-# Reported directly by the owner rather than found by the audit. болхоор is
+# Found while typing rather than by the audit. болхоор is
 # harmony-legal and the verb generator accepts it as a form of болох, so no
 # automatic check can flag it — only a native speaker.
 болхоор
 
-# Removed by the owner on their phone (Хассан list, 2026-12-22). Those not in
+# Removed in the app while typing (the Хассан list). Those not in
 # main.dict are listed so a rebuild cannot bring them in.
 байгаөн
 байнх
@@ -5850,7 +5850,7 @@
 юс
 яртж
 
-# Found by tools/find_typos.py and confirmed by reading, 2026-12-23: one slip
+# Found by tools/find_typos.py and confirmed by reading: one slip
 # from a word hundreds of times more common, no Mongolian word, form or name.
 # Includes first-person forms written with ь for ъ (явья for явъя) and
 # misspelt names from the name registry. Most frequent first.
@@ -11056,7 +11056,7 @@
 лабраторит
 лабраторитой
 лабраторт
-# Two words run together (сайнбайна), found by `swipe-bench runons`, 2026-12-23:
+# Two words run together (сайнбайна), found by `swipe-bench runons`:
 # the pair is written apart at least 50 times more often than joined. They kept
 # the keyboard from putting a missed space back, since a word in the dictionary
 # is never corrected. Left out: brands, places, names, loan compounds and

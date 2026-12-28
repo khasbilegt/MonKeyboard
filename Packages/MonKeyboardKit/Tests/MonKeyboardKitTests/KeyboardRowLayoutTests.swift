@@ -9,7 +9,7 @@ import UIKit
 @MainActor
 @Suite struct KeyboardRowLayoutTests {
 
-    /// Regression, build 174: the punctuation row's widths summed to
+    /// Regression: the punctuation row's widths summed to
     /// 10.000000000000002 units, outranked the 10-key digit rows as the
     /// widest row, and its fewer gaps pushed 1 and 0 (and [ and =) past the
     /// screen edges with no margin.

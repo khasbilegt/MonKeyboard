@@ -23,7 +23,7 @@ cache stays hot.
 Outputs two files:
   * `--out-all`    every row plus a `morph_valid` column (full record)
   * `--out-review` only rows the grammar could NOT explain, ordered by the
-                   suspect's own corpus count so the words the owner actually
+                   suspect's own corpus count so the words a user actually
                    sees in the suggestion bar come first
 """
 
