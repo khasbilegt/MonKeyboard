@@ -85,7 +85,7 @@ jobs:
   simulator:
     name: Simulator tests (${{ matrix.name }})
     needs: lint
-    if: needs.lint.outputs.release == 'true' # TEMPORARY: not when started by hand
+    if: needs.lint.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -95,14 +95,16 @@ jobs:
           - name: package
             scheme: MonKeyboardKit-Package
             dir: Packages/MonKeyboardKit
-          - name: keyboard
-            scheme: MonKeyboard
-            dir: .
-            only: -only-testing:MonKeyboardUITests/KeyboardUITests
-          - name: app
-            scheme: MonKeyboard
-            dir: .
-            only: -skip-testing:MonKeyboardUITests/KeyboardUITests
+          # TEMPORARY: the two below are off while the recording runs, for
+          # want of macOS runners.
+          # - name: keyboard
+          #   scheme: MonKeyboard
+          #   dir: .
+          #   only: -only-testing:MonKeyboardUITests/KeyboardUITests
+          # - name: app
+          #   scheme: MonKeyboard
+          #   dir: .
+          #   only: -skip-testing:MonKeyboardUITests/KeyboardUITests
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -133,18 +135,30 @@ jobs:
   # spaces tapped low, on this branch and then with main's keyboard, and on the
   # system keyboard. The screenshots go into the log, as text.
   record:
-    name: Record
+    name: Record (${{ matrix.os }})
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
-    timeout-minutes: 50
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two kinds of runner, whichever GitHub has one of first.
+        os: [macos-26, macos-15-intel]
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       TESTS: MonKeyboardUITests/GapPressUITests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Choose the Xcode
+        run: |
+          xcode=/Applications/Xcode_26.6.app
+          if [ ! -d "$xcode" ]; then
+            xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+          fi
+          echo "Xcode: $xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
       - name: Record on this branch
         run: |
           set -o pipefail
