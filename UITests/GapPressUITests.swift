@@ -66,4 +66,34 @@ final class GapPressUITests: XCTestCase {
             .matching(NSPredicate(format: "label == 'ө'")).firstMatch.exists,
             "left space edge switched layers")
     }
+
+    /// TEMPORARY PROBE, to be removed before merging: reports where the system
+    /// keyboard's keys are. It fails on purpose, since failure messages are
+    /// what a CI log keeps.
+    @MainActor
+    func testProbeSystemKeyboardFrames() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "PROBE no text field")
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "PROBE no system keyboard")
+        Thread.sleep(forTimeInterval: 2)
+        var found: [String] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            let f = node.frame
+            if !node.label.isEmpty || node.elementType == .keyboard {
+                found.append("\(node.elementType.rawValue)[\(node.label)]"
+                             + String(format: "%.1f,%.1f,%.1fx%.1f", f.minX, f.minY, f.width, f.height))
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(try keyboard.snapshot())
+        let screen = app.frame
+        XCTFail("PROBE screen \(screen.width)x\(screen.height) nodes \(found.count)")
+        for start in stride(from: 0, to: found.count, by: 8) {
+            XCTFail("PROBE " + found[start..<min(start + 8, found.count)].joined(separator: " ; "))
+        }
+    }
 }
