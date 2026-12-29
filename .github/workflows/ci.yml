@@ -137,7 +137,7 @@ jobs:
   # spaces tapped low, on this branch and then with main's keyboard, and on the
   # system keyboard. The screenshots go into the log, as text.
   record:
-    name: Record (${{ matrix.os }})
+    name: Record (${{ matrix.os }}, ${{ matrix.what }})
     if: github.event_name == 'workflow_dispatch' && inputs.what == 'record'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -150,6 +150,9 @@ jobs:
           - os: macos-15-intel
             xcode: "26"
             what: all
+          - os: macos-15-intel
+            xcode: "26"
+            what: system
           - os: macos-26
             xcode: "26"
             what: all
@@ -178,6 +181,21 @@ jobs:
           echo "Xcode: $xcode"
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$xcode/Contents/Developer" xcrun simctl list runtimes
+      - name: Start the simulator
+        run: |
+          # The newest iPhone 17, up before the tests ask for it: a cold one
+          # has killed the test runner.
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = ""
+          for runtime, devices in sorted(json.load(sys.stdin)["devices"].items()):
+              for device in devices:
+                  if "iOS" in runtime and device["name"] == "iPhone 17":
+                      found = device["udid"]
+          print(found)')
+          echo "simulator: $udid"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b || true
       - name: Record on this branch
         env:
           WHAT: ${{ matrix.what }}
@@ -187,10 +205,17 @@ jobs:
           if [ "$WHAT" = all ]; then
             only+=("-only-testing:$TESTS/testRecordOurKeyboard")
           fi
-          xcodebuild test -scheme MonKeyboard "${only[@]}" \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -resultBundlePath "$RUNNER_TEMP/after.xcresult" \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
+          for attempt in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/after.xcresult"
+            xcodebuild test -scheme MonKeyboard "${only[@]}" \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+              -resultBundlePath "$RUNNER_TEMP/after.xcresult" \
+              CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/after.log" | xcbeautify --renderer github-actions || true
+            if grep -q 'Executed [1-9]' "$RUNNER_TEMP/after.log"; then
+              break
+            fi
+            echo "No test ran (attempt $attempt)."
+          done
       - name: Frames of this branch
         run: python3 tools/dump-recording.py after
       - name: Record with the keyboard as it is on main
@@ -198,11 +223,18 @@ jobs:
         run: |
           set -o pipefail
           git checkout origin/main -- Packages/MonKeyboardKit/Sources
-          xcodebuild test -scheme MonKeyboard \
-            "-only-testing:$TESTS/testRecordOurKeyboard" \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -resultBundlePath "$RUNNER_TEMP/before.xcresult" \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
+          for attempt in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/before.xcresult"
+            xcodebuild test -scheme MonKeyboard \
+              "-only-testing:$TESTS/testRecordOurKeyboard" \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+              -resultBundlePath "$RUNNER_TEMP/before.xcresult" \
+              CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/before.log" | xcbeautify --renderer github-actions || true
+            if grep -q 'Executed [1-9]' "$RUNNER_TEMP/before.log"; then
+              break
+            fi
+            echo "No test ran (attempt $attempt)."
+          done
       - name: Frames of main
         if: always() && matrix.what == 'all'
         run: python3 tools/dump-recording.py before
