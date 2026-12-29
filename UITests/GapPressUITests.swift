@@ -121,9 +121,13 @@ final class GapPressUITests: XCTestCase {
         let offsets: [CGFloat] = [-8, 2, -4, 7, -1, 12]
         let origin = app.coordinate(withNormalizedOffset: .zero)
         for (index, word) in words.enumerated() {
-            for letter in word { key(String(letter)).tap() }
-            step += 1
-            record(step, "word\t\(word)\t\(output.label)", into: &log)
+            for letter in word {
+                let letterKey = key(String(letter))
+                let at = letterKey.frame
+                letterKey.tap()
+                step += 1
+                record(step, "key\t\(at.midX),\(at.midY)\t\(letter)\t\(output.label)", into: &log)
+            }
             guard index < offsets.count else { break }
             let y = edge + offsets[index]
             origin.withOffset(CGVector(dx: bar.midX, dy: y)).tap()

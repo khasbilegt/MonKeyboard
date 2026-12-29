@@ -27,7 +27,7 @@ for path in sorted(out.iterdir()):
     if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic"):
         small = temp / f"{variant}-{path.stem}.jpg"
         subprocess.run(
-            ["sips", "-Z", "1748", "-s", "format", "jpeg", "-s", "formatOptions", "78",
+            ["sips", "-Z", "1748", "-s", "format", "jpeg", "-s", "formatOptions", "70",
              str(path), "--out", str(small)],
             check=True, stdout=subprocess.DEVNULL,
         )
