@@ -157,7 +157,7 @@ import Testing
 
 @Suite struct SpaceTapLogTests {
 
-    private func tap(_ log: inout SpaceTapLog, _ height: Double, keyboard: Double = 243) {
+    private func tap(_ log: inout SpaceTapLog, _ height: Double, keyboard: Double = 239) {
         log.recordTap(aboveEdge: height, width: 393, keyboardHeight: keyboard)
     }
 

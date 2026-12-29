@@ -199,8 +199,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// Emoji search: no suggestion bar, rows from the very top at their
-    /// normal height (the search field and results sit above this view).
+    /// Emoji search: no suggestion bar, the rows as tall and as far above the
+    /// bottom edge as the letters' (the search field and results sit above
+    /// this view).
     public var hidesSuggestionBar = false {
         didSet {
             guard hidesSuggestionBar != oldValue, let layer = currentLayer else { return }
@@ -553,11 +554,18 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // keyboard keeps its size and the pad gets the tall keys of the
         // system pad.
         let barless = suggestionBar.isHidden && !hasSymbolStrip
-        var y = hidesSuggestionBar ? 0 : barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
-        let rowHeight = barless && !hidesSuggestionBar
+        let sharesHeight = barless && !hidesSuggestionBar
+        // In emoji search this view is as tall as four whole rows. Where the
+        // last one is cut the rows start that much lower, and so stand where
+        // the letters' do.
+        var y = hidesSuggestionBar ? m.lastRowCut : barless ? Self.barlessTopInset : m.suggestionBarHeight + 2
+        let rowHeight = sharesHeight
             ? (bounds.height - y - m.bottomInset
                 - CGFloat(grid.count - 1) * m.rowGap) / CGFloat(grid.count)
             : m.rowHeight
+        // The system's last row ends below our window on some phones: there
+        // its keys end at the edge (see `lastRowCut`).
+        let lastRowHeight = sharesHeight ? rowHeight : rowHeight - m.lastRowCut
         // Where the first row's touch tiles begin: inside the bar's lower
         // fringe, flush under the strip, or at the very top.
         let suggestionTapZone = !suggestionBar.isHidden
@@ -584,8 +592,9 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // visible keycap is inset back to its true size. Gaps therefore
             // always belong to a real element — required on device, where
             // the keyboard window drops touches that start on "nothing".
+            let capHeight = isBottomRow ? lastRowHeight : rowHeight
             let extendTop = rowIndex == 0 ? y - suggestionTapZone : m.rowGap / 2
-            let extendBottom = isBottomRow ? bounds.height - y - rowHeight : m.rowGap / 2
+            let extendBottom = isBottomRow ? bounds.height - y - capHeight : m.rowGap / 2
             for (keyIndex, view) in row.enumerated() {
                 if keyIndex == row.count - 1 { x += flankSlack }
                 let w = view.key.width * unitWidth
@@ -598,7 +607,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     x: tileLeft,
                     y: y - extendTop,
                     width: tileRight - tileLeft,
-                    height: rowHeight + extendTop + extendBottom
+                    height: capHeight + extendTop + extendBottom
                 )
                 view.visualInsets = UIEdgeInsets(
                     top: extendTop,
@@ -868,11 +877,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// for wide keys: a point at the space bar's edge is *inside* the space
     /// tile even though the narrow neighbor's center is closer. Nearest-key
     /// only handles points outside every tile (safety fallback).
-    private func keyView(at touch: CGPoint) -> KeyView? {
-        // Rows change hands where the system's do (see `rowTouchShift`). Only
-        // here: the tiles are also the swipe decoder's key centres.
-        let shift = currentLayer == .numpad ? 0 : metrics.rowTouchShift
-        let point = CGPoint(x: touch.x, y: touch.y - shift)
+    private func keyView(at point: CGPoint) -> KeyView? {
         for row in keyViews {
             for view in row where view.frame.contains(point) {
                 return view

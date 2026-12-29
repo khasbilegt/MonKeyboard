@@ -12,8 +12,10 @@ does.
 
 ## The panel
 
-`EmojiPanelView`, 317 pt high: 74 more than the letters, and the same in search,
-so the height changes once on the way in and once on the way out.
+`EmojiPanelView`, 317 pt high: 74 more than four whole rows of letters, and the
+same in search, so the height changes once on the way in and once on the way
+out. (The letters stand 239 where their last row is cut:
+[KEY-MEASUREMENTS.md](KEY-MEASUREMENTS.md).)
 
 - Search field: y 10, 40 high, full width.
 - Grid: 4 rows, pitch 54.2 pt, filled column by column, in one horizontal scroll

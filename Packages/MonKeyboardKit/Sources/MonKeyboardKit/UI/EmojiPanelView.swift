@@ -47,8 +47,9 @@ public final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollect
 
     // MARK: Search mode
 
-    /// Where the keyboard's keys start in search mode: field and results
-    /// above, the letter rows below (measured: keys from y 112 of 317).
+    /// Where the keyboard starts in search mode: field and results above,
+    /// the letter rows below (measured: keys from y 112 of 317). Where the
+    /// last row is cut, the keys start that much under this line.
     public static let searchKeysTop: CGFloat = 112
 
     public private(set) var isSearching = false

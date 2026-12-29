@@ -28,11 +28,14 @@ import UIKit
         Phone(name: "17 Pro Max", width: 440, height: 956, rows: [661, 717, 773, 829], key: 45),
     ]
 
-    private func board(_ phone: Phone) -> (KeyboardView, KeyboardMetrics) {
+    private func board(
+        _ phone: Phone, layer: Layer = .letters, padSymbols: [String] = []
+    ) -> (KeyboardView, KeyboardMetrics) {
         let metrics = KeyboardMetrics.forWidth(phone.width, screenLength: phone.height, nativeScale: phone.nativeScale)
         let view = KeyboardView(frame: CGRect(x: 0, y: 0, width: phone.width, height: metrics.keyboardHeight))
         view.fixedMetrics = metrics
-        view.update(layer: .letters, shift: .lowercase)
+        view.numpadSymbols = padSymbols
+        view.update(layer: layer, shift: .lowercase)
         view.layoutIfNeeded()
         return (view, metrics)
     }
@@ -41,37 +44,86 @@ import UIKit
         view.subviews.compactMap { $0 as? KeyView }.first { $0.key.action == action }!
     }
 
-    /// Our rows' boundaries, as touched, are the system's to within a point.
+    /// The keycap as drawn; the touch tile around it reaches into the gaps.
+    private func cap(_ key: KeyView) -> CGRect { key.frame.inset(by: key.visualInsets) }
+
+    /// Our keycaps are drawn where the system's are, to within a point.
     @Test(arguments: phones)
-    func rowsAreTouchedWhereTheSystemsAre(phone: Phone) {
+    func rowsStandWhereTheSystemsDo(phone: Phone) {
         let (view, metrics) = board(phone)
         // iOS ends the window 75 pt above the bottom of the screen.
         let top = phone.height - 75 - metrics.keyboardHeight
         #expect(metrics.rowHeight == phone.key)
-        for (letter, system) in zip([Key.Action.input("ү"), .input("й"), .input("я"), .space], phone.rows) {
-            guard let row = view.subviews.compactMap({ $0 as? KeyView }).first(where: { $0.key.action == letter })
-            else { continue }
-            // The keycap; the tiles of the outer rows reach the edges.
-            let cap = top + row.frame.minY + row.visualInsets.top + metrics.rowTouchShift
-            #expect(abs(cap - system) <= 1, "\(phone.name): row at \(cap), system's at \(system)")
+        for (action, system) in zip([Key.Action.input("ү"), .input("й"), .input("я"), .space], phone.rows) {
+            let drawn = top + cap(key(action, in: view)).minY
+            #expect(abs(drawn - system) <= 1, "\(phone.name): row at \(drawn), system's at \(system)")
         }
+    }
+
+    /// The space bar ends where the system's does, or at the window's edge
+    /// where the system's goes on below it. Its tile takes every touch down to
+    /// the edge either way.
+    @Test(arguments: phones)
+    func theSpaceBarEndsWithTheSystemsOrAtTheEdge(phone: Phone) {
+        let (view, metrics) = board(phone)
+        let edge = phone.height - 75, top = edge - metrics.keyboardHeight
+        let space = key(.space, in: view)
+        let systemEnd = phone.rows[3] + phone.key
+        #expect(abs(top + cap(space).maxY - min(systemEnd, edge)) <= 1,
+                "\(phone.name): space bar ends at \(top + cap(space).maxY), system's at \(systemEnd)")
+        #expect(cap(space).maxY <= view.bounds.maxY + 0.01)
+        #expect(abs(cap(space).height - (phone.key - metrics.lastRowCut)) < 0.01)
+        #expect(abs(space.frame.maxY - view.bounds.maxY) < 0.01)
+        // Only the last row gives way.
+        #expect(abs(cap(key(.input("я"), in: view)).height - phone.key) < 0.01)
+    }
+
+    /// The digits, the signs and both number pads (with and without the strip
+    /// of symbols) end inside the window too, and no key is squeezed flat.
+    @Test(arguments: zip([Layer.numbers, .symbols, .numpad, .numpad], [[], [], [], ["."]]))
+    func noLayerIsDrawnPastTheEdge(layer: Layer, padSymbols: [String]) {
+        let (view, _) = board(Self.phones[3], layer: layer, padSymbols: padSymbols)
+        let caps = view.subviews.compactMap { $0 as? KeyView }.map { cap($0) }
+        #expect(!caps.isEmpty)
+        #expect(caps.allSatisfy { $0.maxY <= view.bounds.maxY + 0.01 && $0.height > 25 })
     }
 
     @Test func homeButtonPhonesAndLandscapeKeepTheirSizes() {
         let se = KeyboardMetrics.forWidth(375, screenLength: 667)
-        #expect(se.rowHeight == 43 && se.rowTouchShift == 0 && se.keyboardHeight == 243)
+        #expect(se.rowHeight == 43 && se.lastRowCut == 0 && se.keyboardHeight == 243)
         let landscape = KeyboardMetrics.forWidth(852, screenLength: 852)
-        #expect(landscape.rowTouchShift == 0)
+        #expect(landscape.lastRowCut == 0)
         // A phone-wide window on an iPad is not a phone.
-        #expect(KeyboardMetrics.forWidth(375, screenLength: 1210).rowTouchShift == 0)
+        #expect(KeyboardMetrics.forWidth(375, screenLength: 1210).lastRowCut == 0)
     }
 
-    @Test func theEmojiPanelStands74PointsOverTheLetters() {
-        #expect(KeyboardMetrics.forWidth(393, screenLength: 852).emojiPanelHeight == 317)
-        #expect(KeyboardMetrics.forWidth(440, screenLength: 956).emojiPanelHeight == 332)
+    /// 317 pt as on iOS, whatever the last row of letters gives up.
+    @Test func theEmojiPanelKeepsItsHeight() {
+        let pro = KeyboardMetrics.forWidth(393, screenLength: 852)
+        #expect(pro.keyboardHeight == 239 && pro.emojiPanelHeight == 317)
+        let proMax = KeyboardMetrics.forWidth(440, screenLength: 956)
+        #expect(proMax.keyboardHeight == 258 && proMax.emojiPanelHeight == 332)
     }
 
-    // MARK: The touch shift
+    /// Emoji search puts the keys under the panel's field and results, on the
+    /// same bottom edge: they stand where the letters' do.
+    @Test(arguments: phones)
+    func searchKeepsTheKeysInPlace(phone: Phone) {
+        let (letters, metrics) = board(phone)
+        let height = metrics.emojiPanelHeight - EmojiPanelView.searchKeysTop
+        let search = KeyboardView(frame: CGRect(x: 0, y: 0, width: phone.width, height: height))
+        search.fixedMetrics = metrics
+        search.hidesSuggestionBar = true
+        search.update(layer: .letters, shift: .lowercase)
+        search.layoutIfNeeded()
+        for action in [Key.Action.input("ү"), .input("я"), .space] {
+            let typing = cap(key(action, in: letters)), searching = cap(key(action, in: search))
+            #expect(abs((letters.bounds.maxY - typing.minY) - (search.bounds.maxY - searching.minY)) < 0.01)
+            #expect(abs(typing.height - searching.height) < 0.01)
+        }
+    }
+
+    // MARK: Touches
 
     private final class Finger: UITouch {
         var point = CGPoint.zero
@@ -88,23 +140,14 @@ import UIKit
         return typed
     }
 
-    @Test func aTapJustUnderARowIsStillThatRow() {
-        let (view, metrics) = board(Self.phones[3])
-        let letter = key(.input("м"), in: view), space = key(.space, in: view)
-        let boundary = space.frame.minY, x = letter.frame.midX
-        #expect(metrics.rowTouchShift == 4)
-        #expect(typed(at: CGPoint(x: x, y: boundary + 3), on: view) == .input("м"))
-        #expect(typed(at: CGPoint(x: x, y: boundary + 5), on: view) == .space)
-        #expect(typed(at: CGPoint(x: x, y: view.bounds.maxY - 0.5), on: view) == .space)
-    }
-
-    /// The swipe decoder and the learned touch offset both read the frames.
-    @Test func theShiftMovesNoKey() {
+    /// Keys are touched where they are drawn: a row ends halfway to the next.
+    @Test func rowsChangeHandsHalfwayBetweenTheKeys() {
         let (view, _) = board(Self.phones[3])
-        let before = view.subviews.compactMap { $0 as? KeyView }.map(\.frame)
-        view.fixedMetrics?.rowTouchShift = 0
-        view.layoutIfNeeded()
-        #expect(view.subviews.compactMap { $0 as? KeyView }.map(\.frame) == before)
+        let letter = key(.input("м"), in: view), space = key(.space, in: view)
+        let boundary = (cap(letter).maxY + cap(space).minY) / 2, x = letter.frame.midX
+        #expect(typed(at: CGPoint(x: x, y: boundary - 1), on: view) == .input("м"))
+        #expect(typed(at: CGPoint(x: x, y: boundary + 1), on: view) == .space)
+        #expect(typed(at: CGPoint(x: x, y: view.bounds.maxY - 0.5), on: view) == .space)
     }
 
     @Test func aSpaceTapReportsItsHeightAboveTheEdge() {

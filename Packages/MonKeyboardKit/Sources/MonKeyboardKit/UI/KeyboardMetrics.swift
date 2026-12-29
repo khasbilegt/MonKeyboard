@@ -12,25 +12,25 @@ public struct KeyboardMetrics {
     public let suggestionBarHeight: CGFloat
     /// Space under the last row of keys.
     public var bottomInset: CGFloat = 6
-    /// How far below its drawn row a tap still belongs to that row, on phones
-    /// where iOS ends our window above the place the system's last row would
-    /// reach. Our rows are drawn that much higher than the system's; the
-    /// boundaries between them stay where fingers learned them.
-    public var rowTouchShift: CGFloat = 0
+    /// How much of the last row iOS keeps for itself. On these phones the
+    /// system's own last row ends this far below the line where our window
+    /// stops. Every row stands where the system's does, and the keys of the
+    /// last one end at that line, this much shorter than the rest.
+    public var lastRowCut: CGFloat = 0
     /// Key-press balloons show on iPhone-class widths only, like the system.
     public var showsKeyPopups: Bool { rowHeight < 60 }
 
     public var keyboardHeight: CGFloat {
-        suggestionBarHeight + 2 + 4 * rowHeight + 3 * rowGap + bottomInset
+        suggestionBarHeight + 2 + 4 * rowHeight + 3 * rowGap + bottomInset - lastRowCut
     }
 
     /// The emoji panel (and emoji search) stand taller than the letters, as
     /// on iOS, whose panel measures 316.7 pt (its letters 256.7). On iPhone
-    /// portrait ours is the same 317: 74 pt over
-    /// our 243 pt keyboard, and the same step up on the larger phones.
+    /// portrait ours is the same 317: 74 pt over four whole rows of letters
+    /// (243 pt), and the same step up on the larger phones.
     /// Landscape has no room for that, so it grows less.
     public var emojiPanelHeight: CGFloat {
-        keyboardHeight + (rowHeight < 60 && suggestionBarHeight == 36 ? 74 : 30)
+        keyboardHeight + lastRowCut + (rowHeight < 60 && suggestionBarHeight == 36 ? 74 : 30)
     }
 
     /// The sizes for a keyboard this wide on `screen`.
@@ -71,7 +71,7 @@ public struct KeyboardMetrics {
             let keys = portraitKeys(width: width, screenLength: screenLength, nativeScale: nativeScale)
             return KeyboardMetrics(
                 rowHeight: keys.height, horizontalInset: 6.5, keyGap: 6, rowGap: 11,
-                suggestionBarHeight: 36, bottomInset: keys.bottomInset, rowTouchShift: keys.touchShift
+                suggestionBarHeight: 36, bottomInset: keys.bottomInset, lastRowCut: keys.cut
             )
         }
     }
@@ -81,7 +81,7 @@ public struct KeyboardMetrics {
     /// takes the touches below it, wherever the system's own keys would be.
     private static func portraitKeys(
         width: CGFloat, screenLength: CGFloat?, nativeScale: CGFloat
-    ) -> (height: CGFloat, bottomInset: CGFloat, touchShift: CGFloat) {
+    ) -> (height: CGFloat, bottomInset: CGFloat, cut: CGFloat) {
         // iPad windows can be as narrow as a phone; their screens are taller.
         let hasHomeIndicator = screenLength.map { (800..<1000).contains($0) } ?? false
         guard hasHomeIndicator else { return (43, 0, 0) }
@@ -92,10 +92,11 @@ public struct KeyboardMetrics {
             return (45, 7, 0)
         case 370..<385 where nativeScale < 3:
             // 12 and 13 mini (375): the larger phones' keys. The system's last
-            // row ends 4 pt below our edge, so ours sits flush on it, 4 pt high.
+            // row ends 4 pt below our edge (3.7), so ours ends at the edge.
             return (45, 0, 4)
         case 370..<410:
-            // 11 Pro, 12–17, Pro (375–402): 43 pt keys, 4 pt high as well.
+            // 11 Pro, 12–17, Pro (375–402): 43 pt keys, the last row ending
+            // 4 pt below our edge as well.
             return (43, 0, 4)
         default:
             return (43, 0, 0)

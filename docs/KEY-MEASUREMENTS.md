@@ -38,24 +38,29 @@ need a slide to the side.
 Measured in the iOS 27.2 simulator. On phones without a home button iOS ends a
 third-party keyboard's window 75 pt above the bottom of the screen. Nothing below
 that line can be drawn or touched (`hasDictationKey`, clipping and the globe key
-do not change it), while the system's space bar takes touches about 13 pt further
-down. The tops of the system's keycaps, and what ours do about it
+do not change it). The system's own last row ends below that line on most
+phones, and its space bar takes touches about 13 pt further down still. The tops
+of the system's keycaps, and what ours do about it
 (`KeyboardMetrics.portraitKeys`):
 
-| Phone (width) | System rows | Key + gap | Ours |
-|---|---|---|---|
-| 13 mini (375) | 527.7 … 695.7 | 45 + 11 | same keys, drawn 4 high |
-| 11 Pro (375) | 536 … 698 | 43 + 11 | same keys, drawn 4 high |
-| 14 / 15 Pro / 17 (390–402) | 568 / 576 / 598 … 730 / 738 / 760 | 43 + 11 | same keys, drawn 4 high |
-| 11 / Air / Plus / Pro Max (414–440) | 601 / 617 / 637 / 661 … 769 / 785 / 805 / 829 | 45 + 11 | same keys, same place (7 pt under the last row) |
-| SE (375 × 667) | 54 pt pitch, no dead strip | 43 + 11 | 43 + 11 |
+| Phone (width) | System rows | Key + gap | System's last row ends | Ours |
+|---|---|---|---|---|
+| 13 mini (375) | 527.7 … 695.7 | 45 + 11 | 3.7 pt below our edge | same place, last row cut to 41 |
+| 11 Pro (375) | 536 … 698 | 43 + 11 | 4 pt below our edge | same place, last row cut to 39 |
+| 14 / 15 Pro / 17 (390–402) | 568 / 576 / 598 … 730 / 738 / 760 | 43 + 11 | 4 pt below our edge | same place, last row cut to 39 |
+| 11 / Air / Plus / Pro Max (414–440) | 601 / 617 / 637 / 661 … 769 / 785 / 805 / 829 | 45 + 11 | 7 pt above our edge | same place, whole |
+| SE (375 × 667) | 54 pt pitch, no dead strip | 43 + 11 | — | 43 + 11 |
 
-- Where ours are drawn 4 pt high, taps are read 4 pt lower (`rowTouchShift`), so
-  a tap lands in the row it would on the system keyboard. Swipes read the drawn
-  keys and learn their own offset.
-- A space tapped below the line is lost without a trace. The engine puts it back
-  when the word before it reads better as two (`missedSpaceCost`, measured by
-  `swipe-bench split`); backspace undoes it like any correction.
+- Every keycap is drawn where the system's is, and a tap is read where the key
+  is drawn. Where the system's last row runs past our window, ours ends at the
+  edge (`lastRowCut`): 123, emoji, space and return are 4 pt shorter than the
+  keys above them, and the keyboard is 4 pt shorter (239 pt on a 393 pt iPhone).
+  Emoji search keeps the keys in the same place.
+- What is left cannot be closed: the lowest 4 pt of the system's space bar and
+  the 13 pt under it. A space tapped there never reaches us and is lost without
+  a trace. The engine puts it back when the word before it reads better as two
+  (`missedSpaceCost`, measured by `swipe-bench split`); backspace undoes it like
+  any correction.
 - A joined pair that is in the dictionary cannot be put right, as a known word is
   never corrected: `swipe-bench runons` finds them.
 - Тохиргоо → Хөгжүүлэгч → Зайн товч counts where space taps land.
