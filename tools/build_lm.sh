@@ -30,12 +30,14 @@ VOCAB=/tmp/lm-vocab.txt
 head -300000 words.tsv | cut -f1 > "$VOCAB"
 
 # 3. Train with OOV mapping streamed in, then quantize to a trie.
-python3 - "$VOCAB" <<'EOF' < "$TRAIN" | "$KENLM/lmplz" -o 3 --prune 0 40 200 -S 35% -T /tmp > /tmp/mn3.arpa
+MAP_OOV='
 import sys
 vocab = set(line.rstrip("\n") for line in open(sys.argv[1], encoding="utf-8"))
 out = sys.stdout
 for line in sys.stdin:
     out.write(" ".join(t if t in vocab else "OOV" for t in line.split()) + "\n")
-EOF
+'
+python3 -c "$MAP_OOV" "$VOCAB" < "$TRAIN" |
+  "$KENLM/lmplz" -o 3 --prune 0 40 200 -S 35% -T /tmp > /tmp/mn3.arpa
 "$KENLM/build_binary" -q 8 -b 8 trie /tmp/mn3.arpa corpus/mn3-context.bin
 ls -lh corpus/mn3-context.bin

@@ -19,7 +19,7 @@ func runMerge(_ arguments: [String]) {
             }
             if !result.skipped.isEmpty { print("  not recordings, skipped: \(result.skipped.joined(separator: ", "))") }
         } catch {
-            FileHandle.standardError.write("\(path): \(error.localizedDescription)\n".data(using: .utf8)!)
+            FileHandle.standardError.write(Data("\(path): \(error.localizedDescription)\n".utf8))
             failed = true
         }
     }
