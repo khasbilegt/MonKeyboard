@@ -466,6 +466,35 @@ import Testing
         #expect(proxy.field.markedText?.lowercased() == "bai")
     }
 
+    /// An app wrote its text back mid-word, which made the marked letters
+    /// ordinary text, and the word was then added after them: "BBai".
+    @Test(arguments: ["", "за "], [1, 2])
+    func lettersTheHostMadeOrdinaryAreNotDoubled(before: String, after count: Int) {
+        var settings = InputSettings()
+        settings.inputMode = .latin
+        for end in ["", " ", "\u{8}", "switch"] {
+            let (c, proxy) = make(before, engine: NoopSuggestionEngine(), settings: settings)
+            type(String("bai".prefix(count)), into: c)
+            proxy.unmarkText()
+            c.synchronize()
+            switch end {
+            case "":
+                type(String("bai".dropFirst(count)), into: c)
+                #expect(proxy.buffer.lowercased() == before + "bai")
+                #expect(proxy.markedText?.lowercased() == "bai")
+            case " ":
+                c.handle(.space)
+                #expect(proxy.buffer.lowercased() == before + "bai".prefix(count) + " ")
+            case "switch":
+                c.setInputMode(.cyrillic)
+                #expect(proxy.buffer.lowercased() == before + "bai".prefix(count))
+            default:
+                c.handle(.backspace)
+                #expect(proxy.buffer.lowercased() == before + "bai".prefix(count - 1))
+            }
+        }
+    }
+
     /// A field that always says it is empty must not cost anyone their letters.
     @Test func aFieldThatNeverReportsTextKeepsTheLatinWord() {
         var settings = InputSettings()

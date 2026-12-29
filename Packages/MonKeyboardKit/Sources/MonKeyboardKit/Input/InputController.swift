@@ -1162,6 +1162,7 @@ public final class InputController {
         }
         latinPreviouslyDisplayed = latinDisplayed ?? ""
         if settings.latinMarkedText {
+            takeBackCommittedLatin()
             proxy.setMarkedText(display)
         } else {
             for _ in 0..<(latinDisplayed?.count ?? 0) { proxy.deleteBackward() }
@@ -1169,6 +1170,17 @@ public final class InputController {
         }
         latinDisplayed = display
         latinDrawnAt = now()
+    }
+
+    /// A host that writes its text back while a word is being composed (SwiftUI
+    /// can, on the first letter) turns the marked letters into ordinary ones.
+    /// Marked text drawn next would land beside them: "BBai". They show in the
+    /// text before the caret then, which marked text doesn't. Where a host
+    /// counts marked text too, this deletes inside it, to the same effect.
+    private func takeBackCommittedLatin() {
+        guard let displayed = latinDisplayed, !displayed.isEmpty, !hasSelection,
+              proxy.textBeforeCursor == latinAnchor + displayed else { return }
+        for _ in 0..<displayed.count { proxy.deleteBackward() }
     }
 
     /// Whether the host has emptied the field under the composition. The text
@@ -1201,6 +1213,7 @@ public final class InputController {
     private func clearLatinComposition() {
         guard let displayed = latinDisplayed else { return }
         if settings.latinMarkedText {
+            takeBackCommittedLatin()
             proxy.setMarkedText("")
             proxy.unmarkText()
         } else {
@@ -1220,6 +1233,7 @@ public final class InputController {
             ?? suggestions.first(where: \.isAutocorrect)?.text
             ?? currentWord
         if settings.latinMarkedText {
+            takeBackCommittedLatin()
             proxy.insertText(word + trailing) // final text replaces the marked text
         } else {
             for _ in 0..<displayed.count { proxy.deleteBackward() }
