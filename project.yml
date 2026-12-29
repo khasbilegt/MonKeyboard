@@ -92,6 +92,7 @@ targets:
         # version-mismatched against the app — an automatic App Store reject.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: "Микрофоноор таны яриаг сонсож бичвэр болгоход ашиглана. Таны яриа хаашаа ч илгээгдэхгүй, энэ төхөөрөмж дээр боловсруулагдана."
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController

@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
         if !keyboardStatus.isEnabled || answer == false {
             KeyboardStatus.forgetFullAccess(in: AppGroup.sharedDefaults)
         }
+        VoicePermission.record()
     }
 
     /// The user has gone to Settings from here. Only the keyboard can tell

@@ -695,6 +695,52 @@ final class KeyboardUITests: XCTestCase {
         attach(app, name: "intro-scrolled")
     }
 
+    /// The microphone key: right of the space bar, lit while it listens, and
+    /// typing again after. Uses this Mac's microphone; what it hears is not
+    /// checked. Needs the model (tools/voice/fetch.sh).
+    @MainActor
+    func testMicrophoneKey() throws {
+        let app = XCUIApplication.monKeyboard()
+        // Someone who has the keyboard and has not been asked yet.
+        app.resetAuthorizationStatus(for: .microphone)
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        let allowMicrophone = app.buttons["Үргэлжлүүлэх"]
+        try XCTSkipUnless(allowMicrophone.waitForExistence(timeout: 10), "the model is not in this build")
+        app.openKeyboardLab()
+        XCTAssertTrue(key(in: app, "зай").waitForExistence(timeout: 10), "keyboard not rendered")
+        let microphone = key(in: app, "яриа таних")
+        XCTAssertFalse(microphone.exists, "a microphone key that cannot listen")
+        attach(app, name: "voice-0-not-allowed")
+
+        app.terminate()
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        XCTAssertTrue(allowMicrophone.waitForExistence(timeout: 10))
+        allowMicrophone.tap()
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "iOS did not ask")
+        question.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(allowMicrophone.waitForNonExistence(timeout: 10), "the card stayed")
+        app.openKeyboardLab()
+        XCTAssertTrue(microphone.waitForExistence(timeout: 10), "no key though the microphone is allowed")
+        XCTAssertEqual(microphone.frame.minX, key(in: app, "зай").frame.maxX, accuracy: 1)
+        XCTAssertEqual(microphone.frame.maxX, key(in: app, "буцах").frame.minX, accuracy: 1)
+        attach(app, name: "voice-1-key")
+
+        microphone.tap()
+        let stop = key(in: app, "яриа таних зогсоох")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the key did not light up")
+        XCTAssertTrue(app.staticTexts["Сонсож байна…"].waitForExistence(timeout: 30), "never started listening")
+        attach(app, name: "voice-2-listening")
+        stop.tap()
+        XCTAssertTrue(microphone.waitForExistence(timeout: 10), "the key stayed lit")
+
+        // Whatever was heard, the keys type again.
+        let output = app.staticTexts["labOutput"], before = output.label
+        key(in: app, "ө").tap()
+        XCTAssertNotEqual(output.label, before)
+        attach(app, name: "voice-3-stopped")
+    }
+
     @MainActor
     func testDarkAppearance() throws {
         let app = XCUIApplication.monKeyboard()
@@ -818,6 +864,11 @@ extension XCUIApplication {
 
     /// The in-app keyboard (the simulator cannot run the real extension).
     func openKeyboardLab() {
+        openDeveloperSettings()
+        buttons["Keyboard Lab"].firstMatch.tap()
+    }
+
+    func openDeveloperSettings() {
         tabBars.buttons["Тохиргоо"].tap()
         // Last row of the list, below the fold on smaller screens.
         let developer = buttons["Хөгжүүлэгч"].firstMatch
@@ -825,6 +876,5 @@ extension XCUIApplication {
             collectionViews.firstMatch.swipeUp()
         }
         developer.tap()
-        buttons["Keyboard Lab"].firstMatch.tap()
     }
 }

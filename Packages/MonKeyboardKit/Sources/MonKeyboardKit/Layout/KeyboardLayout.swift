@@ -9,6 +9,7 @@ public struct Key: Equatable, Sendable {
         case switchLayer(Layer)     // 123 / #+= / АБВ
         case nextKeyboard           // globe
         case emoji                  // opens the emoji panel
+        case dictation              // microphone: starts and stops voice typing
         case space
         case `return`
     }

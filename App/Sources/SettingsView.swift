@@ -259,6 +259,8 @@ struct DeveloperView: View {
     private var swipeTyping = true
     @AppStorage(InputSettings.Keys.debugOverlay, store: AppGroup.sharedDefaults)
     private var debugOverlay = false
+    @AppStorage(InputSettings.Keys.voiceTyping, store: AppGroup.sharedDefaults)
+    private var voiceTyping = true
     @State private var spaceTaps = SpaceTapLog()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -272,6 +274,22 @@ struct DeveloperView: View {
                 }
             } footer: {
                 Text("Гараа апп дотор шууд туршиж үзнэ.")
+            }
+            if VoiceRecognizer.isBundled {
+                Section {
+                    Toggle(isOn: $voiceTyping) {
+                        Label("Яриа таних", systemImage: "mic")
+                    }
+                } header: {
+                    Text("Туршилт")
+                } footer: {
+                    // Without the permission, the home screen's card asks for it.
+                    Text(voiceTyping && !VoicePermission.isAllowed()
+                         ? "Микрофоны зөвшөөрлийг Нүүр хэсгийн картаас өгнө."
+                         : "Зайн товчны баруун талд микрофон гарна. Дарж яриад, дахин дарж зогсооно. "
+                            + "Яриаг утас дээр чинь таньдаг, дуу хаашаа ч илгээгдэхгүй, хадгалагдахгүй. "
+                            + "Бүрэн эрх шаардана.")
+                }
             }
             Section {
                 NavigationLink {

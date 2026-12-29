@@ -18,21 +18,21 @@ public enum LatinLayout {
     /// composition already under way; on their own they are punctuation.
     public static let compositionMarks: Set<String> = ["'", "\""]
 
-    public static func letters(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
+    public static func letters(withGlobe globe: Bool = true, emoji: Bool = false, dictation: Bool = false) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in row.map { Key(.input($0)) } }
         rows[2] = [Key(.shift, width: 1.5)] + rows[2] + [Key(.backspace, width: 1.5)]
-        rows.append(MongolianLayout.bottomRow(switchTo: .numbers, globe: globe, emoji: emoji))
+        rows.append(MongolianLayout.bottomRow(switchTo: .numbers, globe: globe, emoji: emoji, dictation: dictation))
         return LayerLayout(rows: rows)
     }
 
     public static func layout(
         for layer: Layer, withGlobe globe: Bool = true, emoji: Bool = false,
-        numpadSymbols: [String] = []
+        dictation: Bool = false, numpadSymbols: [String] = []
     ) -> LayerLayout {
         switch layer {
-        case .letters: letters(withGlobe: globe, emoji: emoji)
+        case .letters: letters(withGlobe: globe, emoji: emoji, dictation: dictation)
         default: MongolianLayout.layout(
-            for: layer, withGlobe: globe, emoji: emoji, numpadSymbols: numpadSymbols
+            for: layer, withGlobe: globe, emoji: emoji, dictation: dictation, numpadSymbols: numpadSymbols
         )
         }
     }

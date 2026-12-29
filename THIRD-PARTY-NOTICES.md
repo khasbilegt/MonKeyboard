@@ -18,6 +18,13 @@ Parts of it under other terms:
 - itoa, © 2014 Milo Yip, MIT: text in `util/integer_to_string.cc`
 - MurmurHash, public domain: note in `util/murmur_hash.cc`
 
+**tinyasr**, by dkaraush: <https://github.com/dkaraush/tinyasr>. Its
+WebAssembly build and Mongolian model recognise speech. They are not in the
+repository: `tools/voice/fetch.sh` downloads them, unchanged, into
+`SharedData/Voice` with their Apache 2.0 licence, and builds made after that
+include them. With them comes **Silero VAD**, which finds where speech starts
+and stops: <https://github.com/snakers4/silero-vad>, MIT.
+
 ## Data
 
 Files are in `Packages/MonKeyboardKit/SharedData` unless a path is given.

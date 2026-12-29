@@ -46,7 +46,7 @@ public struct EmojiSearchInput: Equatable, Sendable {
             return .changed
         case .return, .emoji:
             return .done
-        case .nextKeyboard:
+        case .nextKeyboard, .dictation:
             return .ignored
         }
     }

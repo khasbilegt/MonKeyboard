@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 import UIKit
 import MonKeyboardKit
@@ -15,16 +16,24 @@ struct HomeView: View {
     /// The keyboard was just opened to learn about Full Access.
     @State private var checking = false
     @State private var checks = 0
+    @AppStorage(InputSettings.Keys.voiceTyping, store: AppGroup.sharedDefaults)
+    private var voiceTyping = true
+    @State private var microphone = AVAudioApplication.shared.recordPermission
+
+    private var usesMicrophone: Bool { voiceTyping && VoiceRecognizer.isBundled }
 
     /// What the setup card asks for now; nothing is said when all is well.
     private var setupStep: SetupStep? {
         let status = model.keyboardStatus
         if !status.isEnabled { return .keyboard }
-        return status.hasFullAccess ? nil : .fullAccess
+        if !status.hasFullAccess { return .fullAccess }
+        // Without Full Access iOS gives a keyboard no microphone, so it is last.
+        return usesMicrophone && microphone != .granted ? .microphone : nil
     }
 
     private var setupSteps: [SetupStep] {
-        fromTheStart || !model.keyboardStatus.isEnabled ? [.keyboard, .fullAccess] : []
+        guard fromTheStart || !model.keyboardStatus.isEnabled else { return [] }
+        return [.keyboard, .fullAccess] + (usesMicrophone && microphone != .granted ? [.microphone] : [])
     }
 
     var body: some View {
@@ -33,7 +42,7 @@ struct HomeView: View {
 
             if let setupStep {
                 Section {
-                    SetupCard(steps: setupSteps, current: setupStep, perform: model.openKeyboardSettings)
+                    SetupCard(steps: setupSteps, current: setupStep, asksHere: asksHere, perform: performSetupStep)
                 }
             }
 
@@ -88,6 +97,7 @@ struct HomeView: View {
         .navigationTitle("MonKeyboard")
         .onAppear { model.refresh() }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            microphone = AVAudioApplication.shared.recordPermission
             // Opening the keyboard is what tells the app about Full Access.
             guard phase == .active, model.selectedTab == .home,
                   model.needsKeyboardCheck() else { return }
@@ -134,6 +144,20 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
         } footer: {
             Text("Дараа нь Тохиргоо → Нөөцлөлт хэсгээс ч сэргээж болно.")
+        }
+    }
+
+    /// iOS asks for the microphone once; after a no, only Settings can change it.
+    private var asksHere: Bool { setupStep == .microphone && microphone == .undetermined }
+
+    private func performSetupStep() {
+        guard asksHere else { return model.openKeyboardSettings() }
+        trying = false // the keyboard looks for the answer when it next opens
+        Task {
+            _ = await AVAudioApplication.requestRecordPermission()
+            microphone = AVAudioApplication.shared.recordPermission
+            VoicePermission.record()
+            fromTheStart = false // answered, and that was the last step
         }
     }
 }
@@ -206,12 +230,13 @@ private struct TryItCard: View {
 }
 
 private enum SetupStep: Hashable {
-    case keyboard, fullAccess
+    case keyboard, fullAccess, microphone
 
     var title: String {
         switch self {
         case .keyboard: "Гараа асаагаарай"
         case .fullAccess: "Бүрэн эрх олгоорой"
+        case .microphone: "Дуугаараа бичээрэй"
         }
     }
 
@@ -221,6 +246,7 @@ private enum SetupStep: Hashable {
         case .fullAccess:
             "Allow Full Access\u{2011}г асаавал таны үгс, товчлол, чичиргээ ажиллана. "
                 + "Бичсэн зүйл тань хаашаа ч илгээгдэхгүй."
+        case .microphone: "Яриаг тань утсан дээр чинь бичвэр болгоно."
         }
     }
 }
@@ -231,6 +257,8 @@ private struct SetupCard: View {
     /// None when only the one permission is missing.
     var steps: [SetupStep]
     var current: SetupStep
+    /// The button brings up iOS's own question instead of Settings.
+    var asksHere: Bool
     var perform: () -> Void
 
     private var position: Int { steps.firstIndex(of: current) ?? 0 }
@@ -249,7 +277,8 @@ private struct SetupCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(action: perform) {
-                Text("Тохиргоо нээх")
+                // Not "allow": App Review wants that word left to iOS's question.
+                Text(asksHere ? "Үргэлжлүүлэх" : "Тохиргоо нээх")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -264,7 +293,7 @@ private struct SetupCard: View {
         if current == .keyboard {
             Image("BrandIcon").resizable().frame(width: 52, height: 52)
         } else {
-            Image(systemName: "lock.open.fill")
+            Image(systemName: current == .fullAccess ? "lock.open.fill" : "mic.fill")
                 .font(.title2)
                 .foregroundStyle(.tint)
                 .frame(width: 52, height: 52)

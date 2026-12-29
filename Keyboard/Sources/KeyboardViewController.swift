@@ -87,6 +87,8 @@ final class KeyboardViewController: UIInputViewController {
     private var spaceTaps = SpaceTapLog()
     /// Labelled swipe capture for the playground and (opt-in) corrections.
     private let swipeRecorder = SwipeRecorder()
+    /// Voice typing; built when the microphone key is first tapped.
+    private var voice: VoiceRecognizer?
 
     private func appendDebug(_ line: String) {
         guard !debugLabel.isHidden else { return }
@@ -171,6 +173,10 @@ final class KeyboardViewController: UIInputViewController {
             }
             if key.action == .emoji {
                 self.showEmojiPanel()
+                return
+            }
+            if key.action == .dictation {
+                self.toggleVoice()
                 return
             }
             self.input.handle(key.action)
@@ -297,6 +303,9 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, self.emojiSearchInput == nil else { return }
             self.input.moveCursor(by: steps)
         }
+        input.onVoiceInterrupted = { [weak self] in
+            self?.voice?.cancel()
+        }
         input.onStateChange = { [weak self] in
             self?.refresh()
         }
@@ -331,6 +340,7 @@ final class KeyboardViewController: UIInputViewController {
         appearancePoll?.invalidate()
         appearancePoll = nil
         input.settle()
+        voice?.unload()
         if let store = UserStore.shared() { flushUsage(to: store) }
         spaceTaps.save(to: AppGroup.sharedDefaults)
     }
@@ -389,6 +399,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         latinMap = newLatinMap
         emojiUserKeywords = newKeywords
+        syncDictationKey()
         syncInputModeViews()
         swipeRecorder.recordsCorrections = input.settings.swipeRecordCorrections
         swipeRecorder.store = SwipeRecordingStore.shared()
@@ -555,6 +566,52 @@ final class KeyboardViewController: UIInputViewController {
         )
         keyboardView.numpadSymbols = kind.numpadSymbols
         keyboardView.showsEmojiKey = FieldKind.acceptsEmoji(keyboardType: textDocumentProxy.keyboardType)
+    }
+
+    // MARK: - Voice typing
+
+    /// The microphone key is there only when it works. iOS gives a keyboard no
+    /// microphone without Full Access, and only the app can ask for it.
+    private func syncDictationKey() {
+        keyboardView.showsDictationKey = input.settings.voiceTyping && hasFullAccess && VoiceRecognizer.isAvailable
+        // Ours is enough: iOS then leaves its own microphone out.
+        hasDictationKey = keyboardView.showsDictationKey
+    }
+
+    private func toggleVoice() {
+        if let voice, voice.state != .idle {
+            voice.stop()
+            return
+        }
+        // Taken back since the keyboard opened: the key goes, nothing to say.
+        guard VoiceRecognizer.isAvailable else {
+            appendDebug("VOICE no microphone permission")
+            syncDictationKey()
+            return
+        }
+        let voice = voice ?? makeVoice()
+        voice.playsHaptics = keyboardView.playsHaptics
+        voice.start()
+    }
+
+    private func makeVoice() -> VoiceRecognizer {
+        let voice = VoiceRecognizer(host: view)
+        voice.onStateChange = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .starting: self.input.beginVoice()
+            case .idle: self.input.endVoice()
+            case .listening, .finishing: break
+            }
+            self.keyboardView.voiceState = state
+        }
+        voice.onUpdate = { [weak self] in self?.input.typeVoice($0) }
+        voice.onFailure = { [weak self] _ in
+            self?.keyboardView.showNotice("Дуу таних боломжгүй байна")
+        }
+        voice.onDebug = { [weak self] in self?.appendDebug($0) }
+        self.voice = voice
+        return voice
     }
 
     // MARK: - Emoji
