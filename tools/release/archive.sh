@@ -1,7 +1,11 @@
 #!/bin/bash
-# Archives the app and exports a signed IPA for App Store Connect.
+# Archives the app and exports a signed IPA. The one way to make a signed build:
+# the Release workflow uses it for TestFlight, tools/install.sh for a phone.
 #
-#   tools/release/archive.sh <build-number> <output-folder>
+#   tools/release/archive.sh <build-number> <output-folder> [method]
+#
+# The method is app-store-connect (the default) or release-testing, an ad hoc
+# build for the iPhones registered with the team.
 #
 # Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file, Admin role).
 # No certificate has to be installed: the archive gets an ad hoc signature, only
@@ -11,6 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 build=$1
+method=${3:-app-store-connect}
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM: *"?([A-Z0-9]+)"?.*/\1/p' project.yml)
@@ -33,7 +38,7 @@ cat > "$out/ExportOptions.plist" <<EOF
 <plist version="1.0">
 <dict>
     <key>method</key>
-    <string>app-store-connect</string>
+    <string>$method</string>
     <key>destination</key>
     <string>export</string>
     <key>teamID</key>

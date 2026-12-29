@@ -107,7 +107,7 @@ so the dictionary and the model are read in place from disk.
 | `Keyboard/` | The keyboard extension (UIKit) |
 | `Packages/MonKeyboardKit/` | Engine, layout and keyboard UI, testable without a device |
 | `UITests/` | UI tests of the app and the keyboard |
-| `tools/` | Scripts that build the dictionary, language model and emoji data |
+| `tools/` | Scripts for the dictionary, language model and emoji data, and for releases and phone installs |
 | `docs/` | How each part works and what it was measured against |
 
 Open `MonKeyboard.xcodeproj` in Xcode 26 or later and run it on a simulator,

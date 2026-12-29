@@ -21,7 +21,7 @@ real keyboard extension.
    appears (`git grep com.oneline`): the bundle IDs, the App Group, the iCloud
    container, the tips and the backup file type.
 3. Run `xcodegen generate` ([XcodeGen](https://github.com/yonaskolb/XcodeGen))
-   and build.
+   and build from Xcode, or without it: [RELEASING.md](RELEASING.md).
 
 Never start a bundle ID with a language code such as `mn.`: iOS silently leaves
 such keyboards out of Settings. `ExtensionRegistrationUITests` guards this.
