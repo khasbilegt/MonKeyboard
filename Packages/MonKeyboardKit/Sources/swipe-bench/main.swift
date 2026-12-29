@@ -34,7 +34,7 @@ struct Options {
     var weights = GestureDecoder.Weights.default
     var grid = false
     var grid2 = false
-    var misses: Int? = nil
+    var misses: Int?
     var words = false
     var explain = false
     /// Weight on the trigram's log-probability when reranking with context;
@@ -83,7 +83,7 @@ func parse(_ arguments: [String]) -> Options {
                                         visits: parts.count > 8 ? parts[8] : 0,
                                         length: parts.count > 9 ? parts[9] : 0)
             } else {
-                FileHandle.standardError.write("--weights needs S,L,F,E[,C,T,B[,W,V,N]]\n".data(using: .utf8)!)
+                FileHandle.standardError.write(Data("--weights needs S,L,F,E[,C,T,B[,W,V,N]]\n".utf8))
                 exit(2)
             }
         case "--grid2": options.grid2 = true
@@ -120,7 +120,7 @@ func collectFiles(_ paths: [String]) -> [URL] {
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            FileHandle.standardError.write("no such file: \(path)\n".data(using: .utf8)!)
+            FileHandle.standardError.write(Data("no such file: \(path)\n".utf8))
             continue
         }
         if isDirectory.boolValue {
@@ -198,7 +198,7 @@ func vocabulary(at path: String) -> [(word: String, frequency: Int)]? {
 }
 
 guard let entries = options.vocabulary.map(vocabulary(at:)) ?? GestureDecoder.bundledEntries() else {
-    FileHandle.standardError.write("swipe-words.tsv not found in SharedData\n".data(using: .utf8)!)
+    FileHandle.standardError.write(Data("swipe-words.tsv not found in SharedData\n".utf8))
     exit(1)
 }
 
@@ -223,7 +223,7 @@ if options.context > 0 {
     // cursor only moves forward), and a sentence boundary in the prompt
     // resets the context, as the keyboard's own context extraction does.
     guard let model = ContextModel.bundled else {
-        FileHandle.standardError.write("context.klm not found\n".data(using: .utf8)!); exit(1)
+        FileHandle.standardError.write(Data("context.klm not found\n".utf8)); exit(1)
     }
     let sessionDecoder = JSONDecoder(); sessionDecoder.dateDecodingStrategy = .secondsSince1970
     var contexts: [UUID: [String]] = [:] // sample id → preceding words

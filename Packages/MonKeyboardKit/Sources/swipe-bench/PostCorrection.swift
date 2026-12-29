@@ -128,7 +128,7 @@ func simulatePostCorrection(files: [URL], decoder: GestureDecoder, model: Contex
 
 func runPostCorrection(files: [URL], decoder: GestureDecoder, options: Options) {
     guard let model = ContextModel.bundled else {
-        FileHandle.standardError.write("context.klm not found\n".data(using: .utf8)!); exit(1)
+        FileHandle.standardError.write(Data("context.klm not found\n".utf8)); exit(1)
     }
     func line(_ name: String, _ r: PostCorrectionResult) -> String {
         let fixed = r.revisions.filter { $0.after == $0.label }.count

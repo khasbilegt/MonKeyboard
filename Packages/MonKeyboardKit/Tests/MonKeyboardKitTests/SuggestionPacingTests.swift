@@ -30,10 +30,10 @@ import Testing
         #expect(abs(shown[0] - (1.9 + 0.3)) < 0.01 || abs(shown[0] - (2.0 + 0.3)) < 0.01, "\(shown)")
     }
 
-    @Test func swipePreviewStaysLiveAtAReadablePace() {
+    @Test func swipePreviewStaysLiveAtAReadablePace() throws {
         // Previews arrive every 40 ms (25/s) for 1.5 s of travel.
         let pacing = SuggestionPacing.swipe
-        let cap = try! #require(pacing.maxWait)
+        let cap = try #require(pacing.maxWait)
         let shown = shows(pacing, every: 0.04, for: 1.5)
         // While previews keep coming, one change per cap — live, not 25/s.
         let during = shown.filter { $0 < 1.5 }

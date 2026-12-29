@@ -1,0 +1,27 @@
+# Lint for mistakes, not for style: the code has its own layout.
+included:
+  - App
+  - Keyboard
+  - UITests
+  - Packages/MonKeyboardKit/Sources/MonKeyboardKit
+  - Packages/MonKeyboardKit/Sources/swipe-bench
+  - Packages/MonKeyboardKit/Tests
+
+disabled_rules:
+  # Layout and naming
+  - for_where
+  - identifier_name
+  - line_length
+  - multiple_closures_with_trailing_closure
+  - nesting
+  - trailing_comma
+  - vertical_whitespace
+  # Size
+  - cyclomatic_complexity
+  - file_length
+  - function_body_length
+  - function_parameter_count
+  - large_tuple
+  - type_body_length
+  # Dictionary bytes are decoded without a check on purpose: they are ours.
+  - optional_data_string_conversion

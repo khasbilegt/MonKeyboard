@@ -1,0 +1,114 @@
+# Releases the version in project.yml once its notes, releases/<version>.md,
+# are on main (docs/RELEASING.md). Every other push to main does nothing here.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Is there a release?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          node tools/release/release.mjs check
+          version=$(node tools/release/release.mjs version)
+          release=$(node tools/release/release.mjs pending)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "$version: release=$release" >> "$GITHUB_STEP_SUMMARY"
+
+  testflight:
+    name: TestFlight
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    # Holds the App Store Connect key; only main can use it.
+    environment: testflight
+    outputs:
+      build: ${{ steps.build.outputs.number }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      VERSION: ${{ needs.plan.outputs.version }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+          persist-credentials: false
+      - name: App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_P8" ] || { echo "::error::The testflight environment has no ASC_KEY_P8 (docs/RELEASING.md)"; exit 1; }
+          umask 077
+          mkdir "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
+      - id: build
+        name: Build number
+        run: |
+          number=$(git rev-list --count HEAD)
+          uploaded=$(node tools/release/testflight.mjs uploaded "$VERSION" "$number")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "uploaded=$uploaded" >> "$GITHUB_OUTPUT"
+      - name: Archive and sign
+        if: steps.build.outputs.uploaded == 'false'
+        env:
+          BUILD: ${{ steps.build.outputs.number }}
+        run: |
+          set -o pipefail
+          tools/release/archive.sh "$BUILD" "$RUNNER_TEMP/release" | xcbeautify --renderer github-actions
+      - name: Upload
+        if: steps.build.outputs.uploaded == 'false'
+        run: |
+          xcrun altool --upload-app --type ios -f "$RUNNER_TEMP"/release/*.ipa \
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
+      - name: Test notes and beta review
+        env:
+          BUILD: ${{ steps.build.outputs.number }}
+        run: |
+          node tools/release/release.mjs testflight-notes > "$RUNNER_TEMP/notes.txt"
+          node tools/release/testflight.mjs publish "$VERSION" "$BUILD" "$RUNNER_TEMP/notes.txt"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+  github:
+    name: GitHub release
+    needs: [plan, testflight]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BUILD: ${{ needs.testflight.outputs.build }}
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" \
+            --title "MonKeyboard $VERSION ($BUILD)" \
+            --notes-file "releases/$VERSION.md" --generate-notes

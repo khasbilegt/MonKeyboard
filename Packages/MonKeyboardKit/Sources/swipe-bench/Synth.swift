@@ -138,7 +138,7 @@ func runSynth(_ arguments: [String]) {
         exit(2)
     }
     guard let entries = GestureDecoder.bundledEntries() else {
-        FileHandle.standardError.write("swipe-words.tsv missing\n".data(using: .utf8)!)
+        FileHandle.standardError.write(Data("swipe-words.tsv missing\n".utf8))
         exit(1)
     }
     var rng = Rng(state: seed)
