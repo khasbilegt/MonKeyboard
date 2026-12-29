@@ -1,5 +1,8 @@
 # Releasing
 
+There is one way to make a signed build, `tools/release/archive.sh`. The Release
+workflow runs it for TestFlight, `tools/install.sh` for a phone on your desk.
+
 A release is a pull request. When it is merged, the
 [Release workflow](../.github/workflows/release.yml) does the rest.
 
@@ -36,6 +39,33 @@ The workflow then
 
 A version whose tag exists is never released again.
 
+## Installing on your own iPhone
+
+To try a commit on a phone before it is released:
+
+```sh
+tools/install.sh
+```
+
+It builds the commit that is checked out, signs it ad hoc, installs it and shows
+the version on the phone before and after. The build number is the number of
+commits, so it stops if there are uncommitted changes. The phone has to be
+unlocked, on a cable or the same Wi-Fi, and registered with the team.
+
+**Never delete the app first.** iOS deletes the user's words, shortcuts and
+swipe recordings with it. Make a backup in Тохиргоо → Нөөцлөлт before you
+install, and if iOS refuses the install, find out why instead of deleting.
+
+The settings come from the environment or from `~/.config/monkeyboard/env`,
+outside the repository so that every checkout finds it:
+
+```sh
+ASC_KEY_ID=      # the same three as the secrets below,
+ASC_ISSUER_ID=
+ASC_KEY_PATH=    # but with the path of the .p8 file
+DEVICE_ID=       # from: xcrun devicectl list devices
+```
+
 ## When it fails
 
 Fix the cause and re-run the failed jobs from the Actions tab. A build that was
@@ -55,3 +85,7 @@ The GitHub environment `testflight` accepts only `main` and holds three secrets:
 No certificate or profile is stored: Apple holds the distribution certificate,
 and the key lets the export use it. For another Apple account, replace the
 secrets and change the team and the identifiers ([BUILDING.md](BUILDING.md)).
+
+Keys, device IDs and personal paths never go into the repository. The team ID
+and the bundle IDs in `project.yml` are not secret: every copy of the app
+carries them.

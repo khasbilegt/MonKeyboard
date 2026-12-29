@@ -33,7 +33,7 @@ jobs:
       - name: Scripts
         if: always()
         run: |
-          shellcheck tools/*.sh
+          shellcheck tools/*.sh tools/release/*.sh
           python3 -m compileall -q tools
           for f in tools/release/*.mjs; do node --check "$f"; done
           node --test tools/release/*.test.mjs
