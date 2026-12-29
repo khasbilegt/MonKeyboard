@@ -1,0 +1,8 @@
+# Lint for mistakes, not for style: the code has its own layout.
+included:
+  - App
+  - Keyboard
+  - UITests
+  - Packages/MonKeyboardKit/Sources/MonKeyboardKit
+  - Packages/MonKeyboardKit/Sources/swipe-bench
+  - Packages/MonKeyboardKit/Tests

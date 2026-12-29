@@ -1,0 +1,54 @@
+#!/bin/bash
+# Archives the app and exports a signed IPA for App Store Connect.
+#
+#   tools/release/archive.sh <build-number> <output-folder>
+#
+# Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file, Admin role).
+# No certificate has to be installed: the archive gets an ad hoc signature, only
+# to carry the entitlements, and the export signs it again with the certificate
+# Apple holds for the team.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+build=$1
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+team=$(sed -nE 's/^ *DEVELOPMENT_TEAM: *"?([A-Z0-9]+)"?.*/\1/p' project.yml)
+
+xcodebuild archive -project MonKeyboard.xcodeproj -scheme MonKeyboard \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath "$out/MonKeyboard.xcarchive" \
+  CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO
+
+app="$out/MonKeyboard.xcarchive/Products/Applications/MonKeyboard.app"
+codesign --force --sign - --generate-entitlement-der \
+  --entitlements Keyboard/MonKeyboardKeyboard.entitlements \
+  "$app/PlugIns/MonKeyboardKeyboard.appex"
+codesign --force --sign - --generate-entitlement-der \
+  --entitlements App/MonKeyboard.entitlements "$app"
+
+cat > "$out/ExportOptions.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key>
+    <string>app-store-connect</string>
+    <key>destination</key>
+    <string>export</string>
+    <key>teamID</key>
+    <string>$team</string>
+    <key>signingStyle</key>
+    <string>automatic</string>
+    <key>manageAppVersionAndBuildNumber</key>
+    <false/>
+    <key>uploadSymbols</key>
+    <true/>
+</dict>
+</plist>
+EOF
+
+xcodebuild -exportArchive -archivePath "$out/MonKeyboard.xcarchive" \
+  -exportPath "$out" -exportOptionsPlist "$out/ExportOptions.plist" \
+  -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
+  -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"

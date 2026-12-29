@@ -120,6 +120,8 @@ Engine tests:
 cd Packages/MonKeyboardKit && swift test
 ```
 
+Changes go through pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licence and credits
 
 Made by Khasbilegt Tserenbyambaa. The code is under the [MIT licence](LICENSE).
