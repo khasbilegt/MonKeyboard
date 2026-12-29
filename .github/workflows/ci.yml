@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 
+# TEMPORARY (with the `record` job below): a run started by hand stands alone.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +49,7 @@ jobs:
 
   package:
     name: Package tests (Mac)
+    if: github.event_name != 'workflow_dispatch' # TEMPORARY
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -61,6 +63,7 @@ jobs:
 
   release-build:
     name: Release build
+    if: github.event_name != 'workflow_dispatch' # TEMPORARY
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -82,7 +85,7 @@ jobs:
   simulator:
     name: Simulator tests (${{ matrix.name }})
     needs: lint
-    if: needs.lint.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.lint.outputs.release == 'true' # TEMPORARY: not when started by hand
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -126,10 +129,50 @@ jobs:
           path: ${{ runner.temp }}/result.xcresult
           retention-days: 7
 
+  # TEMPORARY, to be removed before merging. Types on the keyboard with the
+  # spaces tapped low, on this branch and then with main's keyboard, and on the
+  # system keyboard. The screenshots go into the log, as text.
+  record:
+    name: Record
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      TESTS: MonKeyboardUITests/GapPressUITests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Record on this branch
+        run: |
+          set -o pipefail
+          xcodebuild test -scheme MonKeyboard \
+            "-only-testing:$TESTS/testRecordOurKeyboard" "-only-testing:$TESTS/testRecordSystemKeyboard" \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -resultBundlePath "$RUNNER_TEMP/after.xcresult" \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
+      - name: Frames of this branch
+        run: python3 tools/dump-recording.py after
+      - name: Record with the keyboard as it is on main
+        if: always()
+        run: |
+          set -o pipefail
+          git checkout origin/main -- Packages/MonKeyboardKit/Sources
+          xcodebuild test -scheme MonKeyboard \
+            "-only-testing:$TESTS/testRecordOurKeyboard" \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -resultBundlePath "$RUNNER_TEMP/before.xcresult" \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
+      - name: Frames of main
+        if: always()
+        run: python3 tools/dump-recording.py before
+
   # The one check `main` requires, so jobs can change without touching the rule.
   ci:
     name: CI
-    if: always()
+    if: always() && github.event_name != 'workflow_dispatch' # TEMPORARY
     needs: [lint, package, release-build, simulator]
     runs-on: ubuntu-latest
     steps:
