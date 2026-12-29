@@ -144,8 +144,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two kinds of runner, whichever GitHub has one of first.
-        os: [macos-26, macos-15-intel]
+        # Whichever kind of runner GitHub has one of first. The last has the
+        # iOS 27 simulator, for the system keyboards alone.
+        include:
+          - os: macos-15-intel
+            xcode: "26"
+            what: all
+          - os: macos-26
+            xcode: "26"
+            what: all
+          - os: xcode-27
+            xcode: "27"
+            what: system
     env:
       TESTS: MonKeyboardUITests/GapPressUITests
     steps:
@@ -154,25 +164,37 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Choose the Xcode
+        env:
+          WANT: ${{ matrix.xcode }}
         run: |
-          xcode=/Applications/Xcode_26.6.app
-          if [ ! -d "$xcode" ]; then
-            xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+          if [ "$WANT" = 27 ]; then
+            xcode=/Applications/Xcode_27.3.app
+          else
+            xcode=/Applications/Xcode_26.6.app
+            if [ ! -d "$xcode" ]; then
+              xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+            fi
           fi
           echo "Xcode: $xcode"
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcrun simctl list runtimes
       - name: Record on this branch
+        env:
+          WHAT: ${{ matrix.what }}
         run: |
           set -o pipefail
-          xcodebuild test -scheme MonKeyboard \
-            "-only-testing:$TESTS/testRecordOurKeyboard" "-only-testing:$TESTS/testRecordSystemKeyboard" \
+          only=("-only-testing:$TESTS/testRecordSystem1US" "-only-testing:$TESTS/testRecordSystem2Mongolian")
+          if [ "$WHAT" = all ]; then
+            only+=("-only-testing:$TESTS/testRecordOurKeyboard")
+          fi
+          xcodebuild test -scheme MonKeyboard "${only[@]}" \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -resultBundlePath "$RUNNER_TEMP/after.xcresult" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
       - name: Frames of this branch
         run: python3 tools/dump-recording.py after
       - name: Record with the keyboard as it is on main
-        if: always()
+        if: always() && matrix.what == 'all'
         run: |
           set -o pipefail
           git checkout origin/main -- Packages/MonKeyboardKit/Sources
@@ -182,7 +204,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/before.xcresult" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions || true
       - name: Frames of main
-        if: always()
+        if: always() && matrix.what == 'all'
         run: python3 tools/dump-recording.py before
 
   # TEMPORARY, to be removed before merging: the package's tests on a

@@ -1,7 +1,8 @@
-"""TEMPORARY, to be removed before merging: prints a test run's attachments
+"""TEMPORARY, to be removed before merging: prints what a test run recorded
 into the log as base64, screenshots first made smaller. The CI log is the one
 thing a cloud session can read back from a run."""
 import base64
+import json
 import os
 import pathlib
 import subprocess
@@ -23,7 +24,6 @@ for prepared in (False, True):
         break
 else:
     sys.exit("could not export the attachments")
-print("exported:", len(list(out.iterdir())), "files", flush=True)
 
 
 def emit(name, data):
@@ -32,14 +32,28 @@ def emit(name, data):
     print("@@END", flush=True)
 
 
-for path in sorted(out.iterdir()):
-    if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic"):
-        small = temp / f"{variant}-{path.stem}.jpg"
-        subprocess.run(
-            ["sips", "-Z", "1748", "-s", "format", "jpeg", "-s", "formatOptions", "70",
-             str(path), "--out", str(small)],
-            check=True, stdout=subprocess.DEVNULL,
-        )
-        emit(path.stem + ".jpg", small.read_bytes())
-    elif path.is_file():
-        emit(path.name, path.read_bytes())
+manifest = json.loads((out / "manifest.json").read_text())
+kept = []
+for test in manifest:
+    ours = "OurKeyboard" in test.get("testIdentifier", "")
+    wanted = []
+    for attachment in test["attachments"]:
+        name = attachment["suggestedHumanReadableName"]
+        # Our own pictures and logs, and Xcode's film of our keyboard.
+        if name.startswith("rec-") or (ours and name.startswith("Screen Recording")):
+            wanted.append(attachment)
+    kept.append({**test, "attachments": wanted})
+emit("manifest.json", json.dumps(kept, ensure_ascii=False).encode())
+for test in kept:
+    for attachment in test["attachments"]:
+        path = out / attachment["exportedFileName"]
+        if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic"):
+            small = temp / f"{variant}-{path.stem}.jpg"
+            subprocess.run(
+                ["sips", "-Z", "1748", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                 str(path), "--out", str(small)],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            emit(path.stem + ".jpg", small.read_bytes())
+        else:
+            emit(path.name, path.read_bytes())
