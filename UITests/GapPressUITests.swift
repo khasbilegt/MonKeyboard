@@ -119,6 +119,8 @@ final class GapPressUITests: XCTestCase {
         // From the keyboard's edge, down the screen: three land on the bar,
         // three under the edge.
         let offsets: [CGFloat] = [-8, 2, -4, 7, -1, 12]
+        // And not all in one place along the bar.
+        let across: [CGFloat] = [-34, 22, -10, 40, 4, -24]
         let origin = app.coordinate(withNormalizedOffset: .zero)
         for (index, word) in words.enumerated() {
             for letter in word {
@@ -129,10 +131,11 @@ final class GapPressUITests: XCTestCase {
                 record(step, "key\t\(at.midX),\(at.midY)\t\(letter)\t\(output.label)", into: &log)
             }
             guard index < offsets.count else { break }
+            let x = bar.midX + across[index]
             let y = edge + offsets[index]
-            origin.withOffset(CGVector(dx: bar.midX, dy: y)).tap()
+            origin.withOffset(CGVector(dx: x, dy: y)).tap()
             step += 1
-            record(step, "space\t\(bar.midX),\(y)\t\(offsets[index])\t\(output.label)", into: &log)
+            record(step, "space\t\(x),\(y)\t\(offsets[index])\t\(output.label)", into: &log)
         }
         // An ordinary space, in the middle of the bar, ends the sentence.
         origin.withOffset(CGVector(dx: bar.midX, dy: bar.midY)).tap()

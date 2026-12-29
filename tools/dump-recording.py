@@ -10,11 +10,20 @@ import sys
 variant = sys.argv[1]
 temp = pathlib.Path(os.environ["RUNNER_TEMP"])
 out = temp / f"attachments-{variant}"
-subprocess.run(
-    ["xcrun", "xcresulttool", "export", "attachments",
-     "--path", str(temp / f"{variant}.xcresult"), "--output-path", str(out)],
-    check=True,
-)
+for prepared in (False, True):
+    # Some versions of the tool want the folder to be there, some make it.
+    if prepared:
+        out.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(
+        ["xcrun", "xcresulttool", "export", "attachments",
+         "--path", str(temp / f"{variant}.xcresult"), "--output-path", str(out)],
+        check=False,
+    )
+    if done.returncode == 0:
+        break
+else:
+    sys.exit("could not export the attachments")
+print("exported:", len(list(out.iterdir())), "files", flush=True)
 
 
 def emit(name, data):
