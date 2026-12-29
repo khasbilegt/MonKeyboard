@@ -6,6 +6,10 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      what:
+        description: "TEMPORARY: record, or package (its tests on a simulator)"
+        default: record
 
 permissions:
   contents: read
@@ -85,7 +89,7 @@ jobs:
   simulator:
     name: Simulator tests (${{ matrix.name }})
     needs: lint
-    if: needs.lint.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.lint.outputs.release == 'true' # TEMPORARY: not when started by hand
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -95,16 +99,14 @@ jobs:
           - name: package
             scheme: MonKeyboardKit-Package
             dir: Packages/MonKeyboardKit
-          # TEMPORARY: the two below are off while the recording runs, for
-          # want of macOS runners.
-          # - name: keyboard
-          #   scheme: MonKeyboard
-          #   dir: .
-          #   only: -only-testing:MonKeyboardUITests/KeyboardUITests
-          # - name: app
-          #   scheme: MonKeyboard
-          #   dir: .
-          #   only: -skip-testing:MonKeyboardUITests/KeyboardUITests
+          - name: keyboard
+            scheme: MonKeyboard
+            dir: .
+            only: -only-testing:MonKeyboardUITests/KeyboardUITests
+          - name: app
+            scheme: MonKeyboard
+            dir: .
+            only: -skip-testing:MonKeyboardUITests/KeyboardUITests
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -136,7 +138,7 @@ jobs:
   # system keyboard. The screenshots go into the log, as text.
   record:
     name: Record (${{ matrix.os }})
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.what == 'record'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -182,6 +184,37 @@ jobs:
       - name: Frames of main
         if: always()
         run: python3 tools/dump-recording.py before
+
+  # TEMPORARY, to be removed before merging: the package's tests on a
+  # simulator, on whichever kind of runner GitHub has one of.
+  package-sim:
+    name: Package on a simulator (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch' && inputs.what == 'package'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Choose the Xcode
+        run: |
+          xcode=/Applications/Xcode_26.6.app
+          if [ ! -d "$xcode" ]; then
+            xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' | sort -V | tail -1)
+          fi
+          echo "Xcode: $xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Test
+        working-directory: Packages/MonKeyboardKit
+        run: |
+          set -o pipefail
+          xcodebuild test -scheme MonKeyboardKit-Package \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
 
   # The one check `main` requires, so jobs can change without touching the rule.
   ci:
