@@ -27,14 +27,10 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           node tools/release/release.mjs check
           version=$(node tools/release/release.mjs version)
-          release=$(node tools/release/release.mjs has-notes)
-          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
-          if grep -qx "refs/tags/v$version" <<< "$tags"; then release=false; fi
+          release=$(node tools/release/release.mjs pending)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "$version: release=$release" >> "$GITHUB_STEP_SUMMARY"

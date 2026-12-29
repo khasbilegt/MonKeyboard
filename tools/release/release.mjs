@@ -3,8 +3,9 @@
 //
 //   node tools/release/release.mjs check             # used by CI on every PR
 //   node tools/release/release.mjs version           # prints 0.1.3
-//   node tools/release/release.mjs has-notes         # prints true or false
+//   node tools/release/release.mjs pending           # true if it has notes and no tag yet
 //   node tools/release/release.mjs testflight-notes  # the notes as plain text
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -26,6 +27,9 @@ export function projectVersion() {
 }
 
 export const notesPath = (version) => `${root}releases/${version}.md`
+
+const isTagged = (version) => execFileSync('git',
+  ['ls-remote', '--tags', 'origin', `refs/tags/v${version}`], { cwd: root, encoding: 'utf8' }).trim() !== ''
 
 /// GitHub shows the notes as Markdown; TestFlight takes plain text only, up to
 /// 4000 characters, and turns down symbols such as emoji, ✓ and angle brackets.
@@ -57,10 +61,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`${version}: ok`)
       break
     case 'version': console.log(version); break
-    case 'has-notes': console.log(existsSync(path)); break
+    case 'pending': console.log(existsSync(path) && !isTagged(version)); break
     case 'testflight-notes': console.log(notes()); break
     default:
-      console.error('usage: release.mjs check | version | has-notes | testflight-notes')
+      console.error('usage: release.mjs check | version | pending | testflight-notes')
       process.exit(2)
   }
 }

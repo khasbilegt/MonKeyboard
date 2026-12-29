@@ -1,23 +1,26 @@
+# Quick checks on every pull request. The simulator tests take much longer, so
+# they run only on a release's pull request, or by hand from the Actions tab.
+# Nothing runs on main: a pull request has to be up to date before it is merged.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      release: ${{ steps.release.outputs.pending }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +40,11 @@ jobs:
       - name: Version and release notes
         if: always()
         run: node tools/release/release.mjs check
+      - name: Is this a release?
+        id: release
+        run: |
+          pending=$(node tools/release/release.mjs pending)
+          echo "pending=$pending" | tee -a "$GITHUB_OUTPUT"
 
   package:
     name: Package tests (Mac)
@@ -73,6 +81,8 @@ jobs:
   # (actions/runner-images#15609).
   simulator:
     name: Simulator tests (${{ matrix.name }})
+    needs: lint
+    if: needs.lint.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -125,7 +135,10 @@ jobs:
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.lint.result }} ${{ needs.package.result }} ${{ needs.release-build.result }}
+          SIMULATOR: ${{ needs.simulator.result }}
         run: |
-          echo "$RESULTS"
+          echo "$RESULTS, simulator: $SIMULATOR"
           for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          # Skipped is right when this is not a release.
+          [ "$SIMULATOR" = success ] || [ "$SIMULATOR" = skipped ]

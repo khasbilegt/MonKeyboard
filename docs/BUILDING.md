@@ -48,8 +48,9 @@ xcodebuild test -project MonKeyboard.xcodeproj -scheme MonKeyboard \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
 
-CI runs all of these on every pull request, with SwiftLint (`brew install
-swiftlint`, then `swiftlint lint --strict`) and a Release build.
+Run all of them before pushing. On a pull request CI runs only the first, with
+SwiftLint (`brew install swiftlint`, then `swiftlint lint --strict`) and a
+Release build; the simulator tests run there only before a release.
 
 If `swift test` finds no Xcode, set
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.

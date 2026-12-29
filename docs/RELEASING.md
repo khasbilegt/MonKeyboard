@@ -22,7 +22,8 @@ A release is a pull request. When it is merged, the
    The same text goes to GitHub and, as plain text, to TestFlight's "What to
    Test". TestFlight takes up to 4000 characters and no emoji, `✓`, `<` or `>`;
    CI checks this.
-3. Open the pull request and merge it when CI is green.
+3. Open the pull request and merge it when CI is green. On a release, CI also
+   runs every simulator and UI test, so it takes about half an hour.
 
 The workflow then
 
