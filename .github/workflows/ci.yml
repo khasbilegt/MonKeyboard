@@ -201,9 +201,10 @@ jobs:
           WHAT: ${{ matrix.what }}
         run: |
           set -o pipefail
-          only=("-only-testing:$TESTS/testRecordSystem1US" "-only-testing:$TESTS/testRecordSystem2Mongolian")
+          only=("-only-testing:$TESTS/testRecord1SystemUS" "-only-testing:$TESTS/testRecord2SystemMongolian")
+          only+=("-only-testing:$TESTS/testRecord3ExtensionWhere")
           if [ "$WHAT" = all ]; then
-            only+=("-only-testing:$TESTS/testRecordOurKeyboard")
+            only+=("-only-testing:$TESTS/testRecord4ExtensionSession")
           fi
           for attempt in 1 2 3; do
             rm -rf "$RUNNER_TEMP/after.xcresult"
@@ -226,7 +227,8 @@ jobs:
           for attempt in 1 2 3; do
             rm -rf "$RUNNER_TEMP/before.xcresult"
             xcodebuild test -scheme MonKeyboard \
-              "-only-testing:$TESTS/testRecordOurKeyboard" \
+              "-only-testing:$TESTS/testRecord3ExtensionWhere" \
+              "-only-testing:$TESTS/testRecord4ExtensionSession" \
               -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
               -resultBundlePath "$RUNNER_TEMP/before.xcresult" \
               CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/before.log" | xcbeautify --renderer github-actions || true

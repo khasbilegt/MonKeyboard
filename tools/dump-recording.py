@@ -35,7 +35,7 @@ def emit(name, data):
 manifest = json.loads((out / "manifest.json").read_text())
 kept = []
 for test in manifest:
-    ours = "OurKeyboard" in test.get("testIdentifier", "")
+    ours = "Session" in test.get("testIdentifier", "")
     wanted = []
     for attachment in test["attachments"]:
         name = attachment["suggestedHumanReadableName"]
@@ -44,6 +44,17 @@ for test in manifest:
             wanted.append(attachment)
     kept.append({**test, "attachments": wanted})
 emit("manifest.json", json.dumps(kept, ensure_ascii=False).encode())
+# What this run measured of the system's US space bar, for the run after it:
+# xcodebuild hands TEST_RUNNER_US_BAR to the tests as US_BAR.
+for test in kept:
+    for attachment in test["attachments"]:
+        path = out / attachment["exportedFileName"]
+        if path.suffix != ".txt" or "1SystemUS" not in test.get("testIdentifier", ""):
+            continue
+        for line in path.read_text().splitlines():
+            if line.startswith("usbar\t") and os.environ.get("GITHUB_ENV"):
+                with open(os.environ["GITHUB_ENV"], "a") as env:
+                    env.write(f"TEST_RUNNER_US_BAR={line.split(chr(9))[1]}\n")
 for test in kept:
     for attachment in test["attachments"]:
         path = out / attachment["exportedFileName"]
