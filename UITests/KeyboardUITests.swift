@@ -806,6 +806,16 @@ extension XCUIApplication {
         return app
     }
 
+    /// Launch as if the keyboard were in Settings' list, or not, and had last
+    /// opened with Full Access at `lastSeen`.
+    func launch(keyboardIsOn: Bool, lastSeen: Date? = nil) {
+        let own = launchArguments
+        launchArguments += ["-AppleKeyboards", keyboardIsOn ? "(\"com.oneline.mongolian.keyboard\")" : "(\"en_US\")",
+                            "-status.keyboardLastSeen", "\(Int(lastSeen?.timeIntervalSince1970 ?? 0))"]
+        launch()
+        launchArguments = own
+    }
+
     /// The in-app keyboard (the simulator cannot run the real extension).
     func openKeyboardLab() {
         tabBars.buttons["Тохиргоо"].tap()
