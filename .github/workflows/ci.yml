@@ -110,6 +110,16 @@ jobs:
       # checks above build without the model, as any checkout does.
       - name: Speech model for voice typing
         run: tools/voice/fetch.sh
+      # A Mac that has just started may list no simulators, and xcodebuild
+      # gives up on it after a minute.
+      - name: Wait for the simulator
+        run: |
+          for _ in $(seq 30); do
+            if xcrun simctl list devices available | grep 'iPhone 17 ('; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::No iPhone 17 simulator after five minutes"
+          exit 1
       - name: Test
         working-directory: ${{ matrix.dir }}
         env:
