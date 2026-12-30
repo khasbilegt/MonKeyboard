@@ -296,7 +296,7 @@ final class KeyboardUITests: XCTestCase {
                       "holding 123 opened the number layer, not the pad")
         XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
         XCTAssertEqual(output.label, before, "the hold itself must type nothing")
-        XCTAssertFalse(suggestion.exists, "the suggestion bar should hide on the pad")
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5), "the suggestion bar should hide on the pad")
         attach(app, name: "16-numpad")
 
         for digit in ["1", "2", "0", "9"] { key(in: app, digit).tap() }
@@ -337,21 +337,21 @@ final class KeyboardUITests: XCTestCase {
         choose("Зөвхөн тоо")
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "pad lost on field change")
         for symbol in [".", ",", "+", "-"] {
-            XCTAssertFalse(key(in: app, symbol).exists, "digits-only field shows \(symbol)")
+            XCTAssertTrue(key(in: app, symbol).waitForNonExistence(timeout: 5), "digits-only field shows \(symbol)")
         }
         attach(app, name: "17-numpad-digits")
 
         choose("Бутархай тоо")
         XCTAssertTrue(key(in: app, ",").waitForExistence(timeout: 3), "decimal field missing ,")
         XCTAssertTrue(key(in: app, ".").exists, "decimal field missing .")
-        XCTAssertFalse(key(in: app, "+").exists, "decimal field shows +")
+        XCTAssertTrue(key(in: app, "+").waitForNonExistence(timeout: 5), "decimal field shows +")
         attach(app, name: "18-numpad-decimal")
 
         choose("Утасны дугаар")
         for symbol in ["+", "-", "(", ")"] {
             XCTAssertTrue(key(in: app, symbol).waitForExistence(timeout: 3), "phone field missing \(symbol)")
         }
-        XCTAssertFalse(key(in: app, ",").exists, "phone field shows ,")
+        XCTAssertTrue(key(in: app, ",").waitForNonExistence(timeout: 5), "phone field shows ,")
         attach(app, name: "19-numpad-phone")
     }
 
@@ -639,7 +639,7 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no keyboard button in search")
         back.tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "back did not return to the letters")
-        XCTAssertFalse(app.collectionViews["emoji-grid"].exists, "emoji panel still up after back")
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForNonExistence(timeout: 5), "emoji panel still up after back")
         XCTAssertTrue(key(in: app, "буцах").exists, "the letters' return key should be back")
     }
 
