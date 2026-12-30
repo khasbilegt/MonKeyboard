@@ -9,6 +9,8 @@ tools/voice/fetch.sh   # the model, 45 MB, not in the repository
 ```
 
 Without the model the app builds and works as usual, with no microphone key.
+A signed build needs it: `tools/release/archive.sh` stops without it, and the
+Release workflow downloads it. So do the simulator tests CI runs for a release.
 
 ## How it works
 

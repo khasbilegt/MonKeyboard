@@ -33,7 +33,7 @@ jobs:
       - name: Scripts
         if: always()
         run: |
-          shellcheck tools/*.sh tools/release/*.sh
+          shellcheck tools/*.sh tools/release/*.sh tools/voice/*.sh
           python3 -m compileall -q tools
           for f in tools/release/*.mjs; do node --check "$f"; done
           node --test tools/release/*.test.mjs
@@ -106,6 +106,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # What is released has voice typing, so it is tested with it. The quick
+      # checks above build without the model, as any checkout does.
+      - name: Speech model for voice typing
+        run: tools/voice/fetch.sh
       - name: Test
         working-directory: ${{ matrix.dir }}
         env:
