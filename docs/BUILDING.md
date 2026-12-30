@@ -39,18 +39,24 @@ install new builds over the old one.
 # Engine, layout and input logic, on the Mac
 cd Packages/MonKeyboardKit && swift test
 
-# The same package with its UIKit tests, in a simulator
-xcodebuild test -scheme MonKeyboardKit-Package \
+# The same package with its UIKit tests, in a simulator, one at a time: some
+# measure speed
+xcodebuild test -scheme MonKeyboardKit-Package -parallel-testing-enabled NO \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 
 # UI tests of the app and the keyboard, from the repository root
 xcodebuild test -project MonKeyboard.xcodeproj -scheme MonKeyboard \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+
+# A Release build for a device
+xcodebuild build -project MonKeyboard.xcodeproj -scheme MonKeyboard \
+  -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 ```
 
-Run all of them before pushing. On a pull request CI runs only the first, with
-SwiftLint (`brew install swiftlint`, then `swiftlint lint --strict`) and a
-Release build; the simulator tests run there only before a release.
+Run all of them before pushing: CI runs none of them, only SwiftLint
+(`brew install swiftlint`, then `swiftlint lint --strict`) and checks that need
+no Mac. The voice typing tests are skipped without the speech model
+([VOICE.md](VOICE.md)), so fetch it first.
 
 If `swift test` finds no Xcode, set
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
