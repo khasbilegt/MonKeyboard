@@ -190,39 +190,35 @@ private struct TryItCard: View {
         .padding(.vertical, 6)
     }
 
-    @Namespace private var glass
-
-    /// Clear and done as one Liquid Glass group: a circle with one button,
-    /// a capsule with both. Each button carries its own glass, unioned into
-    /// the one shape. Glass laid over the whole row instead made iOS 27 give
-    /// the capsule's frame to the last button, so VoiceOver (and XCUITest)
-    /// activated "done" at the capsule's centre, on the clear button.
+    /// Clear and done on one piece of Liquid Glass: a circle with one button, a
+    /// capsule with both. The glass is a layer of its own behind them. On the
+    /// buttons, joined or not, iOS 27 gives the last one the whole capsule's
+    /// frame, so VoiceOver (and XCUITest) activated "done" on the clear button.
     @ViewBuilder private var actions: some View {
         if !text.isEmpty || focused {
-            GlassEffectContainer {
-                HStack(spacing: 0) {
-                    if !text.isEmpty {
-                        Button("Арилгах", systemImage: "eraser") { text = "" }
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, height: 36)
-                            .padding(.leading, 2)
-                            .padding(.trailing, focused ? 0 : 2)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .glassEffectUnion(id: "actions", namespace: glass)
-                    }
-                    if focused {
-                        Button("Болсон", systemImage: "checkmark") { focused = false }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.tint)
-                            .frame(width: 40, height: 36)
-                            .padding(.trailing, 2)
-                            .padding(.leading, text.isEmpty ? 2 : 0)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .glassEffectUnion(id: "actions", namespace: glass)
-                    }
+            HStack(spacing: 0) {
+                if !text.isEmpty {
+                    Button("Арилгах", systemImage: "eraser") { text = "" }
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, height: 36)
+                        .padding(.leading, 2)
+                        .padding(.trailing, focused ? 0 : 2)
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+                if focused {
+                    Button("Болсон", systemImage: "checkmark") { focused = false }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.tint)
+                        .frame(width: 40, height: 36)
+                        .padding(.trailing, 2)
+                        .padding(.leading, text.isEmpty ? 2 : 0)
+                }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .background {
+                Color.clear
+                    .glassEffect(.regular, in: .capsule)
+                    .accessibilityHidden(true)
             }
             .transition(.scale.combined(with: .opacity))
         }
