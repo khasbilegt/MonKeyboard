@@ -72,6 +72,9 @@ jobs:
           uploaded=$(node tools/release/testflight.mjs uploaded "$VERSION" "$number")
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "uploaded=$uploaded" >> "$GITHUB_OUTPUT"
+      - name: Speech model for voice typing
+        if: steps.build.outputs.uploaded == 'false'
+        run: tools/voice/fetch.sh
       - name: Archive and sign
         if: steps.build.outputs.uploaded == 'false'
         env:

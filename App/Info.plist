@@ -6,6 +6,8 @@
 	<array>
 		<string>com.oneline.mongolian.backup</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Микрофоноор таны яриаг сонсож бичвэр болгоход ашиглана. Таны яриа хаашаа ч илгээгдэхгүй, энэ төхөөрөмж дээр боловсруулагдана.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

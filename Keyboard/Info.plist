@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Микрофоноор таны яриаг сонсож бичвэр болгоход ашиглана. Таны яриа хаашаа ч илгээгдэхгүй, энэ төхөөрөмж дээр боловсруулагдана.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

@@ -15,3 +15,5 @@ tools/counts.tsv
 tools/suspicious-words.tsv
 tools/suspicious-words-checked.tsv
 __pycache__/
+# The speech model: tools/voice/fetch.sh
+Packages/MonKeyboardKit/SharedData/Voice/

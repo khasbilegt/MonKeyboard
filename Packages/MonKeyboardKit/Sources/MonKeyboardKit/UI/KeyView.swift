@@ -28,6 +28,8 @@ final class KeyView: UIView {
     var stripStyle = false
     /// Return as the system's blue ✓ (emoji search).
     var doneStyle = false
+    /// The microphone key while it listens: filled, like shift in caps lock.
+    var isListening = false
 
     private let label = UILabel()
     /// Caption of the key that returns to the letter layer: the letter
@@ -147,6 +149,7 @@ final class KeyView: UIView {
             case .switchLayer(.numpad): "numpad"
             case .nextKeyboard: "Next keyboard"
             case .emoji: "emoji"
+            case .dictation: isListening ? "яриа таних зогсоох" : "яриа таних"
             }
         }
         set {}
@@ -295,6 +298,12 @@ final class KeyView: UIView {
         case .emoji:
             imageView.isHidden = false
             imageView.image = dark ? EmojiKeyIcon.solid : EmojiKeyIcon.line
+        case .dictation:
+            imageView.isHidden = false
+            imageView.image = UIImage(
+                systemName: isListening ? "mic.fill" : "mic",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18.5, weight: .regular)
+            )
         }
     }
 
@@ -303,7 +312,7 @@ final class KeyView: UIView {
     private static let keycapQuotes = ["\"": "”", "'": "’"]
 
     /// Shift is on: the dark keyboard lights its key as well as filling the
-    /// arrow.
+    /// arrow. The microphone does the same while it listens.
     private var isShiftOn = false
 
     private func keyColor(pressed: Bool) -> UIColor {
@@ -322,7 +331,7 @@ final class KeyView: UIView {
         let special = isSpecial || key.action == .space
         if dark {
             // Gray 68, 105 and 130 over the panel's 32.
-            if special, pressed || isShiftOn { return UIColor(white: 1, alpha: 0.44) }
+            if special, pressed || isShiftOn || isListening { return UIColor(white: 1, alpha: 0.44) }
             return UIColor(white: 1, alpha: pressed ? 0.327 : 0.16)
         }
         guard pressed else { return .white }

@@ -72,6 +72,7 @@ final class BackupUITests: XCTestCase {
     @MainActor
     func testHomeFollowsFullAccess() throws {
         let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-settings.voiceTyping", "NO"] // the microphone has tests of its own
         app.launchArguments += ["-setup.fromTheStart", "NO"]
         app.launch(keyboardIsOn: true)
         let card = app.staticTexts["Бүрэн эрх олгоорой"]
@@ -92,7 +93,7 @@ final class BackupUITests: XCTestCase {
     @MainActor
     func testFullAccessTakenBackWhileClosed() throws {
         let app = XCUIApplication.monKeyboard()
-        app.launchArguments += ["-setup.fromTheStart", "NO"]
+        app.launchArguments += ["-settings.voiceTyping", "NO", "-setup.fromTheStart", "NO"]
         app.launch(keyboardIsOn: true, lastSeen: .now - 60)
         let card = app.staticTexts["Бүрэн эрх олгоорой"]
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
@@ -118,23 +119,71 @@ final class BackupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Гараа асаагаарай"].waitForExistence(timeout: 5), "takes a removed keyboard for on")
     }
 
-    /// One step at a time, and nothing once the last is done.
+    /// One step at a time; the microphone comes last, once the keyboard has
+    /// Full Access.
     @MainActor
     func testSetupStepsOneByOne() throws {
         let app = XCUIApplication.monKeyboard()
+        app.resetAuthorizationStatus(for: .microphone)
         app.launch(keyboardIsOn: false)
         XCTAssertTrue(app.staticTexts["Гараа асаагаарай"].waitForExistence(timeout: 5), "no setup card")
         XCTAssertTrue(app.buttons["Тохиргоо нээх"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["Алхам 1/2"].exists)
         XCTAssertFalse(app.staticTexts["Бүрэн эрх олгоорой"].exists, "more than one step at a time")
         attach(app, name: "34-setup-keyboard")
+        try XCTSkipUnless(app.descendants(matching: .any)["Алхам 1/3"].exists, "this build has no voice model")
 
         app.terminate()
-        app.launch(keyboardIsOn: true)
-        XCTAssertTrue(app.staticTexts["Бүрэн эрх олгоорой"].waitForExistence(timeout: 5), "Full Access's turn did not come")
-        XCTAssertTrue(app.descendants(matching: .any)["Алхам 2/2"].exists)
-        keyboardOpens("full-access")
-        XCTAssertTrue(app.buttons["Тохиргоо нээх"].waitForNonExistence(timeout: 5), "still asking")
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        let next = app.buttons["Үргэлжлүүлэх"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "the microphone's turn did not come")
+        XCTAssertTrue(app.descendants(matching: .any)["Алхам 3/3"].exists)
+        attach(app, name: "34-setup-microphone")
+        next.tap()
+        answerMicrophoneQuestion(allow: true)
+        XCTAssertTrue(next.waitForNonExistence(timeout: 10), "still asking")
+        XCTAssertFalse(app.buttons["Тохиргоо нээх"].exists)
+    }
+
+    /// Someone who has the keyboard already is asked for the microphone alone.
+    @MainActor
+    func testMicrophoneCardForAnExistingUser() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-setup.fromTheStart", "NO"]
+        app.resetAuthorizationStatus(for: .microphone)
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        try XCTSkipUnless(app.staticTexts["Дуугаараа бичээрэй"].waitForExistence(timeout: 5),
+                          "this build has no voice model")
+        XCTAssertFalse(app.buttons["Тохиргоо нээх"].exists, "asks for what is already given")
+        XCTAssertFalse(app.descendants(matching: .any)["Алхам 3/3"].exists, "counts steps for one permission")
+        attach(app, name: "34-microphone-card")
+        app.buttons["Үргэлжлүүлэх"].tap()
+        answerMicrophoneQuestion(allow: false)
+        // Refused: iOS will not ask again, so the same card leads to Settings.
+        XCTAssertTrue(app.buttons["Тохиргоо нээх"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Дуугаараа бичээрэй"].exists)
+        XCTAssertFalse(app.buttons["Үргэлжлүүлэх"].exists, "a button that does nothing")
+
+        // Voice typing switched off needs no microphone, so the card goes.
+        for (isOn, value) in [(false, "0"), (true, "1")] {
+            app.openDeveloperSettings()
+            let voiceTyping = app.switches["Яриа таних"].firstMatch
+            XCTAssertTrue(voiceTyping.waitForExistence(timeout: 5))
+            voiceTyping.switches.firstMatch.tap()
+            XCTAssertEqual(voiceTyping.value as? String, value, "the switch did not stay")
+            app.navigationBars.buttons.firstMatch.tap()
+            app.tabBars.buttons["Нүүр"].tap()
+            XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["Дуугаараа бичээрэй"].exists, isOn, "voice typing is \(isOn ? "on" : "off")")
+        }
+        attach(app, name: "34-microphone-refused")
+    }
+
+    @MainActor
+    private func answerMicrophoneQuestion(allow: Bool) {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "iOS did not ask")
+        alert.buttons.element(boundBy: allow ? 1 : 0).tap()
     }
 
     /// What the extension posts (KeyboardReports).

@@ -33,7 +33,7 @@ jobs:
       - name: Scripts
         if: always()
         run: |
-          shellcheck tools/*.sh tools/release/*.sh
+          shellcheck tools/*.sh tools/release/*.sh tools/voice/*.sh
           python3 -m compileall -q tools
           for f in tools/release/*.mjs; do node --check "$f"; done
           node --test tools/release/*.test.mjs
@@ -92,29 +92,46 @@ jobs:
           - name: package
             scheme: MonKeyboardKit-Package
             dir: Packages/MonKeyboardKit
+            # One at a time: some tests measure speed, and WebKit needs the
+            # processor to itself to start in time.
+            options: -parallel-testing-enabled NO
           - name: keyboard
             scheme: MonKeyboard
             dir: .
-            only: -only-testing:MonKeyboardUITests/KeyboardUITests
+            options: -only-testing:MonKeyboardUITests/KeyboardUITests
           - name: app
             scheme: MonKeyboard
             dir: .
-            only: -skip-testing:MonKeyboardUITests/KeyboardUITests
+            options: -skip-testing:MonKeyboardUITests/KeyboardUITests
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # What is released has voice typing, so it is tested with it. The quick
+      # checks above build without the model, as any checkout does.
+      - name: Speech model for voice typing
+        run: tools/voice/fetch.sh
+      # A Mac that has just started may list no simulators, and xcodebuild
+      # gives up on it after a minute.
+      - name: Wait for the simulator
+        run: |
+          for _ in $(seq 30); do
+            if xcrun simctl list devices available | grep 'iPhone 17 ('; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::No iPhone 17 simulator after five minutes"
+          exit 1
       - name: Test
         working-directory: ${{ matrix.dir }}
         env:
           SCHEME: ${{ matrix.scheme }}
-          ONLY: ${{ matrix.only }}
+          OPTIONS: ${{ matrix.options }}
         run: |
           set -o pipefail
-          # shellcheck disable=SC2086 # ONLY is empty or one argument
-          xcodebuild test -scheme "$SCHEME" $ONLY \
+          # shellcheck disable=SC2086 # OPTIONS is one or more arguments
+          xcodebuild test -scheme "$SCHEME" $OPTIONS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions

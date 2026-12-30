@@ -1,3 +1,4 @@
+import MonKeyboardKit
 import SwiftUI
 
 struct AboutView: View {
@@ -16,8 +17,8 @@ struct AboutView: View {
 
             Section("Нууцлал") {
                 Text("""
-                MonKeyboard таны бичсэн зүйлийг бидэн рүү ч, өөр хэн рүү ч \
-                илгээдэггүй. Апп, гар хоёрт сүлжээний код байхгүй. Таны үгс, \
+                MonKeyboard таны бичсэн, хэлсэн зүйлийг бидэн рүү ч, өөр хэн \
+                рүү ч илгээдэггүй. Апп, гар хоёрт сүлжээний код байхгүй. Таны үгс, \
                 товчлол, бичсэнээс сурсан зүйлс утсан дээр тань хадгалагдана. \
                 iCloud нөөцлөлтийг асаавал тэдгээр нь таны өөрийн iCloud-д мөн \
                 хадгалагдах бөгөөд бид түүнийг харах боломжгүй.
@@ -45,6 +46,7 @@ struct AboutView: View {
                 • Unicode CLDR — эможигийн түлхүүр үгс (Unicode License v3)
                 """)
                 .font(.callout)
+                licence("Licences/unicode", title: "Unicode CLDR: лиценз")
             }
 
             Section("Нээлттэй эхийн сан") {
@@ -55,8 +57,59 @@ struct AboutView: View {
                 (MIT) орсон.
                 """)
                 .font(.callout)
+                Text("""
+                tinyasr, dkaraush (Apache 2.0) — яриаг утсан дээр тань бичвэр \
+                болгох сан, монгол хэлний загвар. Загварыг голчлон YODAS v3 \
+                (ESPnet, CC BY) ярианы сангаар сургасан.
+                """)
+                .font(.callout)
+                Text("""
+                Silero VAD, © Silero Team (MIT) — яриа хаана эхэлж, хаана \
+                дууссаныг таньна.
+                """)
+                .font(.callout)
+                licence("Licences/kenlm", title: "KenLM: LGPL, BSD, MIT лиценз")
+                licence("Voice/tinyasr-LICENSE", title: "tinyasr: Apache 2.0 лиценз")
+                licence("Voice/silero-vad-LICENSE", title: "Silero VAD: MIT лиценз")
             }
         }
         .navigationTitle("Тухай")
+    }
+
+    /// The two in `Voice` come with the speech model (tools/voice/fetch.sh); a
+    /// build without the model has neither.
+    @ViewBuilder
+    private func licence(_ file: String, title: String) -> some View {
+        if let url = SharedData.url(file, "txt") {
+            NavigationLink(title) { LicenceView(title: title, url: url) }
+        }
+    }
+}
+
+/// A licence's own text, word for word. Paragraph by paragraph: the LGPL is
+/// too long for one `Text`.
+private struct LicenceView: View {
+    let title: String
+    let url: URL
+
+    private var paragraphs: [String] {
+        ((try? String(contentsOf: url, encoding: .utf8)) ?? "").components(separatedBy: "\n\n")
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                }
+            }
+            .font(.footnote)
+            .textSelection(.enabled)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

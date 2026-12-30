@@ -18,6 +18,14 @@ build=$1
 method=${3:-app-store-connect}
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
+# The app builds without the speech model, only with no microphone key and
+# nothing to say so. A signed build must have it, and the licences with it.
+for file in mn.tzf silero_vad.onnx tinyasr.wasm tinyasr-relaxed.wasm \
+  tinyasr-LICENSE.txt silero-vad-LICENSE.txt; do
+  [ -s "Packages/MonKeyboardKit/SharedData/Voice/$file" ] ||
+    { echo "no $file for voice typing: run tools/voice/fetch.sh" >&2; exit 1; }
+done
+
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM: *"?([A-Z0-9]+)"?.*/\1/p' project.yml)
 
 xcodebuild archive -project MonKeyboard.xcodeproj -scheme MonKeyboard \

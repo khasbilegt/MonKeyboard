@@ -30,8 +30,9 @@ A release is a pull request. When it is merged, the
 
 The workflow then
 
-- builds and signs the app, with the number of commits on `main` as its build
-  number, and uploads it to TestFlight;
+- downloads the speech model for voice typing ([VOICE.md](VOICE.md)), then builds
+  and signs the app, with the number of commits on `main` as its build number,
+  and uploads it to TestFlight;
 - writes the test note, adds the build to the public group and submits it for
   Apple's beta review (internal testers get it without a review);
 - creates the tag `v<version>` and the GitHub release: the notes, then the list
@@ -44,6 +45,7 @@ A version whose tag exists is never released again.
 To try a commit on a phone before it is released:
 
 ```sh
+tools/voice/fetch.sh   # once per checkout: the speech model
 tools/install.sh
 ```
 

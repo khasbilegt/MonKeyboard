@@ -1,0 +1,178 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src monkeyboard-voice:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:">
+<!-- Voice typing (VoiceRecognizer.swift): the microphone and the speech recogniser, in WebKit's process instead of the
+     keyboard's. Everything is served from the app itself; the policy above leaves no way to reach the network.
+     The worker follows tinyasr's web demo (Apache-2.0, github.com/dkaraush/tinyasr). -->
+<script id="recogniser" type="text/plain">
+let x, model, session = 0, id = 0, lang, clock;
+const memory = () => new Uint8Array(x.memory.buffer);
+const string = p => { const m = memory(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.slice(p, e)); };
+const put = bytes => { const p = x.tinyasr_alloc(bytes.length); memory().set(bytes, p); return p; };
+function check(p, err) { if (!p) throw new Error(string(err) || "tinyasr failed"); return p; }
+function finish() {
+  if (!session) return;
+  postMessage({ type: "text", id, json: string(x.tinyasr_session_finish(session)) });
+  x.tinyasr_session_free(session); session = 0;
+}
+onmessage = ({ data: m }) => {
+  try {
+    if (m.type === "load") {
+      const started = performance.now(), env = { now: () => performance.now() / 1000 };
+      x = new WebAssembly.Instance(new WebAssembly.Module(m.wasm), { env }).exports;
+      const asr = new Uint8Array(m.model), vad = new Uint8Array(m.vad), err = x.tinyasr_alloc(512);
+      const a = put(asr), v = put(vad);
+      model = check(x.tinyasr_load(a, asr.length, v, vad.length, err, 512), err);
+      x.tinyasr_dealloc(a, asr.length); x.tinyasr_dealloc(v, vad.length); x.tinyasr_dealloc(err, 512);
+      lang = put(new TextEncoder().encode("mn\0")); clock = x.tinyasr_clock();
+      postMessage({ type: "loaded", ms: Math.round(performance.now() - started), mb: Math.round(x.memory.buffer.byteLength / 1048576) });
+    } else if (m.type === "start") {
+      if (session) { x.tinyasr_session_free(session); session = 0; }
+      id = m.id;
+      const err = x.tinyasr_alloc(512);
+      session = check(x.tinyasr_session_new(model, lang, clock, 0, 0, err, 512), err);
+      x.tinyasr_dealloc(err, 512);
+    } else if (m.type === "audio" && session) {
+      const started = performance.now(), bytes = m.pcm.length * 4, p = x.tinyasr_alloc(bytes);
+      new Float32Array(x.memory.buffer, p, m.pcm.length).set(m.pcm);
+      const json = string(x.tinyasr_session_push(session, p, m.pcm.length));
+      x.tinyasr_dealloc(p, bytes);
+      postMessage({ type: "text", id, json, audio: m.pcm.length / 16, ms: performance.now() - started });
+    } else if (m.type === "stop") {
+      finish(); postMessage({ type: "stopped", id });
+    } else if (m.type === "cancel" && session) {
+      x.tinyasr_session_free(session); session = 0;
+    }
+  } catch (error) { postMessage({ type: "error", text: String(error && error.message || error) }); }
+};
+</script>
+<script id="microphone" type="text/plain">
+// The device's own rate down to 16 kHz: a 3-tap average, then linear interpolation. 40 ms pieces.
+registerProcessor("microphone", class extends AudioWorkletProcessor {
+  constructor() { super(); this.rate = sampleRate / 16000; this.at = 0; this.lastIn = 0; this.lastOut = 0; this.out = []; }
+  process([[input]]) {
+    if (!input) return true;
+    const n = input.length, smooth = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const before = i ? input[i - 1] : this.lastIn, after = i + 1 < n ? input[i + 1] : input[i];
+      smooth[i] = this.rate >= 2 ? (before + input[i] + after) / 3 : input[i];
+    }
+    let t = this.at;
+    for (; t < n - 1; t += this.rate) {
+      const k = Math.floor(t), a = k < 0 ? this.lastOut : smooth[k];
+      this.out.push(a + (smooth[k + 1] - a) * (t - k));
+    }
+    this.at = t - n; this.lastIn = input[n - 1]; this.lastOut = smooth[n - 1];
+    if (this.out.length >= 640) { const pcm = Float32Array.from(this.out); this.out = []; this.port.postMessage(pcm, [pcm.buffer]); }
+    return true;
+  }
+});
+</script>
+<script>
+const tell = message => webkit.messageHandlers.voice.postMessage(message);
+const source = id => URL.createObjectURL(new Blob([document.getElementById(id).textContent], { type: "text/javascript" }));
+let worker, loading, waiting = null, microphone = null, take = 0, heartbeat = 0, heard = 0, spent = 0;
+let session = 0, sessions = 0; // what the worker says about any other session is out of date
+
+// In parts, one after another, so the keyboard never holds more than one of them.
+async function file(name) {
+  const parts = []; let length = 0;
+  for (let i = 0; ; i++) {
+    const reply = await fetch(`monkeyboard-voice://app/${name}?part=${i}`);
+    if (!reply.ok) throw new Error(`${name}: ${reply.status}`);
+    const part = new Uint8Array(await reply.arrayBuffer());
+    if (!part.length) break;
+    parts.push(part); length += part.length;
+  }
+  const whole = new Uint8Array(length); let at = 0;
+  for (const part of parts) { whole.set(part, at); at += part.length; }
+  return whole.buffer;
+}
+function load() {
+  return loading ??= (async () => {
+    let wasm = await file("tinyasr-relaxed.wasm");
+    if (!WebAssembly.validate(wasm)) wasm = await file("tinyasr.wasm");
+    const vad = await file("silero_vad.onnx"), model = await file("mn.tzf");
+    worker = new Worker(source("recogniser"));
+    await new Promise((resolve, reject) => {
+      worker.onerror = event => reject(new Error(event.message || "worker failed"));
+      worker.onmessage = ({ data: m }) => {
+        if (m.type === "loaded") { tell(m); resolve(); }
+        else if (m.type === "error") reject(new Error(m.text));
+      };
+      worker.postMessage({ type: "load", wasm, vad, model }, [wasm, vad, model]);
+    });
+    worker.onerror = event => fail(event.message);
+    worker.onmessage = ({ data: m }) => {
+      if (m.type === "error") return fail(m.text);
+      if (m.id !== session) return;
+      if (m.type === "stopped") return stopped();
+      heard += m.audio || 0; spent += m.ms || 0;
+      if (m.json !== "[]") tell({ type: "text", json: m.json });
+    };
+  })().catch(error => { loading = undefined; throw error; });
+}
+function stopped() { session = 0; tell({ type: "stopped", heard: Math.round(heard), spent: Math.round(spent) }); }
+function fail(text) { closeMicrophone(); take++; waiting = null; tell({ type: "error", text: String(text) }); }
+function closeMicrophone() {
+  if (!microphone) return;
+  microphone.stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
+  microphone.context.close(); microphone = null;
+  if (navigator.audioSession) navigator.audioSession.type = "auto";
+}
+// What is said while the model loads waits here, so the first words are not lost.
+function hear(pcm) { if (waiting) waiting.push(pcm); else worker.postMessage({ type: "audio", pcm }, [pcm.buffer]); }
+
+async function start() {
+  const mine = ++take; closeMicrophone(); beat(); session = 0; waiting = []; heard = spent = 0;
+  try {
+    if (!navigator.mediaDevices) throw new Error("no microphone in this context");
+    if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+    if (mine !== take) return stream.getTracks().forEach(track => track.stop());
+    const context = new AudioContext(); microphone = { stream, context };
+    stream.getTracks().forEach(track => { track.onended = () => stop(); });
+    await context.audioWorklet.addModule(source("microphone"));
+    if (mine !== take) return;
+    const node = new AudioWorkletNode(context, "microphone");
+    node.port.onmessage = event => { if (mine === take) hear(event.data); };
+    context.createMediaStreamSource(stream).connect(node);
+    if (context.state === "suspended") await context.resume();
+    if (mine !== take) return;
+    tell({ type: "listening" });
+    await load();
+    if (mine !== take) return;
+    begin();
+  } catch (error) { if (mine === take) fail(error && error.message || error); }
+}
+function begin() {
+  worker.postMessage({ type: "start", id: session = ++sessions });
+  const said = waiting; waiting = null; said.forEach(hear);
+}
+// Stop listening and say what is left; with the model still loading, once it has loaded.
+async function stop() {
+  if (!microphone) return session || stopped(); // already off: nothing more will come
+  const mine = ++take; closeMicrophone();
+  try {
+    await load(); if (mine !== take) return;
+    if (waiting) begin();
+    worker.postMessage({ type: "stop" });
+  } catch (error) { if (mine === take) fail(error && error.message || error); }
+}
+function cancel() { take++; session = 0; waiting = null; closeMicrophone(); if (worker) worker.postMessage({ type: "cancel" }); }
+
+// The keyboard can vanish without a word. When it stops saying it is there, so does the microphone.
+function beat() { heartbeat = performance.now(); }
+setInterval(() => { if (microphone && performance.now() - heartbeat > 3000) { cancel(); stopped(); } }, 500);
+addEventListener("pagehide", cancel);
+
+// For tests: 16 kHz samples in the microphone's place.
+async function hearSamples(base64) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0)), pcm = new Float32Array(bytes.buffer);
+  take++; heard = spent = 0; await load(); waiting = []; begin();
+  for (let i = 0; i < pcm.length; i += 640) hear(pcm.slice(i, i + 640));
+  worker.postMessage({ type: "stop" });
+}
+load().catch(() => {}); // while the starting tone plays; start() tries again
+tell({ type: "ready", secure: isSecureContext, microphone: !!navigator.mediaDevices });
+</script>

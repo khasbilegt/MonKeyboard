@@ -291,10 +291,12 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "123").press(forDuration: 0.9)
 
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing 5")
-        XCTAssertFalse(key(in: app, "₮").exists, "holding 123 opened the number layer, not the pad")
+        // The number layer has a 5 too, and is what shows until the hold counts.
+        XCTAssertTrue(key(in: app, "₮").waitForNonExistence(timeout: 5),
+                      "holding 123 opened the number layer, not the pad")
         XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
         XCTAssertEqual(output.label, before, "the hold itself must type nothing")
-        XCTAssertFalse(suggestion.exists, "the suggestion bar should hide on the pad")
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5), "the suggestion bar should hide on the pad")
         attach(app, name: "16-numpad")
 
         for digit in ["1", "2", "0", "9"] { key(in: app, digit).tap() }
@@ -335,21 +337,21 @@ final class KeyboardUITests: XCTestCase {
         choose("Зөвхөн тоо")
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "pad lost on field change")
         for symbol in [".", ",", "+", "-"] {
-            XCTAssertFalse(key(in: app, symbol).exists, "digits-only field shows \(symbol)")
+            XCTAssertTrue(key(in: app, symbol).waitForNonExistence(timeout: 5), "digits-only field shows \(symbol)")
         }
         attach(app, name: "17-numpad-digits")
 
         choose("Бутархай тоо")
         XCTAssertTrue(key(in: app, ",").waitForExistence(timeout: 3), "decimal field missing ,")
         XCTAssertTrue(key(in: app, ".").exists, "decimal field missing .")
-        XCTAssertFalse(key(in: app, "+").exists, "decimal field shows +")
+        XCTAssertTrue(key(in: app, "+").waitForNonExistence(timeout: 5), "decimal field shows +")
         attach(app, name: "18-numpad-decimal")
 
         choose("Утасны дугаар")
         for symbol in ["+", "-", "(", ")"] {
             XCTAssertTrue(key(in: app, symbol).waitForExistence(timeout: 3), "phone field missing \(symbol)")
         }
-        XCTAssertFalse(key(in: app, ",").exists, "phone field shows ,")
+        XCTAssertTrue(key(in: app, ",").waitForNonExistence(timeout: 5), "phone field shows ,")
         attach(app, name: "19-numpad-phone")
     }
 
@@ -472,10 +474,30 @@ final class KeyboardUITests: XCTestCase {
         app.buttons["Тухай ба нууцлал"].firstMatch.tap()
         app.buttons["Нууцлалын бодлого"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Бүрэн эрх (Full Access)"].waitForExistence(timeout: 5), "policy did not load")
+        XCTAssertTrue(app.staticTexts["Микрофон"].exists, "the policy says nothing about the microphone")
         attach(app, name: "25-policy")
         app.buttons["English"].tap()
         XCTAssertTrue(app.staticTexts["What stays on your phone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Microphone"].exists)
         attach(app, name: "25-policy-english")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let credit = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Silero VAD, ©'")).firstMatch
+        for _ in 0..<5 where !(credit.exists && credit.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(credit.exists, "no credit for the speech model")
+        app.collectionViews.firstMatch.swipeUp()
+        attach(app, name: "26-credits")
+        XCTAssertTrue(app.buttons["KenLM: LGPL, BSD, MIT лиценз"].exists)
+        // The last two come with the model; a build without it has neither.
+        for (link, text) in [("KenLM: LGPL, BSD, MIT лиценз", "Lesser General Public License"),
+                             ("tinyasr: Apache 2.0 лиценз", "Apache License"),
+                             ("Silero VAD: MIT лиценз", "Silero Team")] where app.buttons[link].exists {
+            app.buttons[link].firstMatch.tap()
+            let licence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            XCTAssertTrue(licence.waitForExistence(timeout: 5), "\(link): no text")
+            attach(app, name: "26-\(text)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
     }
 
     /// Every list has the same two header buttons, and a word can be removed by
@@ -617,7 +639,7 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no keyboard button in search")
         back.tap()
         XCTAssertTrue(key(in: app, "ө").waitForExistence(timeout: 5), "back did not return to the letters")
-        XCTAssertFalse(app.collectionViews["emoji-grid"].exists, "emoji panel still up after back")
+        XCTAssertTrue(app.collectionViews["emoji-grid"].waitForNonExistence(timeout: 5), "emoji panel still up after back")
         XCTAssertTrue(key(in: app, "буцах").exists, "the letters' return key should be back")
     }
 
@@ -693,6 +715,52 @@ final class KeyboardUITests: XCTestCase {
         for _ in 0..<4 where !last.isHittable { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(last.isHittable, "the introduction did not scroll to its last feature")
         attach(app, name: "intro-scrolled")
+    }
+
+    /// The microphone key: right of the space bar, lit while it listens, and
+    /// typing again after. Uses this Mac's microphone; what it hears is not
+    /// checked. Needs the model (tools/voice/fetch.sh).
+    @MainActor
+    func testMicrophoneKey() throws {
+        let app = XCUIApplication.monKeyboard()
+        // Someone who has the keyboard and has not been asked yet.
+        app.resetAuthorizationStatus(for: .microphone)
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        let allowMicrophone = app.buttons["Үргэлжлүүлэх"]
+        try XCTSkipUnless(allowMicrophone.waitForExistence(timeout: 10), "the model is not in this build")
+        app.openKeyboardLab()
+        XCTAssertTrue(key(in: app, "зай").waitForExistence(timeout: 10), "keyboard not rendered")
+        let microphone = key(in: app, "яриа таних")
+        XCTAssertFalse(microphone.exists, "a microphone key that cannot listen")
+        attach(app, name: "voice-0-not-allowed")
+
+        app.terminate()
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        XCTAssertTrue(allowMicrophone.waitForExistence(timeout: 10))
+        allowMicrophone.tap()
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "iOS did not ask")
+        question.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(allowMicrophone.waitForNonExistence(timeout: 10), "the card stayed")
+        app.openKeyboardLab()
+        XCTAssertTrue(microphone.waitForExistence(timeout: 10), "no key though the microphone is allowed")
+        XCTAssertEqual(microphone.frame.minX, key(in: app, "зай").frame.maxX, accuracy: 1)
+        XCTAssertEqual(microphone.frame.maxX, key(in: app, "буцах").frame.minX, accuracy: 1)
+        attach(app, name: "voice-1-key")
+
+        microphone.tap()
+        let stop = key(in: app, "яриа таних зогсоох")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the key did not light up")
+        XCTAssertTrue(app.staticTexts["Сонсож байна…"].waitForExistence(timeout: 30), "never started listening")
+        attach(app, name: "voice-2-listening")
+        stop.tap()
+        XCTAssertTrue(microphone.waitForExistence(timeout: 10), "the key stayed lit")
+
+        // Whatever was heard, the keys type again.
+        let output = app.staticTexts["labOutput"], before = output.label
+        key(in: app, "ө").tap()
+        XCTAssertNotEqual(output.label, before)
+        attach(app, name: "voice-3-stopped")
     }
 
     @MainActor
@@ -818,6 +886,11 @@ extension XCUIApplication {
 
     /// The in-app keyboard (the simulator cannot run the real extension).
     func openKeyboardLab() {
+        openDeveloperSettings()
+        buttons["Keyboard Lab"].firstMatch.tap()
+    }
+
+    func openDeveloperSettings() {
         tabBars.buttons["Тохиргоо"].tap()
         // Last row of the list, below the fold on smaller screens.
         let developer = buttons["Хөгжүүлэгч"].firstMatch
@@ -825,6 +898,5 @@ extension XCUIApplication {
             collectionViews.firstMatch.swipeUp()
         }
         developer.tap()
-        buttons["Keyboard Lab"].firstMatch.tap()
     }
 }

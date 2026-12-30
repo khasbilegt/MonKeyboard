@@ -40,34 +40,34 @@ public enum MongolianLayout {
         "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя".map(String.init)
     )
 
-    public static func letters(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
+    public static func letters(withGlobe globe: Bool = true, emoji: Bool = false, dictation: Bool = false) -> LayerLayout {
         var rows: [[Key]] = letterRows.map { row in
             row.map { key($0) }
         }
         // 1.37 letter widths: the system Mongolian keyboard's shift and
         // delete (35.8 pt beside 26.2 pt letters on a 393 pt iPhone).
         rows[2] = [Key(.shift, width: 1.37)] + rows[2] + [Key(.backspace, width: 1.37)]
-        rows.append(bottomRow(switchTo: .numbers, globe: globe, emoji: emoji))
+        rows.append(bottomRow(switchTo: .numbers, globe: globe, emoji: emoji, dictation: dictation))
         return LayerLayout(rows: rows)
     }
 
-    public static func numbers(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
+    public static func numbers(withGlobe globe: Bool = true, emoji: Bool = false, dictation: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
             ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { key($0) },
             ["-", "/", ":", ";", "(", ")", "₮", "&", "@", "\""].map { key($0) },
         ]
         rows.append(punctuationRow(switchTo: .symbols))
-        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
+        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji, dictation: dictation))
         return LayerLayout(rows: rows)
     }
 
-    public static func symbols(withGlobe globe: Bool = true, emoji: Bool = false) -> LayerLayout {
+    public static func symbols(withGlobe globe: Bool = true, emoji: Bool = false, dictation: Bool = false) -> LayerLayout {
         var rows: [[Key]] = [
             ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="].map { key($0) },
             ["_", "\\", "|", "~", "<", ">", "$", "¥", "₽", "•"].map { key($0) },
         ]
         rows.append(punctuationRow(switchTo: .numbers))
-        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji))
+        rows.append(bottomRow(switchTo: .letters, globe: globe, emoji: emoji, dictation: dictation))
         return LayerLayout(rows: rows)
     }
 
@@ -114,7 +114,23 @@ public enum MongolianLayout {
     /// 15 Pro: 123 · emoji · space · return at 42 · 42 · 186.7 ·
     /// 90.3 pt, widths here in pt/21. Fields that don't take emoji (URL,
     /// email, ASCII-only) leave it out, as iOS does.
-    static func bottomRow(switchTo layer: Layer, globe: Bool, emoji: Bool = false) -> [Key] {
+    ///
+    /// `dictation` puts a microphone at the space bar's right. The space bar
+    /// pays for it. Only beside the emoji key: the fields without one hold addresses,
+    /// not speech.
+    static func bottomRow(
+        switchTo layer: Layer, globe: Bool, emoji: Bool = false, dictation: Bool = false
+    ) -> [Key] {
+        if emoji, dictation {
+            let left = [Key(.switchLayer(layer), width: 2.0)]
+                + (globe ? [Key(.nextKeyboard, width: 2.0)] : [])
+                + [Key(.emoji, width: 2.0)]
+            return left + [
+                Key(.space, width: globe ? 4.9 : 6.9),
+                Key(.dictation, width: 2.0),
+                Key(.return, width: 4.3),
+            ]
+        }
         switch (globe, emoji) {
         case (true, true):
             return [
@@ -149,12 +165,12 @@ public enum MongolianLayout {
 
     public static func layout(
         for layer: Layer, withGlobe globe: Bool = true, emoji: Bool = false,
-        numpadSymbols: [String] = []
+        dictation: Bool = false, numpadSymbols: [String] = []
     ) -> LayerLayout {
         switch layer {
-        case .letters: letters(withGlobe: globe, emoji: emoji)
-        case .numbers: numbers(withGlobe: globe, emoji: emoji)
-        case .symbols: symbols(withGlobe: globe, emoji: emoji)
+        case .letters: letters(withGlobe: globe, emoji: emoji, dictation: dictation)
+        case .numbers: numbers(withGlobe: globe, emoji: emoji, dictation: dictation)
+        case .symbols: symbols(withGlobe: globe, emoji: emoji, dictation: dictation)
         case .numpad: numpad(symbols: numpadSymbols)
         }
     }

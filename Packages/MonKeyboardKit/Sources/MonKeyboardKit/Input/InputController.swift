@@ -32,6 +32,9 @@ public struct InputSettings: Equatable, Sendable {
     /// rank higher, their own next words come first, and an unknown word
     /// they keep typing stops being corrected. On-device only.
     public var learnFromTyping: Bool = true
+    /// Show the microphone key and type what is said (`VoiceRecognizer`).
+    /// Needs Full Access, and the microphone permission the app asks for.
+    public var voiceTyping: Bool = true
 
     public init() {}
 
@@ -48,11 +51,12 @@ public struct InputSettings: Equatable, Sendable {
         public static let latinLiveCyrillic = "settings.latinLiveCyrillic"
         public static let latinMarkedText = "settings.latinMarkedText"
         public static let learnFromTyping = "settings.learnFromTyping"
+        public static let voiceTyping = "settings.voiceTyping"
 
         /// Everything above: what a backup carries.
         static let all = [autocorrect, autoCapitalize, doubleSpacePeriod, keySounds, keyHaptics,
                           debugOverlay, swipeTyping, swipeRecordCorrections, inputMode,
-                          latinLiveCyrillic, latinMarkedText, learnFromTyping]
+                          latinLiveCyrillic, latinMarkedText, learnFromTyping, voiceTyping]
     }
 
     /// Read from shared defaults; missing keys keep their defaults (true).
@@ -73,6 +77,7 @@ public struct InputSettings: Equatable, Sendable {
         flag(Keys.latinLiveCyrillic, &settings.latinLiveCyrillic)
         flag(Keys.latinMarkedText, &settings.latinMarkedText)
         flag(Keys.learnFromTyping, &settings.learnFromTyping)
+        flag(Keys.voiceTyping, &settings.voiceTyping)
         if let raw = defaults.string(forKey: Keys.inputMode),
            let mode = InputMode(rawValue: raw) {
             settings.inputMode = mode
@@ -165,6 +170,18 @@ public final class InputController {
     /// restored space made.
     private var heldWords: [(word: String, previous: String?)] = []
 
+    // MARK: Voice typing
+
+    /// Speech is being typed. The words still being recognised are shown as
+    /// provisional (marked) text at the caret; finished ones are ordinary text.
+    public private(set) var isDictating = false
+    /// The keyboard was used while speech was being typed, which ends it: the
+    /// UI turns the microphone off. What was shown has been kept.
+    public var onVoiceInterrupted: (() -> Void)?
+    private var voiceShown = ""
+    /// Whether the next words need a space before them.
+    private var voiceNeedsSpace = false
+
     // MARK: Latin (transliterated) composition
 
     /// What the field currently shows for the Latin letters being composed —
@@ -208,6 +225,12 @@ public final class InputController {
     /// Re-derive state from the document context (call on launch and whenever
     /// the host app moves the cursor).
     public func synchronize() {
+        // Every provisional change comes back as a text change, and the
+        // document context leaves marked text out, as with Latin below.
+        if isDictating {
+            onStateChange?()
+            return
+        }
         // While a Latin word is being composed in marked text the host
         // reports every provisional change as a text change — and the
         // document context excludes the marked text, so re-deriving here
@@ -365,6 +388,7 @@ public final class InputController {
     // MARK: - Key handling
 
     public func handle(_ action: Key.Action) {
+        interruptVoice()
         dropClearedComposition()
         if action != .backspace {
             lastAutocorrect = nil // handleSpace re-sets it when it corrects
@@ -383,7 +407,7 @@ public final class InputController {
                 // Typing over part of a word goes on with that word.
                 currentWord = Self.trailingWord(of: proxy.textBeforeCursor ?? "")
             }
-        case .backspace, .shift, .switchLayer, .nextKeyboard, .emoji:
+        case .backspace, .shift, .switchLayer, .nextKeyboard, .emoji, .dictation:
             break // backspace may yet take the held word back
         }
         switch action {
@@ -392,7 +416,7 @@ public final class InputController {
             endGestureAlternatives()
             pendingSpace = false
             autoSpaceTrailing = false
-        case .shift, .switchLayer, .nextKeyboard, .emoji:
+        case .shift, .switchLayer, .nextKeyboard, .emoji, .dictation:
             // Navigation, not text. Reaching a digit means switching layers
             // first, and clearing the owed space there is why a digit after a
             // swipe arrived unspaced while a letter did not.
@@ -450,7 +474,7 @@ public final class InputController {
             toggleShift()
         case .switchLayer(let target):
             layer = target
-        case .nextKeyboard, .emoji:
+        case .nextKeyboard, .emoji, .dictation:
             break // handled by the UI layer
         }
         onStateChange?()
@@ -460,6 +484,7 @@ public final class InputController {
     /// composed like punctuation does, but takes an owed space the way a new
     /// word would ("сайн 😊", not "сайн😊"), and leaves shift alone.
     public func insertEmoji(_ emoji: String) {
+        interruptVoice()
         dropClearedComposition()
         releaseHeldWord()
         gesturePreview = nil
@@ -485,11 +510,77 @@ public final class InputController {
         onStateChange?()
     }
 
+    /// Speech is about to be typed at the caret. The word being composed is
+    /// finished as it stands, and an owed space is left to the first word.
+    public func beginVoice() {
+        guard !isDictating else { return }
+        dropClearedComposition()
+        releaseHeldWord()
+        gesturePreview = nil
+        lastAutocorrect = nil
+        if composingLatin {
+            if let word = commitLatinComposition(trailing: "") { finished(word, .typed) }
+        } else if composedLetters > 0, !currentWord.isEmpty {
+            finished(currentWord, .typed, reportCommit: false)
+        }
+        // Read before the owed space is dropped: the text shows neither it nor,
+        // in some hosts, the word just committed.
+        let last = hasSelection ? nil : (proxy.textBeforeCursor ?? "").last
+        voiceNeedsSpace = pendingSpace || last.map { !$0.isWhitespace && !"([{«„“\"".contains($0) } ?? false
+        endGestureAlternatives()
+        pendingSpace = false
+        autoSpaceTrailing = false
+        lastKeyWasSpace = false
+        currentWord = ""
+        composedLetters = 0
+        voiceShown = ""
+        isDictating = true
+        onStateChange?()
+    }
+
+    /// Write the words now certain and show the ones still being recognised.
+    public func typeVoice(_ update: VoiceTranscript.Update) {
+        guard isDictating else { return }
+        if !update.final.isEmpty {
+            proxy.insertText(voiceSpaced(update.final)) // replaces what was shown
+            voiceShown = ""
+            voiceNeedsSpace = true
+        }
+        let shown = update.partial.isEmpty ? "" : voiceSpaced(update.partial)
+        // Fields that ignore marked text get finished words only.
+        if shown != voiceShown, settings.latinMarkedText {
+            proxy.setMarkedText(shown)
+            voiceShown = shown
+        }
+    }
+
+    /// The recogniser has said everything it will: back to ordinary typing.
+    public func endVoice() {
+        guard isDictating else { return }
+        if !voiceShown.isEmpty { proxy.unmarkText() }
+        voiceShown = ""
+        isDictating = false
+        synchronize()
+    }
+
+    private func interruptVoice() {
+        guard isDictating else { return }
+        endVoice()
+        onVoiceInterrupted?()
+    }
+
+    private func voiceSpaced(_ text: String) -> String {
+        guard voiceNeedsSpace, let first = text.first, !first.isWhitespace,
+              !Self.wordBreakers.contains(first) else { return text }
+        return " " + text
+    }
+
     /// Swap letter layers. A word being composed in Latin commits first — it
     /// cannot be continued in Cyrillic — and the suggestion cache is dropped
     /// because the engine is about to change with the mode.
     public func setInputMode(_ mode: InputMode) {
         guard mode != settings.inputMode else { return }
+        interruptVoice()
         dropClearedComposition()
         commitLatinComposition(trailing: "")
         settings.inputMode = mode
@@ -505,6 +596,7 @@ public final class InputController {
 
     /// Space-bar cursor mode: move the insertion point and re-derive state.
     public func moveCursor(by offset: Int) {
+        interruptVoice()
         lastAutocorrect = nil
         // Leaving the word finishes it: a provisional word cannot be moved
         // away from.
@@ -517,6 +609,7 @@ public final class InputController {
     /// exactly like tapping a candidate on the system keyboard. Tapping the
     /// literal additionally learns the typed word.
     public func applySuggestion(_ suggestion: Suggestion) {
+        interruptVoice()
         dropClearedComposition()
         gesturePreview = nil
         let replacesSelection = yieldToSelection()
@@ -583,6 +676,7 @@ public final class InputController {
     /// Capitalisation follows the same auto-shift state as typing, so a gesture
     /// at the start of a sentence is capitalised like a typed word.
     public func applyGesture(_ candidates: [GestureCandidate]) {
+        interruptVoice()
         guard let best = candidates.first else { return }
         gesturePreview = nil
         releaseHeldWord()
@@ -821,6 +915,7 @@ public final class InputController {
     /// The keyboard is going away: nothing held can be taken back any more,
     /// and the system keeps whatever Latin was being composed as typed.
     public func settle() {
+        interruptVoice()
         releaseHeldWord()
         gestureCorrection = nil
         gesturePreview = nil

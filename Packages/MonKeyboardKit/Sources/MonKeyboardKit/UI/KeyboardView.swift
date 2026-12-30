@@ -75,6 +75,11 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         set { suggestionBar.correction = newValue }
     }
 
+    /// Say something in the suggestion bar's place for a few seconds.
+    public func showNotice(_ text: String) {
+        suggestionBar.setNotice(text, for: 3)
+    }
+
     /// The right word was entered: a tick where the button was, and a tap.
     public func confirmSwipeLearned() {
         suggestionBar.confirmLearned()
@@ -234,6 +239,36 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             renderKeys()
         }
     }
+
+    /// Include the microphone right of the space bar, in fields that also get
+    /// the emoji key.
+    public var showsDictationKey = false {
+        didSet {
+            guard showsDictationKey != oldValue, let layer = currentLayer else { return }
+            rebuildKeys(for: layer)
+            renderKeys()
+        }
+    }
+
+    /// Voice typing: the microphone key is lit, and the bar says when to
+    /// speak. What is said before the microphone is on would be lost.
+    public var voiceState = VoiceRecognizer.State.idle {
+        didSet {
+            guard voiceState != oldValue else { return }
+            let notice: String? = switch voiceState {
+            case .idle, .finishing: nil
+            case .starting: "Микрофон асааж байна…"
+            case .listening: "Сонсож байна…"
+            }
+            suggestionBar.setNotice(notice)
+            for view in keyViews.flatMap({ $0 }) where view.key.action == .dictation {
+                view.isListening = isMicrophoneLit
+                view.render(shift: currentShift, appearance: appearance)
+            }
+        }
+    }
+
+    private var isMicrophoneLit: Bool { voiceState == .starting || voiceState == .listening }
 
     /// Characters the number pad offers in the suggestion bar's place, picked
     /// by the host field's declared type (`FieldKind.numpadSymbols`). Set by
@@ -435,11 +470,13 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let layout = switch inputMode {
         case .cyrillic:
             MongolianLayout.layout(
-                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey,
+                dictation: showsDictationKey, numpadSymbols: numpadSymbols
             )
         case .latin:
             LatinLayout.layout(
-                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey, numpadSymbols: numpadSymbols
+                for: layer, withGlobe: showsGlobeKey, emoji: showsEmojiKey,
+                dictation: showsDictationKey, numpadSymbols: numpadSymbols
             )
         }
         hasSymbolStrip = layout.hasSymbolStrip
@@ -461,6 +498,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 view.padStyle = layer == .numpad
                 view.stripStyle = layout.hasSymbolStrip && rowIndex == 0
                 view.doneStyle = returnKeyIsDone
+                view.isListening = isMicrophoneLit && key.action == .dictation
                 view.isBottomRow = rowIndex == layout.rows.count - 1
                 addSubview(view)
                 return view
@@ -1273,7 +1311,7 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
             switch view.key.action {
             case .input:
                 onKey?(keyTyped(by: state, on: view))
-            case .space, .return, .switchLayer, .emoji:
+            case .space, .return, .switchLayer, .emoji, .dictation:
                 onKey?(view.key)
             default:
                 break
@@ -1315,7 +1353,8 @@ public final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // Haptic first — before any rendering work — so the tick lands with
         // the finger, not after it. Soft intensity to match the system feel.
         if playsHaptics { haptics.impactOccurred(intensity: 0.8) }
-        if playsSounds { UIDevice.current.playInputClick() }
+        // The microphone key has dictation's own tone.
+        if playsSounds, view.key.action != .dictation { UIDevice.current.playInputClick() }
         view.setPressed(true)
         haptics.prepare()
     }
@@ -1363,6 +1402,30 @@ final class SuggestionBarView: UIView {
                 self.layoutIfNeeded()
             }
         }
+    }
+
+    /// A message in place of the candidates: listening, or what went wrong.
+    private let noticeLabel = UILabel()
+    private var noticeTimer: Timer?
+    private var showsNotice: Bool { noticeLabel.text != nil }
+
+    func setNotice(_ text: String?, for duration: TimeInterval? = nil) {
+        noticeTimer?.invalidate()
+        noticeTimer = duration.map {
+            Timer.scheduledTimer(withTimeInterval: $0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setNotice(nil) }
+            }
+        }
+        if noticeLabel.superview == nil {
+            noticeLabel.font = .systemFont(ofSize: 15)
+            noticeLabel.textAlignment = .center
+            noticeLabel.adjustsFontSizeToFitWidth = true
+            noticeLabel.minimumScaleFactor = 0.7
+            addSubview(noticeLabel)
+            setNeedsLayout()
+        }
+        noticeLabel.text = text
+        restyle()
     }
 
     private let correctButton = UIButton(type: .custom)
@@ -1584,6 +1647,17 @@ final class SuggestionBarView: UIView {
             restyleExclusionPrompt(pending, dark: dark)
             return
         }
+        noticeLabel.textColor = textColor.withAlphaComponent(0.55)
+        if showsNotice {
+            for index in 0..<3 {
+                labels[index].setText("", animated: false)
+                setPill(index, visible: false, animated: false)
+                buttons[index].isEnabled = false
+                buttons[index].accessibilityLabel = nil
+            }
+            separators.forEach { $0.isHidden = true }
+            return
+        }
         for index in 0..<3 {
             let suggestion = index < suggestions.count ? suggestions[index] : nil
             var title = suggestion?.text ?? ""
@@ -1677,6 +1751,7 @@ final class SuggestionBarView: UIView {
                                    width: pillSide, height: pillSide)
         correctPill.layer.cornerRadius = pillSide / 2
         correctIcon.frame = correctPill.frame
+        noticeLabel.frame = bounds.insetBy(dx: 12, dy: 0)
         hint.frame = CGRect(x: 12, y: 0, width: max(bounds.width - side - 16, 0), height: bounds.height)
     }
 }

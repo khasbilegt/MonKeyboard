@@ -2,9 +2,9 @@
 
 [Монголоор](PRIVACY.mn.md)
 
-Last changed: 28 December 2026
+Last changed: 30 December 2026
 
-MonKeyboard does not send what you type to anyone. The app and the keyboard
+MonKeyboard does not send what you type or say to anyone. The app and the keyboard
 have no server, no analytics, no ads and no tracking. The developer receives
 nothing from your phone unless you send it yourself.
 
@@ -27,9 +27,20 @@ passwords typed there.
 ## Full Access
 
 The keyboard works without Full Access. With it, the keyboard can read your
-words, shortcuts and settings from the app, learn from your typing, and
-vibrate. iOS warns that such a keyboard could send what you type; MonKeyboard
-does not.
+words, shortcuts and settings from the app, learn from your typing, type what
+you say, and vibrate. iOS warns that such a keyboard could send what you type;
+MonKeyboard does not.
+
+## Microphone
+
+Used only for voice typing, and only after you allow it. The keyboard listens
+from when you tap the microphone key until you tap it again, press another key
+or the keyboard closes. Your speech becomes text on your phone. The sound is
+not saved and not sent anywhere. The text goes into the field like text you
+type.
+
+You can take the permission back in iPhone Settings, or switch voice typing off
+in the app: Тохиргоо → Хөгжүүлэгч → Яриа таних.
 
 ## iCloud backup
 

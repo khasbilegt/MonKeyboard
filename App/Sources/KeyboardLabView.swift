@@ -69,6 +69,8 @@ final class KeyboardLabModel: ObservableObject {
     )
     /// Emoji search in progress: the keys type into the panel's field.
     var emojiSearchInput: EmojiSearchInput?
+    /// Voice typing, as in the extension.
+    var voice: VoiceRecognizer?
 }
 
 struct KeyboardLabView: View {
@@ -127,6 +129,7 @@ struct KeyboardLabView: View {
             }
         }
         .onAppear { model.reloadSharedData() }
+        .onDisappear { model.voice?.unload() }
         .background(ContentSwipeBackDisabled())
     }
 
@@ -250,8 +253,13 @@ private struct LabKeyboard: UIViewRepresentable {
                 )
                 return
             }
+            if key.action == .dictation {
+                Self.toggleVoice(model: model, host: host)
+                return
+            }
             model.input.handle(key.action)
         }
+        model.input.onVoiceInterrupted = { [weak model] in model?.voice?.cancel() }
         host.emoji.onEmoji = { [weak model] emoji in
             model?.input.insertEmoji(emoji)
             model?.emojiRecents.record(emoji)
@@ -345,6 +353,34 @@ private struct LabKeyboard: UIViewRepresentable {
         return host
     }
 
+    /// The extension controller's toggleVoice.
+    static func toggleVoice(model: KeyboardLabModel, host: LabKeyboardHost) {
+        if let voice = model.voice, voice.state != .idle {
+            voice.stop()
+            return
+        }
+        let voice = model.voice ?? VoiceRecognizer(host: host)
+        model.voice = voice
+        voice.playsHaptics = host.keyboard.playsHaptics
+        voice.onStateChange = { [weak model, weak host] state in
+            switch state {
+            case .starting: model?.input.beginVoice()
+            case .idle: model?.input.endVoice()
+            case .listening, .finishing: break
+            }
+            host?.keyboard.voiceState = state
+        }
+        voice.onUpdate = { [weak model] update in
+            guard let model else { return }
+            model.input.typeVoice(update)
+            model.text = model.proxy.buffer
+        }
+        voice.onFailure = { [weak host] _ in
+            host?.keyboard.showNotice("Дуу таних боломжгүй байна")
+        }
+        voice.start()
+    }
+
     /// Keys for the search's layer/shift; results, or recents for none.
     static func updateSearch(model: KeyboardLabModel, host: LabKeyboardHost) {
         guard let search = model.emojiSearchInput else { return }
@@ -366,6 +402,7 @@ private struct LabKeyboard: UIViewRepresentable {
         host.shelf.backgroundColor = KeyboardView.panelColor(dark: dark)
         view.numpadSymbols = model.fieldKind.numpadSymbols
         view.inputMode = model.inputMode
+        view.showsDictationKey = model.input.settings.voiceTyping && VoiceRecognizer.isAvailable
         view.swipeTypingEnabled = model.input.settings.swipeTyping && model.inputMode == .cyrillic
             && model.emojiSearchInput == nil
     }
