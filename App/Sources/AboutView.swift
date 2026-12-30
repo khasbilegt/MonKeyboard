@@ -1,3 +1,4 @@
+import MonKeyboardKit
 import SwiftUI
 
 struct AboutView: View {
@@ -16,8 +17,8 @@ struct AboutView: View {
 
             Section("Нууцлал") {
                 Text("""
-                MonKeyboard таны бичсэн зүйлийг бидэн рүү ч, өөр хэн рүү ч \
-                илгээдэггүй. Апп, гар хоёрт сүлжээний код байхгүй. Таны үгс, \
+                MonKeyboard таны бичсэн, хэлсэн зүйлийг бидэн рүү ч, өөр хэн \
+                рүү ч илгээдэггүй. Апп, гар хоёрт сүлжээний код байхгүй. Таны үгс, \
                 товчлол, бичсэнээс сурсан зүйлс утсан дээр тань хадгалагдана. \
                 iCloud нөөцлөлтийг асаавал тэдгээр нь таны өөрийн iCloud-д мөн \
                 хадгалагдах бөгөөд бид түүнийг харах боломжгүй.
@@ -55,8 +56,49 @@ struct AboutView: View {
                 (MIT) орсон.
                 """)
                 .font(.callout)
+                Text("""
+                tinyasr, dkaraush (Apache 2.0) — яриаг утсан дээр тань бичвэр \
+                болгох сан, монгол хэлний загвар. Загварыг голчлон YODAS v3 \
+                (ESPnet, CC BY) ярианы сангаар сургасан.
+                """)
+                .font(.callout)
+                Text("""
+                Silero VAD, © Silero Team (MIT) — яриа хаана эхэлж, хаана \
+                дууссаныг таньна.
+                """)
+                .font(.callout)
+                licence("tinyasr-LICENSE", title: "tinyasr: Apache 2.0 лиценз")
+                licence("silero-vad-LICENSE", title: "Silero VAD: MIT лиценз")
             }
         }
         .navigationTitle("Тухай")
+    }
+
+    /// A licence that came with the speech model (tools/voice/fetch.sh). Builds
+    /// without the model have neither.
+    @ViewBuilder
+    private func licence(_ file: String, title: String) -> some View {
+        if let url = SharedData.url("Voice/" + file, "txt") {
+            NavigationLink(title) { LicenceView(title: title, url: url) }
+        }
+    }
+}
+
+/// A licence's own text, word for word.
+private struct LicenceView: View {
+    let title: String
+    let url: URL
+
+    var body: some View {
+        ScrollView {
+            Text((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+                .font(.footnote)
+                .textSelection(.enabled)
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

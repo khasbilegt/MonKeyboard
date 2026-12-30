@@ -26,6 +26,13 @@ struct VoiceRecognizerTests {
         return (voice, host)
     }
 
+    /// Both licences ask to be shipped with what they cover.
+    @Test(arguments: [("tinyasr-LICENSE", "Apache License"), ("silero-vad-LICENSE", "Silero Team")])
+    func licencesShipWithTheModel(file: String, says: String) throws {
+        let url = try #require(SharedData.url("Voice/" + file, "txt"), "run tools/voice/fetch.sh again")
+        #expect(try String(contentsOf: url, encoding: .utf8).contains(says))
+    }
+
     @Test func pageMayUseTheMicrophone() async {
         var lines: [String] = []
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))

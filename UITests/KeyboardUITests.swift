@@ -472,10 +472,28 @@ final class KeyboardUITests: XCTestCase {
         app.buttons["Тухай ба нууцлал"].firstMatch.tap()
         app.buttons["Нууцлалын бодлого"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Бүрэн эрх (Full Access)"].waitForExistence(timeout: 5), "policy did not load")
+        XCTAssertTrue(app.staticTexts["Микрофон"].exists, "the policy says nothing about the microphone")
         attach(app, name: "25-policy")
         app.buttons["English"].tap()
         XCTAssertTrue(app.staticTexts["What stays on your phone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Microphone"].exists)
         attach(app, name: "25-policy-english")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let credit = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Silero VAD, ©'")).firstMatch
+        for _ in 0..<5 where !(credit.exists && credit.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(credit.exists, "no credit for the speech model")
+        app.collectionViews.firstMatch.swipeUp()
+        attach(app, name: "26-credits")
+        // The licences come with the model; a build without it has neither.
+        for (link, text) in [("tinyasr: Apache 2.0 лиценз", "Apache License"),
+                             ("Silero VAD: MIT лиценз", "Silero Team")] where app.buttons[link].exists {
+            app.buttons[link].firstMatch.tap()
+            let licence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            XCTAssertTrue(licence.waitForExistence(timeout: 5), "\(link): no text")
+            attach(app, name: "26-\(text)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
     }
 
     /// Every list has the same two header buttons, and a word can be removed by

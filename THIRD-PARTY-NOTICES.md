@@ -22,8 +22,14 @@ Parts of it under other terms:
 WebAssembly build and Mongolian model recognise speech. They are not in the
 repository: `tools/voice/fetch.sh` downloads them, unchanged, into
 `SharedData/Voice` with their Apache 2.0 licence, and builds made after that
-include them. With them comes **Silero VAD**, which finds where speech starts
-and stops: <https://github.com/snakers4/silero-vad>, MIT.
+include them and show the licence on the app's About screen. The WebAssembly
+files contain parts of the Rust standard library, MIT or Apache 2.0. The worker
+in `Resources/voice.html` follows tinyasr's web demo and was changed for the
+keyboard.
+
+**Silero VAD**, © 2020-present Silero Team: <https://github.com/snakers4/silero-vad>.
+Finds where speech starts and stops. MIT; the model and the licence come with
+`tools/voice/fetch.sh` and ship in the same way.
 
 ## Data
 
@@ -38,6 +44,7 @@ Files are in `Packages/MonKeyboardKit/SharedData` unless a path is given.
 | [opendata.burtgel.gov.mn](https://opendata.burtgel.gov.mn): personal and place names, through mongolian-nlp | `main.dict` | Published as open data; no licence stated |
 | [UniMorph khk](https://github.com/unimorph/khk) | Checking the dictionary and the word-ending rules | CC BY-SA 3.0 |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018, from [OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles2018.php) | `english.dict`, `tools/lists/english-words.tsv` (cut to lowercase a-z words, re-encoded) | CC BY-SA 4.0, and so are these two files |
+| [YODAS v3](https://huggingface.co/datasets/espnet/yodas3), by ESPnet: speech from YouTube | What tinyasr's authors mainly trained the Mongolian model on. None of it is in the app | CC BY 4.0; the recordings CC BY 3.0 |
 | [Unicode CLDR](https://github.com/unicode-org/cldr-json) | `emoji-keywords.tsv` in the package's `Resources` | Unicode License v3, below |
 | Apple's emoji keyboard, read from the iOS simulator with `tools/emoji/dump-apple-order.swift` | The order of `emoji-order.txt` in the package's `Resources` | No licence stated |
 
