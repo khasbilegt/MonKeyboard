@@ -291,7 +291,9 @@ final class KeyboardUITests: XCTestCase {
         key(in: app, "123").press(forDuration: 0.9)
 
         XCTAssertTrue(key(in: app, "5").waitForExistence(timeout: 3), "number pad missing 5")
-        XCTAssertFalse(key(in: app, "₮").exists, "holding 123 opened the number layer, not the pad")
+        // The number layer has a 5 too, and is what shows until the hold counts.
+        XCTAssertTrue(key(in: app, "₮").waitForNonExistence(timeout: 5),
+                      "holding 123 opened the number layer, not the pad")
         XCTAssertFalse(key(in: app, "зай").exists, "the pad has no space bar")
         XCTAssertEqual(output.label, before, "the hold itself must type nothing")
         XCTAssertFalse(suggestion.exists, "the suggestion bar should hide on the pad")

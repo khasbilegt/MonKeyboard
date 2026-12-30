@@ -92,14 +92,17 @@ jobs:
           - name: package
             scheme: MonKeyboardKit-Package
             dir: Packages/MonKeyboardKit
+            # One at a time: some tests measure speed, and WebKit needs the
+            # processor to itself to start in time.
+            options: -parallel-testing-enabled NO
           - name: keyboard
             scheme: MonKeyboard
             dir: .
-            only: -only-testing:MonKeyboardUITests/KeyboardUITests
+            options: -only-testing:MonKeyboardUITests/KeyboardUITests
           - name: app
             scheme: MonKeyboard
             dir: .
-            only: -skip-testing:MonKeyboardUITests/KeyboardUITests
+            options: -skip-testing:MonKeyboardUITests/KeyboardUITests
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -124,11 +127,11 @@ jobs:
         working-directory: ${{ matrix.dir }}
         env:
           SCHEME: ${{ matrix.scheme }}
-          ONLY: ${{ matrix.only }}
+          OPTIONS: ${{ matrix.options }}
         run: |
           set -o pipefail
-          # shellcheck disable=SC2086 # ONLY is empty or one argument
-          xcodebuild test -scheme "$SCHEME" $ONLY \
+          # shellcheck disable=SC2086 # OPTIONS is one or more arguments
+          xcodebuild test -scheme "$SCHEME" $OPTIONS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions

@@ -11,6 +11,8 @@ import UIKit
 @Suite(.enabled(if: VoiceRecognizer.isBundled), .serialized)
 struct VoiceRecognizerTests {
 
+    /// Limits are generous: WebKit takes a second to start on a Mac of one's
+    /// own, and most of a minute on GitHub's.
     private func wait(_ seconds: Double, until done: () -> Bool) async {
         let end = Date().addingTimeInterval(seconds)
         while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(50)) }
@@ -22,7 +24,7 @@ struct VoiceRecognizerTests {
         let voice = VoiceRecognizer(host: host)
         voice.play = { _, then in then() } // no tones out of the test machine
         voice.prepare()
-        await wait(20) { voice.isReady }
+        await wait(90) { voice.isReady }
         return (voice, host)
     }
 
@@ -40,7 +42,7 @@ struct VoiceRecognizerTests {
         voice.play = { _, then in then() } // no tones out of the test machine
         voice.onDebug = { lines.append($0) }
         voice.prepare()
-        await wait(20) { voice.isReady }
+        await wait(90) { voice.isReady }
         #expect(voice.isReady)
         #expect(lines.contains { $0.contains("secure 1, mic 1") }, "\(lines)")
         voice.unload()
@@ -57,7 +59,7 @@ struct VoiceRecognizerTests {
         #expect(cues == [.begin])
         #expect(voice.state == .starting)
         voice.stop() // before the tone was over
-        await wait(5) { cues.count == 2 }
+        await wait(30) { cues.count == 2 }
         #expect(cues == [.begin, .end])
         #expect(voice.state == .idle)
         toneOver?()
@@ -66,7 +68,7 @@ struct VoiceRecognizerTests {
 
         voice.listenWithoutHeartbeat()
         voice.stop()
-        await wait(5) { voice.state == .idle }
+        await wait(30) { voice.state == .idle && cues.count == 3 }
         #expect(cues == [.begin, .end, .end])
     }
 
@@ -91,7 +93,7 @@ struct VoiceRecognizerTests {
         voice.listenWithoutHeartbeat()
         await wait(1) { voice.state == .idle }
         #expect(voice.state == .listening)
-        await wait(10) { voice.state == .idle }
+        await wait(60) { voice.state == .idle }
         #expect(voice.state == .idle)
     }
 
