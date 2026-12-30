@@ -25,8 +25,10 @@ A release is a pull request. When it is merged, the
    The same text goes to GitHub and, as plain text, to TestFlight's "What to
    Test". TestFlight takes up to 4000 characters and no emoji, `✓`, `<` or `>`;
    CI checks this.
-3. Open the pull request and merge it when CI is green. On a release, CI also
-   runs every simulator and UI test, so it takes about half an hour.
+3. Run every test on your Mac, with the speech model in place
+   ([BUILDING.md](BUILDING.md#tests)). CI does not run them, so nothing else
+   stops a broken release.
+4. Open the pull request and merge it when CI is green.
 
 The workflow then
 
