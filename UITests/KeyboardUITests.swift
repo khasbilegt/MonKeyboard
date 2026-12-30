@@ -485,8 +485,10 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertTrue(credit.exists, "no credit for the speech model")
         app.collectionViews.firstMatch.swipeUp()
         attach(app, name: "26-credits")
-        // The licences come with the model; a build without it has neither.
-        for (link, text) in [("tinyasr: Apache 2.0 лиценз", "Apache License"),
+        XCTAssertTrue(app.buttons["KenLM: LGPL, BSD, MIT лиценз"].exists)
+        // The last two come with the model; a build without it has neither.
+        for (link, text) in [("KenLM: LGPL, BSD, MIT лиценз", "Lesser General Public License"),
+                             ("tinyasr: Apache 2.0 лиценз", "Apache License"),
                              ("Silero VAD: MIT лиценз", "Silero Team")] where app.buttons[link].exists {
             app.buttons[link].firstMatch.tap()
             let licence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch

@@ -46,6 +46,7 @@ struct AboutView: View {
                 • Unicode CLDR — эможигийн түлхүүр үгс (Unicode License v3)
                 """)
                 .font(.callout)
+                licence("Licences/unicode", title: "Unicode CLDR: лиценз")
             }
 
             Section("Нээлттэй эхийн сан") {
@@ -67,36 +68,46 @@ struct AboutView: View {
                 дууссаныг таньна.
                 """)
                 .font(.callout)
-                licence("tinyasr-LICENSE", title: "tinyasr: Apache 2.0 лиценз")
-                licence("silero-vad-LICENSE", title: "Silero VAD: MIT лиценз")
+                licence("Licences/kenlm", title: "KenLM: LGPL, BSD, MIT лиценз")
+                licence("Voice/tinyasr-LICENSE", title: "tinyasr: Apache 2.0 лиценз")
+                licence("Voice/silero-vad-LICENSE", title: "Silero VAD: MIT лиценз")
             }
         }
         .navigationTitle("Тухай")
     }
 
-    /// A licence that came with the speech model (tools/voice/fetch.sh). Builds
-    /// without the model have neither.
+    /// The two in `Voice` come with the speech model (tools/voice/fetch.sh); a
+    /// build without the model has neither.
     @ViewBuilder
     private func licence(_ file: String, title: String) -> some View {
-        if let url = SharedData.url("Voice/" + file, "txt") {
+        if let url = SharedData.url(file, "txt") {
             NavigationLink(title) { LicenceView(title: title, url: url) }
         }
     }
 }
 
-/// A licence's own text, word for word.
+/// A licence's own text, word for word. Paragraph by paragraph: the LGPL is
+/// too long for one `Text`.
 private struct LicenceView: View {
     let title: String
     let url: URL
 
+    private var paragraphs: [String] {
+        ((try? String(contentsOf: url, encoding: .utf8)) ?? "").components(separatedBy: "\n\n")
+    }
+
     var body: some View {
         ScrollView {
-            Text((try? String(contentsOf: url, encoding: .utf8)) ?? "")
-                .font(.footnote)
-                .textSelection(.enabled)
-                .frame(maxWidth: 640, alignment: .leading)
-                .padding()
-                .frame(maxWidth: .infinity)
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                }
+            }
+            .font(.footnote)
+            .textSelection(.enabled)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
