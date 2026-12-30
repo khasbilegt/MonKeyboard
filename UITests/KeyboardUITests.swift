@@ -418,7 +418,12 @@ final class KeyboardUITests: XCTestCase {
         XCTAssertEqual(field.frame.minY - title.frame.maxY, gapBefore, accuracy: 0.5,
                        "card header changed height when the checkmark appeared")
         attach(app, name: "20-home-typing")
-        app.buttons["Болсон"].tap()
+        // Side by side, or a tap on one lands on the other.
+        let clear = app.buttons["Арилгах"], done = app.buttons["Болсон"]
+        XCTAssertLessThanOrEqual(clear.frame.maxX, done.frame.minX + 0.5,
+                                 "clear \(clear.frame) and done \(done.frame) overlap")
+        done.tap()
+        XCTAssertEqual(field.value as? String, "sain", "done cleared the text")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "keyboard stayed up")
         attach(app, name: "20-home-typed")
         XCTAssertEqual(field.value as? String, "sain")
