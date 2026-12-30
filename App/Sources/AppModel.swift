@@ -30,20 +30,37 @@ final class AppModel: ObservableObject {
     @Published var keyboardStatus = KeyboardStatus.current()
     private var keyboardReports: KeyboardReports?
 
+    /// The keyboard has said itself, since this launch, whether it has Full
+    /// Access. That holds: iOS ends the app when the switch is changed.
+    @Published private(set) var keyboardHasReported = false
+
     func refreshKeyboardStatus() {
-        keyboardStatus = KeyboardStatus.current()
+        let answer = KeyboardReports.lastAnswer()
+        keyboardStatus = KeyboardStatus.current(lastAnswer: answer)
+        keyboardHasReported = keyboardStatus.isEnabled && (keyboardHasReported || answer != nil)
+        if !keyboardStatus.isEnabled || answer == false {
+            KeyboardStatus.forgetFullAccess(in: AppGroup.sharedDefaults)
+        }
     }
 
     /// The user has gone to Settings from here. Only the keyboard can tell
     /// what they chose (see KeyboardStatus), so the home screen opens it, once,
-    /// on their return. Stored: iOS may close the app when a switch is flipped.
+    /// on their return. Stored: iOS closes the app when a switch is flipped.
     @Published var checksFullAccess = UserDefaults.standard.bool(forKey: "status.checksFullAccess") {
         didSet { UserDefaults.standard.set(checksFullAccess, forKey: "status.checksFullAccess") }
     }
 
+    /// Whether to open the keyboard now, to hear about Full Access: once, for
+    /// someone back from Settings, unless it has answered already.
+    func needsKeyboardCheck() -> Bool {
+        refreshKeyboardStatus()
+        defer { checksFullAccess = false }
+        return checksFullAccess && keyboardStatus.isEnabled && !keyboardHasReported && KeyboardProbe.inputMode != nil
+    }
+
     func openKeyboardSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        checksFullAccess = true
+        checksFullAccess = !keyboardStatus.hasFullAccess
         UIApplication.shared.open(url)
     }
 
@@ -56,6 +73,7 @@ final class AppModel: ObservableObject {
         if hasFullAccess {
             keyboardStatus = KeyboardStatus(isEnabled: true, hasFullAccess: true)
         }
+        keyboardHasReported = true
     }
 
     func show(_ section: DictionarySection) {

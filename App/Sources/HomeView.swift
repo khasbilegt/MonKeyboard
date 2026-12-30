@@ -1,33 +1,44 @@
 import SwiftUI
+import UIKit
 import MonKeyboardKit
 
-/// The Нүүр tab: setup until the keyboard is enabled, then a place to try it
-/// and the way into the user's words.
+/// The Нүүр tab: what is left to set up, a place to try the keyboard, and the
+/// way into the user's words.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var backups = BackupModel.shared
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var trying: Bool
+    /// The keyboard was off: the card counts the steps until the last is done.
+    /// Otherwise it asks for the one permission that is missing.
+    @AppStorage("setup.fromTheStart") private var fromTheStart = false
     /// The keyboard was just opened to learn about Full Access.
     @State private var checking = false
+    @State private var checks = 0
+
+    /// What the setup card asks for now; nothing is said when all is well.
+    private var setupStep: SetupStep? {
+        let status = model.keyboardStatus
+        if !status.isEnabled { return .keyboard }
+        return status.hasFullAccess ? nil : .fullAccess
+    }
+
+    private var setupSteps: [SetupStep] {
+        fromTheStart || !model.keyboardStatus.isEnabled ? [.keyboard, .fullAccess] : []
+    }
 
     var body: some View {
         List {
             if let file = backups.offered { restoreOffer(file) }
 
-            if model.keyboardStatus.isEnabled {
-                statusRow
-            } else {
-                Section { SetupCard() }
+            if let setupStep {
+                Section {
+                    SetupCard(steps: setupSteps, current: setupStep, perform: model.openKeyboardSettings)
+                }
             }
 
             Section {
                 TryItCard(focused: $trying)
-            } footer: {
-                if checking, !model.keyboardStatus.hasFullAccess {
-                    Text("Бүрэн эрх олгосон бол 🌐 товчоор MonKeyboard руу шилжээрэй. "
-                         + "Гар нээгдмэгц төлөв нь энд шинэчлэгдэнэ.")
-                }
             }
 
             if !backups.isEnabled, !backups.introduced, backups.offered == nil,
@@ -71,20 +82,36 @@ struct HomeView: View {
                 }
             }
         }
+        .contentMargins(.top, 12, for: .scrollContent) // clear of the large title
+        .listSectionSpacing(16)
         .scrollIndicators(.hidden)
         .navigationTitle("MonKeyboard")
         .onAppear { model.refresh() }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            // Back from Settings: open the keyboard, which is what tells the
-            // app about Full Access (RootView has refreshed the status).
-            guard phase == .active, model.checksFullAccess, model.selectedTab == .home else { return }
-            // Once per visit to Settings: Full Access is optional, and whoever
-            // declined it must not find the keyboard open every time.
-            model.checksFullAccess = false
-            model.refreshKeyboardStatus()
-            checking = model.keyboardStatus.isEnabled && !model.keyboardStatus.hasFullAccess
-            if checking { trying = true }
+            // Opening the keyboard is what tells the app about Full Access.
+            guard phase == .active, model.selectedTab == .home,
+                  model.needsKeyboardCheck() else { return }
+            checks += 1
         }
+        .onChange(of: setupStep, initial: true) { _, step in
+            if step == .keyboard { fromTheStart = true } else if step == nil { fromTheStart = false }
+        }
+        .onChange(of: model.keyboardHasReported) { _, hasReported in
+            if hasReported { checking = false }
+        }
+        .task(id: checks) {
+            // Too slow to load, iOS puts another keyboard in its place. Ours
+            // goes on loading, so a second try finds it ready.
+            for pause in [0, 4] where checks > 0 {
+                guard (try? await Task.sleep(for: .seconds(pause))) != nil, !model.keyboardHasReported,
+                      !trying, model.selectedTab == .home, scenePhase == .active else { return }
+                checking = true
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return } // a newer check has taken over
+                checking = false
+            }
+        }
+        .background { if checking { KeyboardProbe().frame(width: 1, height: 1) } }
     }
 
     /// A fresh install, and iCloud holds an earlier one's backup.
@@ -107,31 +134,6 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
         } footer: {
             Text("Дараа нь Тохиргоо → Нөөцлөлт хэсгээс ч сэргээж болно.")
-        }
-    }
-
-    private var statusRow: some View {
-        Section {
-            Label {
-                Text(model.keyboardStatus.hasFullAccess ? "Гар идэвхтэй · Бүрэн эрхтэй" : "Гар идэвхтэй")
-            } icon: {
-                Image(systemName: "checkmark.circle.fill")
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.green)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-
-            if !model.keyboardStatus.hasFullAccess {
-                Button("Бүрэн эрх олгох", systemImage: "lock.open") {
-                    model.openKeyboardSettings()
-                }
-            }
-        } footer: {
-            if !model.keyboardStatus.hasFullAccess {
-                Text("Заавал биш. Таны үгс, товчлол, чичиргээ ажиллахад хэрэгтэй. "
-                     + "Аль хэдийн олгосон бол доор MonKeyboard-оо нэг нээгээрэй.")
-            }
         }
     }
 }
@@ -203,55 +205,83 @@ private struct TryItCard: View {
     }
 }
 
-/// Shown until the keyboard is enabled. MonKeyboard's own page in Settings
-/// carries both the Keyboards switch and Full Access, so it is two steps.
+private enum SetupStep: Hashable {
+    case keyboard, fullAccess
+
+    var title: String {
+        switch self {
+        case .keyboard: "Гараа асаагаарай"
+        case .fullAccess: "Бүрэн эрх олгоорой"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .keyboard: "Keyboards дотроос MonKeyboard\u{2011}г асаана."
+        case .fullAccess:
+            "Allow Full Access\u{2011}г асаавал таны үгс, товчлол, чичиргээ ажиллана. "
+                + "Бичсэн зүйл тань хаашаа ч илгээгдэхгүй."
+        }
+    }
+}
+
+/// The one thing left to do next. MonKeyboard's own page in Settings carries
+/// both the Keyboards switch and Full Access, so one visit can finish two steps.
 private struct SetupCard: View {
-    @EnvironmentObject private var model: AppModel
+    /// None when only the one permission is missing.
+    var steps: [SetupStep]
+    var current: SetupStep
+    var perform: () -> Void
+
+    private var position: Int { steps.firstIndex(of: current) ?? 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Image("BrandIcon")
-                    .resizable()
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Гараа идэвхжүүлээрэй").font(.title3.bold())
-                    Text("Хоёрхон алхам үлдлээ")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top) {
+                icon.accessibilityHidden(true)
+                Spacer()
+                if !steps.isEmpty { progress }
             }
-            step(1, "Тохиргоо → Keyboards", "MonKeyboard-г асаана")
-            step(2, "Allow Full Access", "Заавал биш: таны үгс, чичиргээнд хэрэгтэй")
-            Button(action: model.openKeyboardSettings) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(current.title).font(.title2.bold())
+                Text(current.detail)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: perform) {
                 Text("Тохиргоо нээх")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
-            Text("Бүрэн эрхээр гар таны үгс, товчлолыг уншиж, бичсэнээс суралцаж, чичиргээ өгнө. Бичсэн зүйл тань хаашаа ч илгээгдэхгүй.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 8)
+        .animation(.snappy, value: current)
     }
 
-    private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
-                .font(.subheadline.bold())
+    @ViewBuilder private var icon: some View {
+        if current == .keyboard {
+            Image("BrandIcon").resizable().frame(width: 52, height: 52)
+        } else {
+            Image(systemName: "lock.open.fill")
+                .font(.title2)
                 .foregroundStyle(.tint)
-                .frame(width: 26, height: 26)
-                .background(.tint.opacity(0.12), in: .circle)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.body.weight(.semibold))
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                .frame(width: 52, height: 52)
+                .background(.tint.opacity(0.12), in: .rect(cornerRadius: 14))
+        }
+    }
+
+    private var progress: some View {
+        HStack(spacing: 5) {
+            ForEach(steps.indices, id: \.self) { index in
+                Capsule()
+                    .fill(index <= position ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.secondary))
+                    .frame(width: index == position ? 20 : 8, height: 8)
             }
         }
+        .accessibilityElement()
+        .accessibilityLabel("Алхам \(position + 1)/\(steps.count)")
     }
 }
 
@@ -287,4 +317,33 @@ private struct CountTile: View {
 #Preview {
     NavigationStack { HomeView() }
         .environmentObject(AppModel())
+}
+
+/// Brings up MonKeyboard for a moment, whichever keyboard was used last, so
+/// that it can say whether it has Full Access (see KeyboardStatus). An
+/// invisible field of its own, there only for that long: the one to type in
+/// keeps the user's keyboard.
+struct KeyboardProbe: UIViewRepresentable {
+    /// MonKeyboard, or nil if iOS would bring up another keyboard, which has
+    /// nothing to tell.
+    @MainActor static var inputMode: UITextInputMode? {
+        UITextInputMode.activeInputModes.first { $0.primaryLanguage?.hasPrefix("mn") == true }
+    }
+
+    func makeUIView(context: Context) -> Field { Field() }
+    func updateUIView(_ field: Field, context: Context) {}
+    static func dismantleUIView(_ field: Field, coordinator: ()) { field.resignFirstResponder() }
+
+    final class Field: UITextField {
+        override var textInputMode: UITextInputMode? { KeyboardProbe.inputMode ?? super.textInputMode }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            isAccessibilityElement = false
+            tintColor = .clear
+            // Not while SwiftUI is updating: the keyboard changes the layout.
+            Task { becomeFirstResponder() }
+        }
+    }
 }

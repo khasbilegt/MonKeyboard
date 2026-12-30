@@ -1,4 +1,5 @@
 import XCTest
+import notify
 
 /// Backup and restore, and the home screen's view of the keyboard's
 /// permission. A plain folder stands in for iCloud: simulator builds are
@@ -66,20 +67,74 @@ final class BackupUITests: XCTestCase {
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 10), "Settings did not open")
     }
 
-    /// Full Access switched on while the app runs: the home screen changes as
-    /// soon as the keyboard opens, and back if it opens without.
+    /// Full Access switched while the app runs: the card goes as soon as the
+    /// keyboard opens with it, and comes back if it opens without.
     @MainActor
     func testHomeFollowsFullAccess() throws {
         let app = XCUIApplication.monKeyboard()
-        app.launch()
-        let granted = app.staticTexts["Гар идэвхтэй · Бүрэн эрхтэй"]
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(granted.exists)
+        app.launchArguments += ["-setup.fromTheStart", "NO"]
+        app.launch(keyboardIsOn: true)
+        let card = app.staticTexts["Бүрэн эрх олгоорой"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Full Access's turn did not come")
+        XCTAssertTrue(app.buttons["Тохиргоо нээх"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["Алхам 2/2"].exists, "counts steps for one permission")
+        attach(app, name: "34-setup-full-access")
         keyboardOpens("full-access")
-        XCTAssertTrue(granted.waitForExistence(timeout: 5), "still asking for permission")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "still asking for permission")
+        XCTAssertFalse(app.buttons["Тохиргоо нээх"].exists)
         attach(app, name: "32-full-access")
         keyboardOpens("limited")
-        XCTAssertTrue(granted.waitForNonExistence(timeout: 5), "claims a permission that was taken back")
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "did not notice that Full Access was taken back")
+    }
+
+    /// Full Access taken back while the app was closed, and the keyboard used
+    /// since: the app knows as it starts, without opening the keyboard.
+    @MainActor
+    func testFullAccessTakenBackWhileClosed() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launchArguments += ["-setup.fromTheStart", "NO"]
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        let card = app.staticTexts["Бүрэн эрх олгоорой"]
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(card.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 3), "opens the keyboard on every start")
+        app.terminate()
+
+        // What a loaded keyboard leaves behind (KeyboardReports.Answer).
+        var token: Int32 = 0
+        notify_register_check("com.oneline.mongolian.keyboard.opened.answer", &token)
+        defer { notify_cancel(token) }
+        notify_set_state(token, 2)
+        app.launch(keyboardIsOn: true, lastSeen: .now - 60)
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "did not notice that Full Access was taken back")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// The keyboard's record outlives it: gone from Settings, it is off.
+    @MainActor
+    func testARemovedKeyboardIsOff() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch(keyboardIsOn: false, lastSeen: .now - 60)
+        XCTAssertTrue(app.staticTexts["Гараа асаагаарай"].waitForExistence(timeout: 5), "takes a removed keyboard for on")
+    }
+
+    /// One step at a time, and nothing once the last is done.
+    @MainActor
+    func testSetupStepsOneByOne() throws {
+        let app = XCUIApplication.monKeyboard()
+        app.launch(keyboardIsOn: false)
+        XCTAssertTrue(app.staticTexts["Гараа асаагаарай"].waitForExistence(timeout: 5), "no setup card")
+        XCTAssertTrue(app.buttons["Тохиргоо нээх"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["Алхам 1/2"].exists)
+        XCTAssertFalse(app.staticTexts["Бүрэн эрх олгоорой"].exists, "more than one step at a time")
+        attach(app, name: "34-setup-keyboard")
+
+        app.terminate()
+        app.launch(keyboardIsOn: true)
+        XCTAssertTrue(app.staticTexts["Бүрэн эрх олгоорой"].waitForExistence(timeout: 5), "Full Access's turn did not come")
+        XCTAssertTrue(app.descendants(matching: .any)["Алхам 2/2"].exists)
+        keyboardOpens("full-access")
+        XCTAssertTrue(app.buttons["Тохиргоо нээх"].waitForNonExistence(timeout: 5), "still asking")
     }
 
     /// What the extension posts (KeyboardReports).
